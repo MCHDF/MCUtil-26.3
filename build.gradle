@@ -30,6 +30,7 @@ tasks.named('runServer') {
 }
 
 tasks.named('processResources') {
+    filteringCharset = 'UTF-8'
     def props = [version: version]
     inputs.properties(props)
     filesMatching('plugin.yml') {
