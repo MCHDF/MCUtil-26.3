@@ -46,9 +46,6 @@ permissions:
   mcutil.vanish:
     description: /vanish 사용 권한
     default: op
-  mcutil.orealert:
-    description: 희귀 광물 채굴 알림 받기
-    default: op
   mcutil.tpa:
     description: /tpa, /tpaccept, /tpdeny 사용 권한
     default: true
