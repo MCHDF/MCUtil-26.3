@@ -8,6 +8,7 @@ import moe.mchdf.util.listener.MotdListener;
 import moe.mchdf.util.listener.OpStealthListener;
 import moe.mchdf.util.listener.OreAlertListener;
 import moe.mchdf.util.listener.ServerIconListener;
+import moe.mchdf.util.listener.SidebarListener;
 import moe.mchdf.util.offline.OfflineInventoryManager;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.PluginCommand;
@@ -20,6 +21,7 @@ import java.util.Objects;
 public final class Util extends JavaPlugin {
 
     private OfflineInventoryManager offlineInventories;
+    private SidebarListener sidebar;
 
     @Override
     public void onEnable() {
@@ -32,6 +34,11 @@ public final class Util extends JavaPlugin {
         registerEvents(new ServerIconListener(this));
         registerEvents(new MotdListener());
         registerEvents(new OreAlertListener(this));
+
+        sidebar = new SidebarListener();
+        registerEvents(sidebar);
+        sidebar.showToAll();
+        getServer().getScheduler().runTaskTimer(this, sidebar::update, 20L, 20L);
 
         offlineInventories = new OfflineInventoryManager(this);
         registerEvents(offlineInventories);
@@ -48,6 +55,9 @@ public final class Util extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (sidebar != null) {
+            sidebar.hideFromAll();
+        }
         if (offlineInventories != null) {
             offlineInventories.closeAll();
         }
