@@ -5,6 +5,7 @@ import moe.mchdf.util.command.NickCommand;
 import moe.mchdf.util.command.TpaCommand;
 import moe.mchdf.util.command.VanishCommand;
 import moe.mchdf.util.listener.CommandHideListener;
+import moe.mchdf.util.listener.EnchantAnnounceListener;
 import moe.mchdf.util.listener.InvSeeGuardListener;
 import moe.mchdf.util.listener.MotdListener;
 import moe.mchdf.util.listener.OpStealthListener;
@@ -41,6 +42,7 @@ public final class Util extends JavaPlugin {
         registerEvents(new ServerIconListener(this));
         registerEvents(new MotdListener());
         registerEvents(new OreAlertListener(this));
+        registerEvents(new EnchantAnnounceListener(this));
 
         sidebar = new SidebarListener();
         registerEvents(sidebar);
