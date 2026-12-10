@@ -4,3 +4,15 @@ version: '${version}'
 main: moe.mchdf.util.Util
 api-version: '26.3'
 load: POSTWORLD
+
+commands:
+  isee:
+    description: 다른 플레이어의 인벤토리를 실시간으로 보고 조작합니다.
+    usage: /<command> <플레이어>
+    aliases: [인벤]
+    permission: mcutil.isee
+
+permissions:
+  mcutil.isee:
+    description: /isee 사용 권한
+    default: op
