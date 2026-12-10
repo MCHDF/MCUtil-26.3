@@ -5,6 +5,7 @@ import moe.mchdf.util.command.VanishCommand;
 import moe.mchdf.util.listener.InvSeeGuardListener;
 import moe.mchdf.util.listener.MotdListener;
 import moe.mchdf.util.listener.OpStealthListener;
+import moe.mchdf.util.listener.OreAlertListener;
 import moe.mchdf.util.listener.ServerIconListener;
 import moe.mchdf.util.offline.OfflineInventoryManager;
 import org.bukkit.command.CommandExecutor;
@@ -29,6 +30,7 @@ public final class Util extends JavaPlugin {
 
         registerEvents(new ServerIconListener(this));
         registerEvents(new MotdListener());
+        registerEvents(new OreAlertListener(this));
 
         offlineInventories = new OfflineInventoryManager(this);
         registerEvents(offlineInventories);
