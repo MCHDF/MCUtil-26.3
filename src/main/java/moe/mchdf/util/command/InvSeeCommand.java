@@ -5,20 +5,33 @@ import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.TabExecutor;
 import org.bukkit.entity.Player;
-import org.bukkit.event.EventHandler;
-import org.bukkit.event.Listener;
-import org.bukkit.event.player.PlayerQuitEvent;
-import org.bukkit.inventory.InventoryHolder;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.List;
 import java.util.Locale;
 
 /**
- * /isee (/인벤) &lt;player&gt;
- * Opens the target's real inventory, so every change on either side is live.
+ * /isee (/인벤) &lt;player&gt; and /esee (/엔더) &lt;player&gt;
+ * Opens the target's real inventory or ender chest, so every change on either side is live.
  */
-public final class InvSeeCommand implements TabExecutor, Listener {
+public final class InvSeeCommand implements TabExecutor {
+
+    public enum Kind {
+        INVENTORY("인벤토리"),
+        ENDER_CHEST("엔더상자");
+
+        public final String label;
+
+        Kind(String label) {
+            this.label = label;
+        }
+    }
+
+    private final Kind kind;
+
+    public InvSeeCommand(Kind kind) {
+        this.kind = kind;
+    }
 
     @Override
     public boolean onCommand(@NotNull CommandSender sender, @NotNull Command command,
@@ -36,11 +49,11 @@ public final class InvSeeCommand implements TabExecutor, Listener {
             viewer.sendMessage("접속 중인 플레이어를 찾을 수 없습니다: " + args[0]);
             return true;
         }
-        if (target.equals(viewer)) {
+        if (kind == Kind.INVENTORY && target.equals(viewer)) {
             viewer.sendMessage("자신의 인벤토리는 열 수 없습니다.");
             return true;
         }
-        viewer.openInventory(target.getInventory());
+        viewer.openInventory(kind == Kind.INVENTORY ? target.getInventory() : target.getEnderChest());
         return true;
     }
 
@@ -52,27 +65,8 @@ public final class InvSeeCommand implements TabExecutor, Listener {
         }
         String prefix = args[0].toLowerCase(Locale.ROOT);
         return Bukkit.getOnlinePlayers().stream()
-                .filter(p -> !p.equals(sender))
                 .map(Player::getName)
                 .filter(name -> name.toLowerCase(Locale.ROOT).startsWith(prefix))
                 .toList();
-    }
-
-    /**
-     * When the target leaves, their data is saved to disk. Close any views of their
-     * inventory so edits after that point can't be lost or duplicate items.
-     */
-    @EventHandler
-    public void onTargetQuit(PlayerQuitEvent event) {
-        Player quitting = event.getPlayer();
-        for (Player viewer : Bukkit.getOnlinePlayers()) {
-            if (viewer.equals(quitting)) {
-                continue;
-            }
-            InventoryHolder holder = viewer.getOpenInventory().getTopInventory().getHolder();
-            if (holder instanceof Player p && p.getUniqueId().equals(quitting.getUniqueId())) {
-                viewer.closeInventory();
-            }
-        }
     }
 }

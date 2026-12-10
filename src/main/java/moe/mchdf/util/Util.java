@@ -1,10 +1,14 @@
 package moe.mchdf.util;
 
 import moe.mchdf.util.command.InvSeeCommand;
+import moe.mchdf.util.listener.InvSeeGuardListener;
 import moe.mchdf.util.listener.MotdListener;
 import moe.mchdf.util.listener.OpStealthListener;
 import moe.mchdf.util.listener.ServerIconListener;
+import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.PluginCommand;
+import org.bukkit.command.TabCompleter;
+import org.bukkit.event.Listener;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.util.Objects;
@@ -14,21 +18,29 @@ public final class Util extends JavaPlugin {
     @Override
     public void onEnable() {
         OpStealthListener stealth = new OpStealthListener(this);
-        getServer().getPluginManager().registerEvents(stealth, this);
+        registerEvents(stealth);
         // Re-sync visibility every second so OP status changes apply immediately.
         getServer().getScheduler().runTaskTimer(this, stealth::syncVisibility, 20L, 20L);
 
-        getServer().getPluginManager().registerEvents(new ServerIconListener(this), this);
-        getServer().getPluginManager().registerEvents(new MotdListener(), this);
+        registerEvents(new ServerIconListener(this));
+        registerEvents(new MotdListener());
 
-        InvSeeCommand invSee = new InvSeeCommand();
-        PluginCommand isee = Objects.requireNonNull(getCommand("isee"));
-        isee.setExecutor(invSee);
-        isee.setTabCompleter(invSee);
-        getServer().getPluginManager().registerEvents(invSee, this);
+        registerCommand("isee", new InvSeeCommand(InvSeeCommand.Kind.INVENTORY));
+        registerCommand("esee", new InvSeeCommand(InvSeeCommand.Kind.ENDER_CHEST));
+        registerEvents(new InvSeeGuardListener());
     }
 
     @Override
     public void onDisable() {
+    }
+
+    private void registerEvents(Listener listener) {
+        getServer().getPluginManager().registerEvents(listener, this);
+    }
+
+    private <T extends CommandExecutor & TabCompleter> void registerCommand(String name, T handler) {
+        PluginCommand command = Objects.requireNonNull(getCommand(name), name);
+        command.setExecutor(handler);
+        command.setTabCompleter(handler);
     }
 }
