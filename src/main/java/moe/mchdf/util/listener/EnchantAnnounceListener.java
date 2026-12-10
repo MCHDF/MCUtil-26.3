@@ -40,30 +40,42 @@ public final class EnchantAnnounceListener implements Listener {
     private static final MiniMessage MM = MiniMessage.miniMessage();
     private static final String RULE = "<st>" + " ".repeat(64) + "</st>";
 
-    private static final String STRONG = """
-            <gradient:#7B2FF7:#F5A3FF:#7B2FF7>%1$s</gradient>
-                                  <#9B59FF>✦</#9B59FF> <bold><gradient:#B57BFF:#7B2FF7>인 챈 트</gradient></bold> <#9B59FF>✦</#9B59FF>
-              <white><player></white><gray>님의 </gray><item><gray>에</gray>
-              <enchants><gray>의 마력이 깃들었습니다!</gray>
-            <gradient:#7B2FF7:#F5A3FF:#7B2FF7>%1$s</gradient>""".formatted(RULE);
+    /*
+     * Layout: titles are centered on the rule (64 struck-through spaces); the leading padding was
+     * measured from in-game screenshots. A bold space is 1px wider than a normal one, so mixing them
+     * gives finer steps. Body lines are left-aligned with the same indent, because translated item
+     * and enchantment names have a different width in every client language.
+     */
+    private static final String INDENT = "  ";
 
-    private static final String JACKPOT = """
-            <rainbow>%1$s</rainbow>
-                             <bold><rainbow>✦  대 박   인 챈 트  ✦</rainbow></bold>
-                      <white><player></white><gray>님이 </gray><item><gray>에서</gray>
-              <enchants><gray>을(를) 뽑았습니다!</gray>
-            <rainbow:2>%1$s</rainbow>""".formatted(RULE);
+    private static String pad(int spaces, int boldSpaces) {
+        return " ".repeat(spaces) + (boldSpaces > 0 ? "<bold>" + " ".repeat(boldSpaces) + "</bold>" : "");
+    }
 
-    private static final String ANVIL = """
-              <#C9CED6>⚒  모루</#C9CED6>   <white><player></white><gray>님이 </gray><item><gray>을(를) 강화했습니다</gray>
-                   <dark_gray>└</dark_gray> <enchants>   <dark_gray>· <cost> 레벨 소모</dark_gray>""";
+    private static final String STRONG = String.join("\n",
+            "<gradient:#7B2FF7:#F5A3FF:#7B2FF7>" + RULE + "</gradient>",
+            pad(22, 2) + "<#9B59FF>✦</#9B59FF> <bold><gradient:#B57BFF:#7B2FF7>인 챈 트</gradient></bold> <#9B59FF>✦</#9B59FF>",
+            INDENT + "<white><player></white><gray>님의 </gray><item><gray>에</gray>",
+            INDENT + "<enchants><gray>의 마력이 깃들었습니다!</gray>",
+            "<gradient:#7B2FF7:#F5A3FF:#7B2FF7>" + RULE + "</gradient>");
 
-    private static final String PERFECT = """
-            <gradient:#FF6A00:#FFE680:#FF6A00>%1$s</gradient>
-                             <#FFB347>⚒</#FFB347>  <bold><gradient:#FFD36E:#FF8C00>완 벽 한   단 조</gradient></bold>  <#FF8C00>⚒</#FF8C00>
-              <white><player></white><gray>님의 </gray><item><gray>이(가) 전설의 장비로 거듭났습니다</gray>
-            <enchants>
-            <gradient:#FF6A00:#FFE680:#FF6A00>%1$s</gradient>""".formatted(RULE);
+    private static final String JACKPOT = String.join("\n",
+            "<rainbow>" + RULE + "</rainbow>",
+            pad(17, 1) + "<bold><rainbow>✦  대 박   인 챈 트  ✦</rainbow></bold>",
+            INDENT + "<white><player></white><gray>님이 </gray><item><gray>에서</gray>",
+            INDENT + "<enchants><gray>을(를) 뽑았습니다!</gray>",
+            "<rainbow:2>" + RULE + "</rainbow>");
+
+    private static final String ANVIL = String.join("\n",
+            INDENT + "<#C9CED6>⚒  모루</#C9CED6>   <white><player></white><gray>님이 </gray><item><gray>을(를) 강화했습니다</gray>",
+            INDENT + "     <dark_gray>└</dark_gray> <enchants>   <dark_gray>· <cost> 레벨 소모</dark_gray>");
+
+    private static final String PERFECT = String.join("\n",
+            "<gradient:#FF6A00:#FFE680:#FF6A00>" + RULE + "</gradient>",
+            pad(19, 0) + "<#FFB347>⚒</#FFB347>  <bold><gradient:#FFD36E:#FF8C00>완 벽 한   단 조</gradient></bold>  <#FF8C00>⚒</#FF8C00>",
+            INDENT + "<white><player></white><gray>님의 </gray><item><gray>이(가) 전설의 장비로 거듭났습니다</gray>",
+            "<enchants>",
+            "<gradient:#FF6A00:#FFE680:#FF6A00>" + RULE + "</gradient>");
 
     private final Plugin plugin;
 
@@ -184,7 +196,7 @@ public final class EnchantAnnounceListener implements Listener {
     /** One "✦ 날카로움 V" line per enchantment. */
     private static Component bulletList(Map<Enchantment, Integer> enchants) {
         List<Component> lines = enchants.entrySet().stream()
-                .map(e -> MM.deserialize("            <#FFB347>✦</#FFB347>  <#FFD36E><name> <level></#FFD36E>",
+                .map(e -> MM.deserialize(INDENT + "    <#FFB347>✦</#FFB347>  <#FFD36E><name> <level></#FFD36E>",
                         Placeholder.component("name", name(e.getKey())),
                         Placeholder.unparsed("level", levelText(e.getKey(), e.getValue()))))
                 .toList();
