@@ -16,6 +16,11 @@ commands:
     usage: /<command> <플레이어>
     aliases: [엔더]
     permission: mcutil.esee
+  vanish:
+    description: 일반 유저에게 숨김 상태를 켜고 끕니다.
+    usage: /<command>
+    aliases: [v, 숨김]
+    permission: mcutil.vanish
 
 permissions:
   mcutil.isee:
@@ -23,4 +28,7 @@ permissions:
     default: op
   mcutil.esee:
     description: /esee 사용 권한
+    default: op
+  mcutil.vanish:
+    description: /vanish 사용 권한
     default: op

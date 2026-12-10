@@ -1,6 +1,7 @@
 package moe.mchdf.util;
 
 import moe.mchdf.util.command.InvSeeCommand;
+import moe.mchdf.util.command.VanishCommand;
 import moe.mchdf.util.listener.InvSeeGuardListener;
 import moe.mchdf.util.listener.MotdListener;
 import moe.mchdf.util.listener.OpStealthListener;
@@ -24,6 +25,7 @@ public final class Util extends JavaPlugin {
         registerEvents(stealth);
         // Re-sync visibility every second so OP status changes apply immediately.
         getServer().getScheduler().runTaskTimer(this, stealth::syncVisibility, 20L, 20L);
+        registerCommand("vanish", new VanishCommand(stealth));
 
         registerEvents(new ServerIconListener(this));
         registerEvents(new MotdListener());

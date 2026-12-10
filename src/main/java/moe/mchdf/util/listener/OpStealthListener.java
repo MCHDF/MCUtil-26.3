@@ -1,5 +1,6 @@
 package moe.mchdf.util.listener;
 
+import moe.mchdf.util.Stealth;
 import com.destroystokyo.paper.event.server.PaperServerListPingEvent;
 import org.bukkit.Bukkit;
 import org.bukkit.command.CommandSender;
@@ -22,7 +23,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 /**
- * Hides OP players from non-OP players as far as the server can:
+ * Hides OP players (unless they turned /vanish off) from non-OP players as far as the server can:
  * the player entity and tab list entry, join/quit/death/advancement messages,
  * server list ping, /list and tab completion.
  */
@@ -38,7 +39,7 @@ public final class OpStealthListener implements Listener {
 
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onJoin(PlayerJoinEvent event) {
-        if (event.getPlayer().isOp()) {
+        if (Stealth.isHidden(event.getPlayer())) {
             event.joinMessage(null);
         }
         syncVisibility();
@@ -46,21 +47,21 @@ public final class OpStealthListener implements Listener {
 
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onQuit(PlayerQuitEvent event) {
-        if (event.getPlayer().isOp()) {
+        if (Stealth.isHidden(event.getPlayer())) {
             event.quitMessage(null);
         }
     }
 
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onDeath(PlayerDeathEvent event) {
-        if (event.getPlayer().isOp()) {
+        if (Stealth.isHidden(event.getPlayer())) {
             event.deathMessage(null);
         }
     }
 
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onAdvancement(PlayerAdvancementDoneEvent event) {
-        if (event.getPlayer().isOp()) {
+        if (Stealth.isHidden(event.getPlayer())) {
             event.message(null);
         }
     }
@@ -69,7 +70,7 @@ public final class OpStealthListener implements Listener {
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onPing(PaperServerListPingEvent event) {
         Set<UUID> opIds = Bukkit.getOnlinePlayers().stream()
-                .filter(Player::isOp)
+                .filter(Stealth::isHidden)
                 .map(Player::getUniqueId)
                 .collect(Collectors.toSet());
         if (opIds.isEmpty()) {
@@ -94,7 +95,7 @@ public final class OpStealthListener implements Listener {
 
         boolean withUuids = parts.length > 1 && parts[1].equalsIgnoreCase("uuids");
         List<Player> visible = Bukkit.getOnlinePlayers().stream()
-                .filter(p -> !p.isOp())
+                .filter(p -> !Stealth.isHidden(p))
                 .collect(Collectors.toList());
         String names = visible.stream()
                 .map(p -> withUuids ? p.getName() + " (" + p.getUniqueId() + ")" : p.getName())
@@ -111,7 +112,7 @@ public final class OpStealthListener implements Listener {
             return;
         }
         Set<String> opNames = Bukkit.getOnlinePlayers().stream()
-                .filter(Player::isOp)
+                .filter(Stealth::isHidden)
                 .map(p -> p.getName().toLowerCase(Locale.ROOT))
                 .collect(Collectors.toSet());
         if (opNames.isEmpty()) {
@@ -125,7 +126,7 @@ public final class OpStealthListener implements Listener {
 
     /**
      * Makes every online player's view match the rule:
-     * a target is visible to a viewer unless the target is OP and the viewer is not.
+     * a target is visible to a viewer unless the target is a hidden OP and the viewer is not OP.
      * Hiding removes the target from the world, the tab list and the client's own
      * player-name suggestions. Called on join and periodically, so /op and /deop
      * take effect without relogging.
@@ -136,7 +137,7 @@ public final class OpStealthListener implements Listener {
                 if (viewer == target) {
                     continue;
                 }
-                boolean shouldSee = !target.isOp() || viewer.isOp();
+                boolean shouldSee = Stealth.canSee(viewer, target);
                 if (shouldSee != viewer.canSee(target)) {
                     if (shouldSee) {
                         viewer.showPlayer(plugin, target);
