@@ -1,0 +1,6 @@
+name: util
+version: '${version}'
+
+main: moe.mchdf.util.Util
+api-version: '26.3'
+load: POSTWORLD
