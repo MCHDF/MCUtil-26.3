@@ -5,6 +5,7 @@ import moe.mchdf.util.listener.InvSeeGuardListener;
 import moe.mchdf.util.listener.MotdListener;
 import moe.mchdf.util.listener.OpStealthListener;
 import moe.mchdf.util.listener.ServerIconListener;
+import moe.mchdf.util.offline.OfflineInventoryManager;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.PluginCommand;
 import org.bukkit.command.TabCompleter;
@@ -14,6 +15,8 @@ import org.bukkit.plugin.java.JavaPlugin;
 import java.util.Objects;
 
 public final class Util extends JavaPlugin {
+
+    private OfflineInventoryManager offlineInventories;
 
     @Override
     public void onEnable() {
@@ -25,13 +28,18 @@ public final class Util extends JavaPlugin {
         registerEvents(new ServerIconListener(this));
         registerEvents(new MotdListener());
 
-        registerCommand("isee", new InvSeeCommand(InvSeeCommand.Kind.INVENTORY));
-        registerCommand("esee", new InvSeeCommand(InvSeeCommand.Kind.ENDER_CHEST));
+        offlineInventories = new OfflineInventoryManager(this);
+        registerEvents(offlineInventories);
+        registerCommand("isee", new InvSeeCommand(InvSeeCommand.Kind.INVENTORY, offlineInventories));
+        registerCommand("esee", new InvSeeCommand(InvSeeCommand.Kind.ENDER_CHEST, offlineInventories));
         registerEvents(new InvSeeGuardListener());
     }
 
     @Override
     public void onDisable() {
+        if (offlineInventories != null) {
+            offlineInventories.closeAll();
+        }
     }
 
     private void registerEvents(Listener listener) {
