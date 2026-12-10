@@ -2,6 +2,7 @@ package moe.mchdf.util;
 
 import moe.mchdf.util.command.InvSeeCommand;
 import moe.mchdf.util.listener.OpStealthListener;
+import moe.mchdf.util.listener.ServerIconListener;
 import org.bukkit.command.PluginCommand;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -15,6 +16,8 @@ public final class Util extends JavaPlugin {
         getServer().getPluginManager().registerEvents(stealth, this);
         // Re-sync visibility every second so OP status changes apply immediately.
         getServer().getScheduler().runTaskTimer(this, stealth::syncVisibility, 20L, 20L);
+
+        getServer().getPluginManager().registerEvents(new ServerIconListener(this), this);
 
         InvSeeCommand invSee = new InvSeeCommand();
         PluginCommand isee = Objects.requireNonNull(getCommand("isee"));
