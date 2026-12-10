@@ -85,6 +85,45 @@ public final class NickCommand implements TabExecutor, Listener {
         return true;
     }
 
+    /** The nickname as plain text (no colors), or {@code null} if the player has none. */
+    public static String plainNickname(Player player) {
+        String raw = player.getPersistentDataContainer().get(NICK, PersistentDataType.STRING);
+        if (raw == null) {
+            return null;
+        }
+        return PlainTextComponentSerializer.plainText().serialize(MiniMessage.miniMessage().deserialize(raw)).strip();
+    }
+
+    /** What other players should type to refer to this player: the nickname if set, else the real name. */
+    public static String preferredName(Player player) {
+        String nick = plainNickname(player);
+        return nick != null ? nick : player.getName();
+    }
+
+    /**
+     * Finds a player by exact real name first, then by nickname (case-insensitive), among the given
+     * candidates. Returns {@code null} if nobody matches or the nickname is shared by several players.
+     */
+    public static Player findByNameOrNickname(String input, Iterable<? extends Player> candidates) {
+        String wanted = input.strip();
+        for (Player player : candidates) {
+            if (player.getName().equalsIgnoreCase(wanted)) {
+                return player;
+            }
+        }
+        Player match = null;
+        for (Player player : candidates) {
+            String nick = plainNickname(player);
+            if (nick != null && nick.equalsIgnoreCase(wanted)) {
+                if (match != null) {
+                    return null; // ambiguous
+                }
+                match = player;
+            }
+        }
+        return match;
+    }
+
     /** Applies the stored nickname (or the real name if none) to chat and the tab list. */
     private void apply(Player player) {
         String raw = player.getPersistentDataContainer().get(NICK, PersistentDataType.STRING);

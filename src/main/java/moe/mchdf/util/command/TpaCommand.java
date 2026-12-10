@@ -28,6 +28,7 @@ import java.util.UUID;
 /**
  * /tpa &lt;player&gt;: ask to teleport to a player.
  * /tpaccept (/수락) [player] and /tpdeny (/거절) [player]: answer the newest (or the named) request.
+ * Players can be named by real name or by nickname (spaces allowed). Messages show nicknames.
  * Requests expire after 60 seconds. Hidden admins can't be found by non-OPs.
  */
 public final class TpaCommand implements TabExecutor, Listener {
@@ -50,10 +51,11 @@ public final class TpaCommand implements TabExecutor, Listener {
             sender.sendMessage("플레이어만 사용할 수 있습니다.");
             return true;
         }
+        String name = String.join(" ", args).strip();
         switch (command.getName()) {
-            case "tpa" -> request(player, label, args);
-            case "tpaccept" -> answer(player, args, true);
-            case "tpdeny" -> answer(player, args, false);
+            case "tpa" -> request(player, label, name);
+            case "tpaccept" -> answer(player, name, true);
+            case "tpdeny" -> answer(player, name, false);
             default -> {
                 return false;
             }
@@ -61,18 +63,22 @@ public final class TpaCommand implements TabExecutor, Listener {
         return true;
     }
 
-    private void request(Player requester, String label, String[] args) {
-        if (args.length != 1) {
-            error(requester, "사용법: /" + label + " <플레이어>");
+    private void request(Player requester, String label, String name) {
+        if (name.isEmpty()) {
+            error(requester, text("사용법: /" + label + " <이름 또는 닉네임>"));
             return;
         }
-        Player target = findVisible(requester, args[0]);
+        List<Player> visible = Bukkit.getOnlinePlayers().stream()
+                .filter(p -> Stealth.canSee(requester, p))
+                .map(p -> (Player) p)
+                .toList();
+        Player target = NickCommand.findByNameOrNickname(name, visible);
         if (target == null) {
-            error(requester, "접속 중인 플레이어를 찾을 수 없습니다: " + args[0]);
+            error(requester, text("접속 중인 플레이어를 찾을 수 없습니다: " + name));
             return;
         }
         if (target.equals(requester)) {
-            error(requester, "자신에게는 요청할 수 없습니다.");
+            error(requester, text("자신에게는 요청할 수 없습니다."));
             return;
         }
         long id = ++nextId;
@@ -80,36 +86,43 @@ public final class TpaCommand implements TabExecutor, Listener {
         pending.remove(requester.getUniqueId()); // re-requesting moves it to newest
         pending.put(requester.getUniqueId(), id);
 
-        info(requester, target.getName() + " 님에게 텔레포트 요청을 보냈습니다. (60초)");
-        target.sendMessage(Component.text(requester.getName(), NamedTextColor.WHITE)
-                .append(Component.text(" 님이 당신에게 텔레포트하려고 합니다. ", NamedTextColor.GOLD))
+        info(requester, target.displayName(), text(" 님에게 텔레포트 요청을 보냈습니다. (60초)"));
+        target.sendMessage(Component.empty().color(NamedTextColor.GOLD)
+                .append(requester.displayName())
+                .append(text(" 님이 당신에게 텔레포트하려고 합니다. "))
                 .append(button("[수락]", NamedTextColor.GREEN, "/tpaccept " + requester.getName()))
                 .append(Component.space())
                 .append(button("[거절]", NamedTextColor.RED, "/tpdeny " + requester.getName())));
 
         UUID requesterId = requester.getUniqueId();
         UUID targetId = target.getUniqueId();
+        Component requesterName = requester.displayName();
+        Component targetName = target.displayName();
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
             if (remove(targetId, requesterId, id)) {
                 Player r = Bukkit.getPlayer(requesterId);
                 Player t = Bukkit.getPlayer(targetId);
-                if (r != null) info(r, (t != null ? t.getName() : "상대") + " 님에게 보낸 텔레포트 요청이 만료되었습니다.");
-                if (t != null) info(t, (r != null ? r.getName() : "상대") + " 님의 텔레포트 요청이 만료되었습니다.");
+                if (r != null) info(r, targetName, text(" 님에게 보낸 텔레포트 요청이 만료되었습니다."));
+                if (t != null) info(t, requesterName, text(" 님의 텔레포트 요청이 만료되었습니다."));
             }
         }, EXPIRE_TICKS);
     }
 
-    private void answer(Player target, String[] args, boolean accept) {
+    private void answer(Player target, String name, boolean accept) {
         LinkedHashMap<UUID, Long> pending = requests.get(target.getUniqueId());
         if (pending == null || pending.isEmpty()) {
-            error(target, "받은 텔레포트 요청이 없습니다.");
+            error(target, text("받은 텔레포트 요청이 없습니다."));
             return;
         }
         UUID requesterId;
-        if (args.length >= 1) {
-            Player named = Bukkit.getPlayerExact(args[0]);
-            if (named == null || !pending.containsKey(named.getUniqueId())) {
-                error(target, args[0] + " 님의 요청이 없습니다.");
+        if (!name.isEmpty()) {
+            List<Player> requesters = pending.keySet().stream()
+                    .map(Bukkit::getPlayer)
+                    .filter(p -> p != null)
+                    .toList();
+            Player named = NickCommand.findByNameOrNickname(name, requesters);
+            if (named == null) {
+                error(target, text(name + " 님의 요청이 없습니다."));
                 return;
             }
             requesterId = named.getUniqueId();
@@ -123,16 +136,16 @@ public final class TpaCommand implements TabExecutor, Listener {
 
         Player requester = Bukkit.getPlayer(requesterId);
         if (requester == null) {
-            error(target, "요청한 플레이어가 접속 중이 아닙니다.");
+            error(target, text("요청한 플레이어가 접속 중이 아닙니다."));
             return;
         }
         if (!accept) {
-            info(target, requester.getName() + " 님의 요청을 거절했습니다.");
-            error(requester, target.getName() + " 님이 텔레포트 요청을 거절했습니다.");
+            info(target, requester.displayName(), text(" 님의 요청을 거절했습니다."));
+            error(requester, target.displayName(), text(" 님이 텔레포트 요청을 거절했습니다."));
             return;
         }
-        info(target, requester.getName() + " 님의 요청을 수락했습니다.");
-        info(requester, target.getName() + " 님에게 이동합니다.");
+        info(target, requester.displayName(), text(" 님의 요청을 수락했습니다."));
+        info(requester, target.displayName(), text(" 님에게 이동합니다."));
         requester.teleportAsync(target.getLocation());
     }
 
@@ -156,47 +169,52 @@ public final class TpaCommand implements TabExecutor, Listener {
         requests.values().removeIf(Map::isEmpty);
     }
 
-    private static Player findVisible(Player viewer, String name) {
-        Player target = Bukkit.getPlayerExact(name);
-        return target != null && Stealth.canSee(viewer, target) ? target : null;
-    }
-
-    private static Component button(String text, NamedTextColor color, String command) {
-        return Component.text(text, color, TextDecoration.BOLD)
+    private static Component button(String label, NamedTextColor color, String command) {
+        return Component.text(label, color, TextDecoration.BOLD)
                 .clickEvent(ClickEvent.runCommand(command))
                 .hoverEvent(HoverEvent.showText(Component.text(command)));
     }
 
-    private static void info(Player player, String text) {
-        player.sendMessage(Component.text(text, NamedTextColor.GOLD));
+    private static Component text(String text) {
+        return Component.text(text);
     }
 
-    private static void error(Player player, String text) {
-        player.sendMessage(Component.text(text, NamedTextColor.RED));
+    private static void info(Player player, Component... parts) {
+        player.sendMessage(Component.empty().color(NamedTextColor.GOLD).append(parts));
+    }
+
+    private static void error(Player player, Component... parts) {
+        player.sendMessage(Component.empty().color(NamedTextColor.RED).append(parts));
     }
 
     @Override
     public List<String> onTabComplete(@NotNull CommandSender sender, @NotNull Command command,
                                       @NotNull String alias, @NotNull String[] args) {
-        if (!(sender instanceof Player player) || args.length != 1) {
+        if (!(sender instanceof Player player) || args.length == 0) {
             return List.of();
         }
-        String prefix = args[0].toLowerCase(Locale.ROOT);
+        // Nicknames may contain spaces, so match against everything typed so far.
+        String typed = String.join(" ", args).toLowerCase(Locale.ROOT);
         List<String> names = new ArrayList<>();
         if (command.getName().equals("tpa")) {
             for (Player p : Bukkit.getOnlinePlayers()) {
                 if (!p.equals(player) && Stealth.canSee(player, p)) {
-                    names.add(p.getName());
+                    names.add(NickCommand.preferredName(p));
                 }
             }
         } else {
             for (UUID id : requests.getOrDefault(player.getUniqueId(), new LinkedHashMap<>()).keySet()) {
                 Player p = Bukkit.getPlayer(id);
                 if (p != null) {
-                    names.add(p.getName());
+                    names.add(NickCommand.preferredName(p));
                 }
             }
         }
-        return names.stream().filter(n -> n.toLowerCase(Locale.ROOT).startsWith(prefix)).toList();
+        // Suggest only the part of the name for the word currently being typed.
+        int wordStart = typed.lastIndexOf(' ') + 1;
+        return names.stream()
+                .filter(n -> n.toLowerCase(Locale.ROOT).startsWith(typed))
+                .map(n -> n.substring(Math.min(wordStart, n.length())))
+                .toList();
     }
 }
