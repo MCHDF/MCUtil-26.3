@@ -1,6 +1,7 @@
 package moe.mchdf.util;
 
 import moe.mchdf.util.command.InvSeeCommand;
+import moe.mchdf.util.listener.MotdListener;
 import moe.mchdf.util.listener.OpStealthListener;
 import moe.mchdf.util.listener.ServerIconListener;
 import org.bukkit.command.PluginCommand;
@@ -18,6 +19,7 @@ public final class Util extends JavaPlugin {
         getServer().getScheduler().runTaskTimer(this, stealth::syncVisibility, 20L, 20L);
 
         getServer().getPluginManager().registerEvents(new ServerIconListener(this), this);
+        getServer().getPluginManager().registerEvents(new MotdListener(), this);
 
         InvSeeCommand invSee = new InvSeeCommand();
         PluginCommand isee = Objects.requireNonNull(getCommand("isee"));
