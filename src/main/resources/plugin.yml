@@ -21,6 +21,11 @@ commands:
     usage: /<command>
     aliases: [v, 숨김]
     permission: mcutil.vanish
+  nick:
+    description: 플레이어의 닉네임을 바꾸거나 해제합니다.
+    usage: /<command> <플레이어> <닉네임|해제>
+    aliases: [닉네임]
+    permission: mcutil.nick
   tpa:
     description: 다른 플레이어에게 텔레포트를 요청합니다.
     usage: /<command> <플레이어>
@@ -45,6 +50,9 @@ permissions:
     default: op
   mcutil.vanish:
     description: /vanish 사용 권한
+    default: op
+  mcutil.nick:
+    description: /nick 사용 권한
     default: op
   mcutil.tpa:
     description: /tpa, /tpaccept, /tpdeny 사용 권한
