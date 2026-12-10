@@ -5,62 +5,80 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import org.bukkit.Bukkit;
+import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.scoreboard.Criteria;
 import org.bukkit.scoreboard.DisplaySlot;
 import org.bukkit.scoreboard.Objective;
+import org.bukkit.scoreboard.Score;
 import org.bukkit.scoreboard.Scoreboard;
 
+import java.util.HashMap;
+import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
+
 /**
- * Sidebar shown to everyone with the overworld's current weather and whether it is day or night.
- * Refreshed every second.
+ * Per-player sidebar: the overworld's weather, day/night, and the player's own coordinates
+ * (one decimal place, green). Each player has their own scoreboard because the coordinates differ.
  */
 public final class SidebarListener implements Listener {
 
+    private static final Component TITLE = MiniMessage.miniMessage()
+            .deserialize("<bold><gradient:#FFFFFF:#55CCFF>로겜동 야생 서버</gradient></bold>");
     private static final String WEATHER_ENTRY = "weather";
     private static final String TIME_ENTRY = "time";
+    private static final String COORDS_ENTRY = "coords";
 
-    private final Scoreboard board;
-    private final Objective objective;
+    private final Map<UUID, Objective> objectives = new HashMap<>();
 
-    public SidebarListener() {
-        board = Bukkit.getScoreboardManager().getNewScoreboard();
-        objective = board.registerNewObjective("mcutil_sidebar", Criteria.DUMMY, MiniMessage.miniMessage()
-                .deserialize("<bold><gradient:#FFFFFF:#55CCFF>로겜동 야생 서버</gradient></bold>"));
-        objective.setDisplaySlot(DisplaySlot.SIDEBAR);
-        objective.numberFormat(NumberFormat.blank());
-        objective.getScore(WEATHER_ENTRY).setScore(2);
-        objective.getScore(TIME_ENTRY).setScore(1);
-        update();
-    }
-
+    /** Refreshes every player's sidebar. Call often enough for the coordinates to feel live. */
     public void update() {
         World overworld = overworld();
-        if (overworld == null) {
-            return;
+        Component weather = overworld == null ? null : Component.text("날씨  ", NamedTextColor.GRAY).append(weather(overworld));
+        Component time = overworld == null ? null : Component.text("시간  ", NamedTextColor.GRAY).append(dayNight(overworld));
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            Objective objective = objectives.get(player.getUniqueId());
+            if (objective == null) {
+                continue;
+            }
+            if (weather != null) {
+                setLine(objective, WEATHER_ENTRY, weather);
+                setLine(objective, TIME_ENTRY, time);
+            }
+            setLine(objective, COORDS_ENTRY, Component.text("좌표  ", NamedTextColor.GRAY).append(coords(player)));
         }
-        Component weather;
-        if (overworld.isThundering()) {
-            weather = Component.text("⚡ 뇌우", NamedTextColor.YELLOW);
-        } else if (overworld.hasStorm()) {
-            weather = Component.text("☂ 비", NamedTextColor.BLUE);
-        } else {
-            weather = Component.text("☀ 맑음", NamedTextColor.GOLD);
-        }
-        Component time = overworld.isDayTime()
-                ? Component.text("☀ 낮", NamedTextColor.YELLOW)
-                : Component.text("☽ 밤", NamedTextColor.DARK_PURPLE);
-
-        setLine(WEATHER_ENTRY, Component.text("날씨  ", NamedTextColor.GRAY).append(weather));
-        setLine(TIME_ENTRY, Component.text("시간  ", NamedTextColor.GRAY).append(time));
     }
 
-    private void setLine(String entry, Component text) {
-        var score = objective.getScore(entry);
+    private static Component weather(World world) {
+        if (world.isThundering()) {
+            return Component.text("⚡ 뇌우", NamedTextColor.YELLOW);
+        }
+        if (world.hasStorm()) {
+            return Component.text("☂ 비", NamedTextColor.BLUE);
+        }
+        return Component.text("☀ 맑음", NamedTextColor.GOLD);
+    }
+
+    private static Component dayNight(World world) {
+        return world.isDayTime()
+                ? Component.text("☀ 낮", NamedTextColor.YELLOW)
+                : Component.text("☽ 밤", NamedTextColor.DARK_PURPLE);
+    }
+
+    private static Component coords(Player player) {
+        Location loc = player.getLocation();
+        return Component.text(String.format(Locale.ROOT, "%.1f / %.1f / %.1f", loc.getX(), loc.getY(), loc.getZ()),
+                NamedTextColor.GREEN);
+    }
+
+    private static void setLine(Objective objective, String entry, Component text) {
+        Score score = objective.getScore(entry);
         if (!text.equals(score.customName())) {
             score.customName(text);
         }
@@ -75,22 +93,41 @@ public final class SidebarListener implements Listener {
         return null;
     }
 
+    private void show(Player player) {
+        Scoreboard board = Bukkit.getScoreboardManager().getNewScoreboard();
+        Objective objective = board.registerNewObjective("mcutil_sidebar", Criteria.DUMMY, TITLE);
+        objective.setDisplaySlot(DisplaySlot.SIDEBAR);
+        objective.numberFormat(NumberFormat.blank());
+        objective.getScore(WEATHER_ENTRY).setScore(3);
+        objective.getScore(TIME_ENTRY).setScore(2);
+        objective.getScore(COORDS_ENTRY).setScore(1);
+        objectives.put(player.getUniqueId(), objective);
+        player.setScoreboard(board);
+    }
+
     public void showToAll() {
-        for (Player player : Bukkit.getOnlinePlayers()) {
-            player.setScoreboard(board);
-        }
+        Bukkit.getOnlinePlayers().forEach(this::show);
+        update();
     }
 
     public void hideFromAll() {
         for (Player player : Bukkit.getOnlinePlayers()) {
-            if (player.getScoreboard() == board) {
+            Objective objective = objectives.get(player.getUniqueId());
+            if (objective != null && player.getScoreboard() == objective.getScoreboard()) {
                 player.setScoreboard(Bukkit.getScoreboardManager().getMainScoreboard());
             }
         }
+        objectives.clear();
     }
 
     @EventHandler
     public void onJoin(PlayerJoinEvent event) {
-        event.getPlayer().setScoreboard(board);
+        show(event.getPlayer());
+        update();
+    }
+
+    @EventHandler
+    public void onQuit(PlayerQuitEvent event) {
+        objectives.remove(event.getPlayer().getUniqueId());
     }
 }

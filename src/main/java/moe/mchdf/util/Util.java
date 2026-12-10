@@ -45,7 +45,8 @@ public final class Util extends JavaPlugin {
         sidebar = new SidebarListener();
         registerEvents(sidebar);
         sidebar.showToAll();
-        getServer().getScheduler().runTaskTimer(this, sidebar::update, 20L, 20L);
+        // Every 5 ticks (0.25s) so the coordinates follow the player smoothly.
+        getServer().getScheduler().runTaskTimer(this, sidebar::update, 5L, 5L);
 
         offlineInventories = new OfflineInventoryManager(this);
         registerEvents(offlineInventories);
