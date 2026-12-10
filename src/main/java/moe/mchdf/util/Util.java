@@ -1,6 +1,7 @@
 package moe.mchdf.util;
 
 import moe.mchdf.util.command.InvSeeCommand;
+import moe.mchdf.util.command.TpaCommand;
 import moe.mchdf.util.command.VanishCommand;
 import moe.mchdf.util.listener.InvSeeGuardListener;
 import moe.mchdf.util.listener.MotdListener;
@@ -37,6 +38,12 @@ public final class Util extends JavaPlugin {
         registerCommand("isee", new InvSeeCommand(InvSeeCommand.Kind.INVENTORY, offlineInventories));
         registerCommand("esee", new InvSeeCommand(InvSeeCommand.Kind.ENDER_CHEST, offlineInventories));
         registerEvents(new InvSeeGuardListener());
+
+        TpaCommand tpa = new TpaCommand(this);
+        registerCommand("tpa", tpa);
+        registerCommand("tpaccept", tpa);
+        registerCommand("tpdeny", tpa);
+        registerEvents(tpa);
     }
 
     @Override

@@ -21,6 +21,20 @@ commands:
     usage: /<command>
     aliases: [v, 숨김]
     permission: mcutil.vanish
+  tpa:
+    description: 다른 플레이어에게 텔레포트를 요청합니다.
+    usage: /<command> <플레이어>
+    permission: mcutil.tpa
+  tpaccept:
+    description: 받은 텔레포트 요청을 수락합니다.
+    usage: /<command> [플레이어]
+    aliases: [수락]
+    permission: mcutil.tpa
+  tpdeny:
+    description: 받은 텔레포트 요청을 거절합니다.
+    usage: /<command> [플레이어]
+    aliases: [거절]
+    permission: mcutil.tpa
 
 permissions:
   mcutil.isee:
@@ -35,3 +49,6 @@ permissions:
   mcutil.orealert:
     description: 희귀 광물 채굴 알림 받기
     default: op
+  mcutil.tpa:
+    description: /tpa, /tpaccept, /tpdeny 사용 권한
+    default: true
