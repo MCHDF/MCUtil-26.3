@@ -1,8 +1,6 @@
 package moe.mchdf.util.listener;
 
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.event.ClickEvent;
-import net.kyori.adventure.text.event.HoverEvent;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
@@ -25,7 +23,7 @@ import java.util.UUID;
 
 /**
  * Tells players with mcutil.orealert when a non-OP finds diamonds or ancient debris.
- * One alert per vein (connected ore blocks), with the vein size, a clickable teleport
+ * One alert per vein (connected ore blocks), with the vein size, its coordinates
  * and how many veins of that ore the player found in the last hour (high counts hint at X-ray).
  */
 public final class OreAlertListener implements Listener {
@@ -146,10 +144,7 @@ public final class OreAlertListener implements Listener {
 
     private void broadcast(Player player, Block block, Ore ore, int veinSize, int veinsLastHour) {
         String coords = block.getX() + " " + block.getY() + " " + block.getZ();
-        String worldKey = block.getWorld().getKey().asString();
-        Component location = Component.text("[" + block.getWorld().getName() + " " + coords + "]", NamedTextColor.AQUA)
-                .clickEvent(ClickEvent.runCommand("/execute in " + worldKey + " run tp @s " + coords))
-                .hoverEvent(HoverEvent.showText(Component.text("클릭해서 이동")));
+        Component location = Component.text("[" + block.getWorld().getName() + " " + coords + "]", NamedTextColor.AQUA);
         NamedTextColor countColor = veinsLastHour >= 5 ? NamedTextColor.RED : NamedTextColor.GRAY;
         Component message = Component.text("[광물] ", NamedTextColor.DARK_AQUA)
                 .append(Component.text(player.getName(), NamedTextColor.WHITE))
