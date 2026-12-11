@@ -19,13 +19,18 @@ import org.bukkit.plugin.Plugin;
 import org.bukkit.scheduler.BukkitTask;
 import org.jetbrains.annotations.NotNull;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
+import java.util.logging.Level;
 import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * /restart (/재시작) &lt;시간|cancel&gt;: counts down on a boss bar shown to every player, then saves and stops the server.
+ * /restart (/재시작) &lt;시간|cancel&gt;: counts down on a boss bar shown to every player, then saves and stops the server,
+ * leaving a ".restart" flag file that tells start.sh to start it again.
  * The time accepts h/m/s or 시간/분/초 parts, e.g. "1h30m", "5m 30s", "10분"; a bare number means seconds.
  */
 public final class RestartCommand implements TabExecutor, Listener {
@@ -33,6 +38,8 @@ public final class RestartCommand implements TabExecutor, Listener {
     private static final Pattern FORMAT = Pattern.compile("(\\d+(h|m|s|시간|분|초)?)+");
     private static final Pattern PART = Pattern.compile("(\\d+)(h|m|s|시간|분|초)?");
     private static final List<String> SUGGESTIONS = List.of("30s", "1m", "5m", "10m", "cancel");
+    /** Relative to the server's working directory, where start.sh runs. */
+    private static final Path RESTART_FLAG = Path.of(".restart");
     private static final Sound DING = Sound.sound(Key.key("block.note_block.pling"), Sound.Source.MASTER, 1f, 2f);
 
     private final Plugin plugin;
@@ -113,6 +120,12 @@ public final class RestartCommand implements TabExecutor, Listener {
     }
 
     private void shutdown() {
+        // start.sh starts the server again only when this flag exists, so a plain /stop still stops it for good.
+        try {
+            Files.writeString(RESTART_FLAG, "");
+        } catch (IOException e) {
+            plugin.getLogger().log(Level.WARNING, "Could not write " + RESTART_FLAG.toAbsolutePath(), e);
+        }
         for (World world : Bukkit.getWorlds()) {
             world.save();
         }
