@@ -40,6 +40,16 @@ commands:
     usage: /<command> [플레이어]
     aliases: [거절]
     permission: mcutil.tpa
+  sethome:
+    description: 현재 위치를 집으로 설정합니다.
+    usage: /<command>
+    aliases: [집설정]
+    permission: mcutil.home
+  home:
+    description: 설정한 집으로 이동합니다.
+    usage: /<command>
+    aliases: [집]
+    permission: mcutil.home
 
 permissions:
   mcutil.isee:
@@ -56,4 +66,7 @@ permissions:
     default: op
   mcutil.tpa:
     description: /tpa, /tpaccept, /tpdeny 사용 권한
+    default: true
+  mcutil.home:
+    description: /sethome, /home 사용 권한
     default: true

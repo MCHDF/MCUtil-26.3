@@ -1,5 +1,6 @@
 package moe.mchdf.util;
 
+import moe.mchdf.util.command.HomeCommand;
 import moe.mchdf.util.command.InvSeeCommand;
 import moe.mchdf.util.command.NickCommand;
 import moe.mchdf.util.command.TpaCommand;
@@ -61,6 +62,10 @@ public final class Util extends JavaPlugin {
         registerCommand("tpaccept", tpa);
         registerCommand("tpdeny", tpa);
         registerEvents(tpa);
+
+        HomeCommand home = new HomeCommand();
+        registerCommand("sethome", home);
+        registerCommand("home", home);
     }
 
     @Override
