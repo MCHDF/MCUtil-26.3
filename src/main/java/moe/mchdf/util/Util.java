@@ -9,6 +9,7 @@ import moe.mchdf.util.listener.CommandHideListener;
 import moe.mchdf.util.listener.EnchantAnnounceListener;
 import moe.mchdf.util.listener.InvSeeGuardListener;
 import moe.mchdf.util.listener.MotdListener;
+import moe.mchdf.util.listener.OpSleepListener;
 import moe.mchdf.util.listener.OpStealthListener;
 import moe.mchdf.util.listener.OreAlertListener;
 import moe.mchdf.util.listener.ServerIconListener;
@@ -26,6 +27,7 @@ public final class Util extends JavaPlugin {
 
     private OfflineInventoryManager offlineInventories;
     private SidebarListener sidebar;
+    private OpSleepListener opSleep;
 
     @Override
     public void onEnable() {
@@ -34,6 +36,11 @@ public final class Util extends JavaPlugin {
         // Re-sync visibility every second so OP status changes apply immediately.
         getServer().getScheduler().runTaskTimer(this, stealth::syncVisibility, 20L, 20L);
         registerCommand("vanish", new VanishCommand(stealth));
+
+        opSleep = new OpSleepListener();
+        registerEvents(opSleep);
+        opSleep.syncAll();
+        getServer().getScheduler().runTaskTimer(this, opSleep::syncAll, 20L, 20L);
 
         NickCommand nick = new NickCommand();
         registerCommand("nick", nick);
@@ -70,6 +77,9 @@ public final class Util extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (opSleep != null) {
+            opSleep.resetAll();
+        }
         if (sidebar != null) {
             sidebar.hideFromAll();
         }
