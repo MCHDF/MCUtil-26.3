@@ -3,6 +3,7 @@ package moe.mchdf.util;
 import moe.mchdf.util.command.HomeCommand;
 import moe.mchdf.util.command.InvSeeCommand;
 import moe.mchdf.util.command.NickCommand;
+import moe.mchdf.util.command.RestartCommand;
 import moe.mchdf.util.command.TpaCommand;
 import moe.mchdf.util.command.VanishCommand;
 import moe.mchdf.util.listener.CommandHideListener;
@@ -28,6 +29,7 @@ public final class Util extends JavaPlugin {
     private OfflineInventoryManager offlineInventories;
     private SidebarListener sidebar;
     private OpSleepListener opSleep;
+    private RestartCommand restart;
 
     @Override
     public void onEnable() {
@@ -73,10 +75,17 @@ public final class Util extends JavaPlugin {
         HomeCommand home = new HomeCommand();
         registerCommand("sethome", home);
         registerCommand("home", home);
+
+        restart = new RestartCommand(this);
+        registerCommand("restart", restart);
+        registerEvents(restart);
     }
 
     @Override
     public void onDisable() {
+        if (restart != null) {
+            restart.stop();
+        }
         if (opSleep != null) {
             opSleep.resetAll();
         }

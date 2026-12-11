@@ -50,6 +50,11 @@ commands:
     usage: /<command>
     aliases: [집]
     permission: mcutil.home
+  restart:
+    description: 보스바로 카운트다운을 보여 준 뒤 서버를 저장하고 종료합니다.
+    usage: /<command> <시간|cancel>
+    aliases: [재시작]
+    permission: mcutil.restart
 
 permissions:
   mcutil.isee:
@@ -70,3 +75,6 @@ permissions:
   mcutil.home:
     description: /sethome, /home 사용 권한
     default: true
+  mcutil.restart:
+    description: /restart 사용 권한
+    default: op
