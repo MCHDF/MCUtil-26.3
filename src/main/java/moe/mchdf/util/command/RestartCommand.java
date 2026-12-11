@@ -1,6 +1,8 @@
 package moe.mchdf.util.command;
 
 import net.kyori.adventure.bossbar.BossBar;
+import net.kyori.adventure.key.Key;
+import net.kyori.adventure.sound.Sound;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
@@ -31,6 +33,7 @@ public final class RestartCommand implements TabExecutor, Listener {
     private static final Pattern FORMAT = Pattern.compile("(\\d+(h|m|s|시간|분|초)?)+");
     private static final Pattern PART = Pattern.compile("(\\d+)(h|m|s|시간|분|초)?");
     private static final List<String> SUGGESTIONS = List.of("30s", "1m", "5m", "10m", "cancel");
+    private static final Sound DING = Sound.sound(Key.key("block.note_block.pling"), Sound.Source.MASTER, 1f, 2f);
 
     private final Plugin plugin;
     private BossBar bar;
@@ -80,9 +83,21 @@ public final class RestartCommand implements TabExecutor, Listener {
             player.showBossBar(bar);
         }
         task = Bukkit.getScheduler().runTaskTimer(plugin, this::tick, 20L, 20L);
+        announce(seconds);
         sender.sendMessage(Component.text((replacing ? "재시작 예약을 바꿨습니다: " : "재시작을 예약했습니다: ")
                 + format(seconds) + " 후", NamedTextColor.GREEN));
         return true;
+    }
+
+    /** Tells everyone in chat when the restart will happen and plays a "ding". */
+    private void announce(long seconds) {
+        Bukkit.broadcast(Component.text("[알림] ", NamedTextColor.GOLD, TextDecoration.BOLD)
+                .append(Component.text(format(seconds), NamedTextColor.YELLOW, TextDecoration.BOLD))
+                .append(Component.text(" 후 서버가 재시작됩니다.", NamedTextColor.WHITE)
+                        .decoration(TextDecoration.BOLD, false)));
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            player.playSound(DING, Sound.Emitter.self());
+        }
     }
 
     private void tick() {
