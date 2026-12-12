@@ -14,7 +14,9 @@ import org.bukkit.NamespacedKey;
 import org.bukkit.Particle;
 import org.bukkit.block.Block;
 import org.bukkit.block.Vault;
+import org.bukkit.entity.Entity;
 import org.bukkit.entity.Firework;
+import org.bukkit.entity.Item;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -23,7 +25,9 @@ import org.bukkit.event.block.Action;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.VaultDisplayItemEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.inventory.InventoryPickupItemEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.world.EntitiesLoadEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import net.kyori.adventure.text.minimessage.MiniMessage;
@@ -63,6 +67,11 @@ public final class GachaManager implements Listener {
     private static final Sound INSERT_SOUND = Sound.sound(Key.key("block.vault.insert_item"), Sound.Source.BLOCK, 1f, 1f);
     private static final Sound EJECT_SOUND = Sound.sound(Key.key("block.vault.eject_item"), Sound.Source.BLOCK, 1f, 1f);
 
+    /** Marks the look-alike prize that pops out of the vault. */
+    private static final NamespacedKey DISPLAY_TAG = new NamespacedKey("mcutil", "gacha_display");
+    /** Marks a prize dropped at the opener's feet because their inventory was full. */
+    public static final NamespacedKey OWNED_TAG = new NamespacedKey("mcutil", "gacha_owned");
+    private static final long DISPLAY_TICKS = 20L;
     /** At most one pull every 0.5 s per player. */
     private static final int PULL_COOLDOWN_TICKS = 10;
 
@@ -196,22 +205,70 @@ public final class GachaManager implements Listener {
         open(player, block, pool);
     }
 
+    /**
+     * The prize goes straight into the opener's inventory, so nobody else can take it. What pops out of the
+     * vault is only a look-alike that no one can pick up and that vanishes after a second.
+     */
     private void open(Player player, Block block, GachaPool pool) {
         Prize prize = pull(player, pool);
         ItemStack item = prize.create();
         Location top = block.getLocation().add(0.5, 1.05, 0.5);
-        block.getWorld().dropItem(top, item, drop -> {
+        Item shown = block.getWorld().dropItem(top, item.clone(), drop -> {
             drop.setVelocity(new Vector(0, 0.25, 0));
-            // Only the player who opened the vault can pick the prize up.
-            drop.setOwner(player.getUniqueId());
-            drop.setPickupDelay(10);
+            drop.setCanPlayerPickup(false);
+            drop.setCanMobPickup(false);
+            // The "never" pickup delay also keeps it from merging with a real item lying nearby.
+            drop.setPickupDelay(Short.MAX_VALUE);
+            drop.getPersistentDataContainer().set(DISPLAY_TAG, PersistentDataType.BOOLEAN, true);
         });
+        Bukkit.getScheduler().runTaskLater(plugin, shown::remove, DISPLAY_TICKS);
+        give(player, item);
         block.getWorld().playSound(INSERT_SOUND, top.getX(), top.getY(), top.getZ());
         block.getWorld().playSound(EJECT_SOUND, top.getX(), top.getY(), top.getZ());
         block.getWorld().spawnParticle(Particle.SMALL_FLAME, top, 12, 0.25, 0.1, 0.25, 0.02);
         announcer.announce(player, pool, prize, item);
         if (prize.tier().announced()) {
             launchFirework(block, prize.tier());
+        }
+    }
+
+    /**
+     * Puts the prize in the player's inventory. What doesn't fit is dropped at their feet for them alone:
+     * other players can't pick it up, and hoppers and other players' magnet charms leave it alone.
+     */
+    private void give(Player player, ItemStack item) {
+        Map<Integer, ItemStack> rest = player.getInventory().addItem(item.clone());
+        if (rest.isEmpty()) {
+            return;
+        }
+        for (ItemStack left : rest.values()) {
+            player.getWorld().dropItem(player.getLocation(), left, drop -> {
+                drop.setOwner(player.getUniqueId());
+                drop.setPickupDelay(0);
+                drop.setUnlimitedLifetime(true);
+                drop.getPersistentDataContainer().set(OWNED_TAG, PersistentDataType.BOOLEAN, true);
+            });
+        }
+        player.sendMessage(Component.text("인벤토리가 가득 차서 경품을 발밑에 떨어뜨렸어요. 본인만 주울 수 있어요.",
+                NamedTextColor.YELLOW));
+    }
+
+    /** Hoppers would take a dropped prize regardless of its owner, and the look-alike must never be taken. */
+    @EventHandler(ignoreCancelled = true)
+    public void onHopperPickup(InventoryPickupItemEvent event) {
+        PersistentDataContainer data = event.getItem().getPersistentDataContainer();
+        if (data.has(OWNED_TAG) || data.has(DISPLAY_TAG)) {
+            event.setCancelled(true);
+        }
+    }
+
+    /** A look-alike left over from a shutdown mid-animation is removed when its chunk loads again. */
+    @EventHandler
+    public void onEntitiesLoad(EntitiesLoadEvent event) {
+        for (Entity entity : event.getEntities()) {
+            if (entity instanceof Item item && item.getPersistentDataContainer().has(DISPLAY_TAG)) {
+                item.remove();
+            }
         }
     }
 

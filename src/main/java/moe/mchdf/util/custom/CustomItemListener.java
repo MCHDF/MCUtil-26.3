@@ -182,7 +182,9 @@ public final class CustomItemListener implements Listener {
             for (Entity entity : player.getNearbyEntities(MAGNET_RADIUS, MAGNET_RADIUS, MAGNET_RADIUS)) {
                 if (entity instanceof Item item) {
                     if (!item.canPlayerPickup()
-                            || (item.getThrower() != null && item.getTicksLived() < MAGNET_THROWN_DELAY)) {
+                            || (item.getThrower() != null && item.getTicksLived() < MAGNET_THROWN_DELAY)
+                            // An item meant for someone else (a gacha prize dropped for its winner) stays put.
+                            || (item.getOwner() != null && !item.getOwner().equals(player.getUniqueId()))) {
                         continue;
                     }
                 } else if (!(entity instanceof ExperienceOrb)) {
