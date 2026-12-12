@@ -169,6 +169,14 @@ public enum GachaPool {
         return prizes.stream().filter(p -> p.tier() == tier).toList();
     }
 
+    /**
+     * The prize for a pull that is the {@code count}-th since the last legendary: a legendary on the pity pull,
+     * otherwise any prize by weight.
+     */
+    Prize roll(int count) {
+        return count >= pity ? drawLegendary() : draw();
+    }
+
     /** Any prize, in proportion to its weight: the tier odds and the prize odds within it in one step. */
     Prize draw() {
         return pick(prizes);

@@ -30,7 +30,7 @@ import java.util.Locale;
  */
 public final class GachaCommand implements TabExecutor {
 
-    private static final List<String> ADMIN_SUBS = List.of("register", "unregister", "key", "item");
+    private static final List<String> ADMIN_SUBS = List.of("register", "unregister", "key", "item", "simulate");
 
     private final GachaManager gacha;
 
@@ -41,8 +41,14 @@ public final class GachaCommand implements TabExecutor {
     @Override
     public boolean onCommand(@NotNull CommandSender sender, @NotNull Command command,
                              @NotNull String label, @NotNull String[] args) {
+        if (args.length > 0 && (args[0].equalsIgnoreCase("simulate") || args[0].equals("시뮬레이션"))) {
+            if (sender.hasPermission(GachaManager.ADMIN_PERMISSION)) {
+                simulate(sender, label, args);
+                return true;
+            }
+        }
         if (!(sender instanceof Player player)) {
-            sender.sendMessage("플레이어만 사용할 수 있습니다.");
+            sender.sendMessage("플레이어만 사용할 수 있습니다. (콘솔은 simulate만 쓸 수 있습니다)");
             return true;
         }
         String sub = args.length == 0 ? "info" : args[0].toLowerCase(Locale.ROOT);
@@ -128,6 +134,37 @@ public final class GachaCommand implements TabExecutor {
     }
 
     // ---- admin -----------------------------------------------------------------------
+
+    /**
+     * /gacha simulate &lt;일반|고급&gt; [횟수]: runs the real draw many times without touching anyone's pity,
+     * and prints each tier's share next to the table's base odds (legendary comes out higher because of pity).
+     */
+    private void simulate(CommandSender sender, String label, String[] args) {
+        GachaPool pool = args.length > 1 ? GachaPool.byWord(args[1]) : null;
+        if (pool == null) {
+            sender.sendMessage(Component.text("사용법: /" + label + " simulate <일반|고급> [횟수]", NamedTextColor.RED));
+            return;
+        }
+        int pulls = 100_000;
+        if (args.length > 2) {
+            try {
+                pulls = Math.clamp(Integer.parseInt(args[2]), 1, 1_000_000);
+            } catch (NumberFormatException ignored) {
+                // keep the default
+            }
+        }
+        GachaManager.Simulation result = gacha.simulate(pool, pulls);
+        sender.sendMessage(Component.text(pool.label + " " + pulls + "회 시뮬레이션 (실제 뽑기와 같은 코드, 천장 포함)",
+                NamedTextColor.GOLD));
+        for (Tier tier : Tier.values()) {
+            int hits = result.tiers().getOrDefault(tier, 0);
+            sender.sendMessage(Component.text(String.format("  %s  %.3f%%  (표의 기본 확률 %.3f%%)  %d회", tier.label,
+                    100.0 * hits / pulls, pool.weight(tier) / 1000.0, hits), tier.color));
+        }
+        int legendaries = result.tiers().getOrDefault(Tier.LEGENDARY, 0);
+        result.legendaries().forEach((item, hits) -> sender.sendMessage(Component.text(String.format(
+                "    전설 중 %s  %.1f%%", item, legendaries == 0 ? 0 : 100.0 * hits / legendaries), NamedTextColor.GRAY)));
+    }
 
     private void register(Player player, String label, String[] args) {
         GachaPool pool = args.length > 1 ? GachaPool.byWord(args[1]) : null;
@@ -219,7 +256,7 @@ public final class GachaCommand implements TabExecutor {
             }
         } else if (args.length == 2) {
             String sub = args[0].toLowerCase(Locale.ROOT);
-            if (sub.equals("info") || (admin && (sub.equals("register") || sub.equals("key")))) {
+            if (sub.equals("info") || (admin && (sub.equals("register") || sub.equals("key") || sub.equals("simulate")))) {
                 options.addAll(List.of("일반", "고급"));
             } else if (admin && sub.equals("item")) {
                 Arrays.stream(CustomItem.values()).forEach(i -> options.add(i.id));

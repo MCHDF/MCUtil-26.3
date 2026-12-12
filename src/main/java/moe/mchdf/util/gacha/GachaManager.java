@@ -35,7 +35,12 @@ import org.bukkit.plugin.Plugin;
 import org.bukkit.util.Vector;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.EnumMap;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 
 /**
@@ -58,8 +63,12 @@ public final class GachaManager implements Listener {
     private static final Sound INSERT_SOUND = Sound.sound(Key.key("block.vault.insert_item"), Sound.Source.BLOCK, 1f, 1f);
     private static final Sound EJECT_SOUND = Sound.sound(Key.key("block.vault.eject_item"), Sound.Source.BLOCK, 1f, 1f);
 
+    /** At most one pull every 0.5 s per player. */
+    private static final int PULL_COOLDOWN_TICKS = 10;
+
     private final Plugin plugin;
     private final GachaAnnouncer announcer;
+    private final Map<UUID, Integer> lastPull = new HashMap<>();
 
     public GachaManager(Plugin plugin) {
         this.plugin = plugin;
@@ -106,13 +115,43 @@ public final class GachaManager implements Listener {
         return player.getPersistentDataContainer().getOrDefault(pool.pityKey, PersistentDataType.INTEGER, 0);
     }
 
-    /** One pull: updates the player's count and returns the prize. */
+    /**
+     * One pull: updates the player's count and returns the prize. Every pull is written to the server log
+     * with the count before and after, so a surprising streak can be checked afterwards.
+     */
     Prize pull(Player player, GachaPool pool) {
         PersistentDataContainer data = player.getPersistentDataContainer();
-        int count = pityCount(player, pool) + 1;
-        Prize prize = count >= pool.pity ? pool.drawLegendary() : pool.draw();
-        data.set(pool.pityKey, PersistentDataType.INTEGER, prize.tier() == Tier.LEGENDARY ? 0 : count);
+        int before = pityCount(player, pool);
+        Prize prize = pool.roll(before + 1);
+        int after = prize.tier() == Tier.LEGENDARY ? 0 : before + 1;
+        data.set(pool.pityKey, PersistentDataType.INTEGER, after);
+        plugin.getLogger().info(String.format("Gacha %s: %s pulled %s %s (pity %d -> %d%s)", pool.id, player.getName(),
+                prize.tier(), prize.create().getType().getKey().getKey(), before, after,
+                before + 1 >= pool.pity ? ", pity pull" : ""));
         return prize;
+    }
+
+    /** Result of {@link #simulate}: how often each tier and each legendary prize came up. */
+    public record Simulation(int pulls, Map<Tier, Integer> tiers, Map<String, Integer> legendaries) {
+    }
+
+    /**
+     * Runs {@code pulls} pulls through the same draw as real pulls, with a pity count of its own
+     * (no player is touched), to check the odds against the probability table.
+     */
+    public Simulation simulate(GachaPool pool, int pulls) {
+        Map<Tier, Integer> tiers = new EnumMap<>(Tier.class);
+        Map<String, Integer> legendaries = new LinkedHashMap<>();
+        int count = 0;
+        for (int i = 0; i < pulls; i++) {
+            Prize prize = pool.roll(count + 1);
+            count = prize.tier() == Tier.LEGENDARY ? 0 : count + 1;
+            tiers.merge(prize.tier(), 1, Integer::sum);
+            if (prize.tier() == Tier.LEGENDARY) {
+                legendaries.merge(prize.create().getType().getKey().getKey(), 1, Integer::sum);
+            }
+        }
+        return new Simulation(pulls, tiers, legendaries);
     }
 
     // ---- events ----------------------------------------------------------------------
@@ -137,6 +176,12 @@ public final class GachaManager implements Listener {
             return;
         }
         Player player = event.getPlayer();
+        // Holding right-click repeats the click every few ticks; without a pause that spends keys in a burst.
+        int now = Bukkit.getCurrentTick();
+        Integer last = lastPull.get(player.getUniqueId());
+        if (last != null && now - last < PULL_COOLDOWN_TICKS) {
+            return;
+        }
         ItemStack hand = player.getInventory().getItemInMainHand();
         if (!pool.key(1).isSimilar(hand)) {
             player.sendActionBar(Component.text(pool.label + " 금고는 " + pool.keyName + "로 열 수 있습니다. 확률표: /gacha info "
@@ -147,6 +192,7 @@ public final class GachaManager implements Listener {
             hand.subtract();
             player.getInventory().setItemInMainHand(hand.isEmpty() ? null : hand);
         }
+        lastPull.put(player.getUniqueId(), now);
         open(player, block, pool);
     }
 
