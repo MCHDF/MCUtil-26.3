@@ -10,7 +10,6 @@ import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
-import org.bukkit.Particle;
 import org.bukkit.Tag;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
@@ -27,29 +26,24 @@ import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockDispenseEvent;
 import org.bukkit.event.enchantment.EnchantItemEvent;
 import org.bukkit.event.enchantment.PrepareItemEnchantEvent;
-import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.inventory.PrepareAnvilEvent;
 import org.bukkit.event.inventory.PrepareItemCraftEvent;
 import org.bukkit.event.inventory.PrepareSmithingEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
-import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.inventory.meta.Damageable;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.Plugin;
-import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.util.Vector;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -62,21 +56,16 @@ public final class CustomItemListener implements Listener {
     private static final double MAGNET_RADIUS = 6;
     /** Ticks before an item someone dropped can be pulled, as the notes on the gacha table say. */
     private static final int MAGNET_THROWN_DELAY = 40;
-    private static final int RECALL_TICKS = 100;
     private static final int LUMBER_MAX = 64;
     private static final int JAR_CAPACITY = pointsForLevel(30);
 
     private static final Sound REPAIR_SOUND = Sound.sound(Key.key("block.anvil.use"), Sound.Source.PLAYER, 0.6f, 1.4f);
     private static final Sound TOGGLE_SOUND = Sound.sound(Key.key("block.note_block.chime"), Sound.Source.PLAYER, 1f, 1.5f);
     private static final Sound XP_SOUND = Sound.sound(Key.key("entity.experience_orb.pickup"), Sound.Source.PLAYER, 1f, 1f);
-    private static final Sound RECALL_SOUND = Sound.sound(Key.key("entity.enderman.teleport"), Sound.Source.PLAYER, 1f, 1f);
     private static final Sound SOUL_SOUND = Sound.sound(Key.key("item.totem.use"), Sound.Source.PLAYER, 0.5f, 1.4f);
 
-    private record Recall(BukkitTask task, Location start) {
-    }
 
     private final Plugin plugin;
-    private final Map<UUID, Recall> recalls = new HashMap<>();
     /** Players whose hammer or axe is breaking the extra blocks, so those breaks don't spread again. */
     private final Set<UUID> chainBreaking = new HashSet<>();
 
@@ -110,10 +99,6 @@ public final class CustomItemListener implements Listener {
                     player.sendActionBar(Component.text("수리 키트는 왼손에 들고, 고칠 물건을 오른손에 든 채 우클릭하세요.",
                             NamedTextColor.YELLOW));
                 }
-            }
-            case RECALL_SCROLL -> {
-                event.setCancelled(true);
-                startRecall(player);
             }
             case MAGNET_CHARM -> {
                 event.setCancelled(true);
@@ -158,86 +143,6 @@ public final class CustomItemListener implements Listener {
         kit.subtract();
         player.playSound(REPAIR_SOUND, Sound.Emitter.self());
         player.sendActionBar(Component.text("내구도를 " + restored + " 회복했습니다.", NamedTextColor.GREEN));
-    }
-
-    // ---- recall scroll ---------------------------------------------------------------
-
-    private void startRecall(Player player) {
-        if (recalls.containsKey(player.getUniqueId())) {
-            return;
-        }
-        Location start = player.getLocation();
-        int[] elapsed = {0};
-        BukkitTask task = Bukkit.getScheduler().runTaskTimer(plugin, () -> {
-            Location now = player.getLocation();
-            if (!player.isOnline() || now.getWorld() != start.getWorld() || now.distanceSquared(start) > 0.04) {
-                cancelRecall(player, "움직여서 귀환을 취소했습니다.");
-                return;
-            }
-            elapsed[0]++;
-            if (elapsed[0] % 10 == 0) {
-                double left = (RECALL_TICKS - elapsed[0]) / 20.0;
-                player.sendActionBar(Component.text(String.format("귀환 중... %.1f초", left), NamedTextColor.AQUA));
-            }
-            player.getWorld().spawnParticle(Particle.PORTAL, now.clone().add(0, 1, 0), 6, 0.4, 0.6, 0.4, 0.2);
-            if (elapsed[0] >= RECALL_TICKS) {
-                finishRecall(player);
-            }
-        }, 1L, 1L);
-        recalls.put(player.getUniqueId(), new Recall(task, start));
-        player.sendActionBar(Component.text("귀환 중... 5.0초 (움직이면 취소)", NamedTextColor.AQUA));
-    }
-
-    private void finishRecall(Player player) {
-        Recall recall = recalls.remove(player.getUniqueId());
-        if (recall != null) {
-            recall.task().cancel();
-        }
-        if (!removeOne(player.getInventory(), CustomItem.RECALL_SCROLL)) {
-            player.sendActionBar(Component.text("귀환 두루마리가 없어서 귀환하지 못했습니다.", NamedTextColor.RED));
-            return;
-        }
-        Location target = player.getRespawnLocation();
-        boolean bed = target != null;
-        if (!bed) {
-            target = Bukkit.getWorlds().getFirst().getSpawnLocation();
-        }
-        player.teleportAsync(target).thenAccept(ok -> {
-            if (ok) {
-                player.playSound(RECALL_SOUND, Sound.Emitter.self());
-            }
-        });
-        player.sendActionBar(Component.text(bed ? "침대로 돌아왔습니다." : "침대가 없어서 월드 스폰으로 돌아왔습니다.",
-                NamedTextColor.GREEN));
-    }
-
-    private void cancelRecall(Player player, String reason) {
-        Recall recall = recalls.remove(player.getUniqueId());
-        if (recall != null) {
-            recall.task().cancel();
-            player.sendActionBar(Component.text(reason, NamedTextColor.RED));
-        }
-    }
-
-    @EventHandler(ignoreCancelled = true, priority = EventPriority.MONITOR)
-    public void onDamage(EntityDamageEvent event) {
-        if (event.getEntity() instanceof Player player) {
-            cancelRecall(player, "피해를 입어서 귀환을 취소했습니다.");
-        }
-    }
-
-    @EventHandler
-    public void onQuit(PlayerQuitEvent event) {
-        Recall recall = recalls.remove(event.getPlayer().getUniqueId());
-        if (recall != null) {
-            recall.task().cancel();
-        }
-    }
-
-    /** Stops every recall in progress (plugin shutdown). */
-    public void stop() {
-        recalls.values().forEach(r -> r.task().cancel());
-        recalls.clear();
     }
 
     // ---- magnet charm ----------------------------------------------------------------

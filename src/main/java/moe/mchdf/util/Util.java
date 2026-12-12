@@ -40,7 +40,6 @@ public final class Util extends JavaPlugin {
     private OpSleepListener opSleep;
     private RestartCommand restart;
     private ShopManager shops;
-    private CustomItemListener customItems;
 
     @Override
     public void onEnable() {
@@ -94,7 +93,7 @@ public final class Util extends JavaPlugin {
 
         enableShops();
 
-        customItems = new CustomItemListener(this);
+        CustomItemListener customItems = new CustomItemListener(this);
         registerEvents(customItems);
         // Every 4 ticks (0.2s) so pulled items glide rather than jump.
         getServer().getScheduler().runTaskTimer(this, customItems::tickMagnets, 4L, 4L);
@@ -138,9 +137,6 @@ public final class Util extends JavaPlugin {
         }
         if (shops != null) {
             shops.close();
-        }
-        if (customItems != null) {
-            customItems.stop();
         }
     }
 
