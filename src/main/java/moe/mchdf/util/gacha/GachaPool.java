@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ThreadLocalRandom;
 
+import static moe.mchdf.util.gacha.Prize.anyOf;
 import static moe.mchdf.util.gacha.Prize.book;
 import static moe.mchdf.util.gacha.Prize.custom;
 import static moe.mchdf.util.gacha.Prize.potion;
@@ -43,7 +44,7 @@ public enum GachaPool {
             new Prize(COMMON, 5960, vanilla(Material.EXPERIENCE_BOTTLE, 4)),
             new Prize(COMMON, 4500, vanilla(Material.BOOK, 8)),
             new Prize(COMMON, 3500, vanilla(Material.GUNPOWDER, 8)),
-            new Prize(COMMON, 3000, vanilla(Material.OAK_LOG, 32)),
+            new Prize(COMMON, 3000, anyOf(Prize.LOGS, 32)),
             new Prize(COMMON, 2500, vanilla(Material.GLASS, 32)),
             new Prize(RARE, 3800, vanilla(Material.EXPERIENCE_BOTTLE, 16)),
             new Prize(RARE, 3000, vanilla(Material.GOLDEN_APPLE, 1)),

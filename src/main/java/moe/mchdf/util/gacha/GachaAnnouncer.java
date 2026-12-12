@@ -92,8 +92,8 @@ final class GachaAnnouncer {
     private static final int MYTHIC_REVEAL_TICKS = 20;
     private static final int MYTHIC_FLOW_FRAMES = 20;
 
-    /** Items whose picture is a block texture rather than an item texture. */
-    private static final Set<Material> BLOCK_SPRITES = Set.of(Material.TORCH, Material.OAK_LOG, Material.GLASS);
+    /** Items whose picture is a block texture rather than an item texture (logs: their bark). */
+    private static final Set<Material> BLOCK_SPRITES = Set.of(Material.TORCH, Material.GLASS);
     /** Items drawn with another item's picture. */
     private static final Map<Material, Material> SPRITE_OF = Map.of(Material.ENCHANTED_GOLDEN_APPLE, Material.GOLDEN_APPLE);
     /** Korean names of single-count prizes, only to pick 을/를; players still see their own language. */
@@ -214,7 +214,7 @@ final class GachaAnnouncer {
     static String icon(ItemStack item) {
         Material material = SPRITE_OF.getOrDefault(item.getType(), item.getType());
         String id = material.getKey().getKey();
-        return BLOCK_SPRITES.contains(material)
+        return BLOCK_SPRITES.contains(material) || Prize.LOGS.contains(material)
                 ? "<sprite:blocks:block/" + id + ">"
                 : "<sprite:items:item/" + id + ">";
     }

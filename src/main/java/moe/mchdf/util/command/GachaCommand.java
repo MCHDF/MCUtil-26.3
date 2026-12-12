@@ -116,7 +116,11 @@ public final class GachaCommand implements TabExecutor {
                     if (i > 0) {
                         hover.appendNewline();
                     }
-                    hover.append(nameOf(item)).append(Component.text(String.format("  %.3f%%", prize.percent()),
+                    hover.append(nameOf(item))
+                            .append(Prize.LOGS.contains(item.getType())
+                                    ? Component.text(" (원목 " + Prize.LOGS.size() + "종 중 무작위)", NamedTextColor.GRAY)
+                                    : Component.empty())
+                            .append(Component.text(String.format("  %.3f%%", prize.percent()),
                             NamedTextColor.GRAY));
                 }
                 player.sendMessage(Component.text("  ")
