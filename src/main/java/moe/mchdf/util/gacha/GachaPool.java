@@ -33,7 +33,7 @@ import static moe.mchdf.util.gacha.Tier.RARE;
  */
 public enum GachaPool {
 
-    NORMAL("normal", "일반", "일반 뽑기", "가챠 열쇠", Material.TRIAL_KEY, false, 50, List.of(
+    NORMAL("normal", "일반", "일반 뽑기", "가챠 열쇠", Material.TRIAL_KEY, false, 50, 1000, List.of(
             new Prize(COMMON, 11000, vanilla(Material.TORCH, 64)),
             new Prize(COMMON, 10000, vanilla(Material.BONE_MEAL, 32)),
             new Prize(COMMON, 9000, vanilla(Material.COOKED_BEEF, 16)),
@@ -72,7 +72,7 @@ public enum GachaPool {
             new Prize(MYTHIC, 30, book(Enchantment.MENDING, 1)),
             new Prize(MYTHIC, 10, vanilla(Material.ENCHANTED_GOLDEN_APPLE, 1)))),
 
-    OMINOUS("ominous", "고급", "고급 뽑기", "불길한 가챠 열쇠", Material.OMINOUS_TRIAL_KEY, true, 30, List.of(
+    OMINOUS("ominous", "고급", "고급 뽑기", "불길한 가챠 열쇠", Material.OMINOUS_TRIAL_KEY, true, 30, 300, List.of(
             new Prize(COMMON, 7000, vanilla(Material.EXPERIENCE_BOTTLE, 16)),
             new Prize(COMMON, 2500, vanilla(Material.EXPERIENCE_BOTTLE, 32)),
             new Prize(COMMON, 5000, vanilla(Material.NAME_TAG, 1)),
@@ -121,11 +121,14 @@ public enum GachaPool {
     public final boolean ominous;
     /** The pull on which a legendary prize is certain, counting since the last legendary. */
     public final int pity;
+    /** The pull on which a mythic prize is certain, counting since the last mythic, apart from {@link #pity}. */
+    public final int mythicPity;
     public final List<Prize> prizes;
     public final NamespacedKey pityKey;
+    public final NamespacedKey mythicPityKey;
 
     GachaPool(String id, String word, String label, String keyName, Material keyMaterial, boolean ominous, int pity,
-              List<Prize> prizes) {
+              int mythicPity, List<Prize> prizes) {
         this.id = id;
         this.word = word;
         this.label = label;
@@ -134,8 +137,10 @@ public enum GachaPool {
         this.keyMaterial = keyMaterial;
         this.ominous = ominous;
         this.pity = pity;
+        this.mythicPity = mythicPity;
         this.prizes = prizes;
         this.pityKey = new NamespacedKey("mcutil", "gacha_pity_" + id);
+        this.mythicPityKey = new NamespacedKey("mcutil", "gacha_mythic_pity_" + id);
         int total = prizes.stream().mapToInt(Prize::weight).sum();
         if (total != TOTAL_WEIGHT) {
             throw new IllegalStateException(label + " weights add up to " + total + ", not " + TOTAL_WEIGHT);
@@ -171,10 +176,15 @@ public enum GachaPool {
     }
 
     /**
-     * The prize for a pull that is the {@code count}-th since the last legendary: a legendary on the pity pull,
-     * otherwise any prize by weight.
+     * The prize for a pull that is the {@code count}-th since the last legendary and the {@code mythicCount}-th
+     * since the last mythic. The mythic pity comes first; when both land on the same pull, the legendary one
+     * carries over to the next pull (its count isn't reset). Otherwise the legendary pity, otherwise any prize
+     * by weight.
      */
-    Prize roll(int count) {
+    Prize roll(int count, int mythicCount) {
+        if (mythicCount >= mythicPity) {
+            return pick(prizes(MYTHIC));
+        }
         return count >= pity ? drawLegendary() : draw();
     }
 

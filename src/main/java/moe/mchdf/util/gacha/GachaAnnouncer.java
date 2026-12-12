@@ -47,12 +47,15 @@ final class GachaAnnouncer {
 
     // ---- templates (from the "알림 문구 명세" board) ---------------------------------
 
-    private static final String PREFIX = "<click:run_command:/gacha info><hover:show_text:'<gray>천장까지 <white><pity>회</white>"
-            + "<newline>클릭하면 확률표를 열어요</gray>'><dark_gray>[가챠]</dark_gray></hover></click>";
+    private static final String PREFIX = "<click:run_command:/gacha info><hover:show_text:'<gray>전설 확정까지 <white><pity>회</white>"
+            + "<newline>신화 확정까지 <white><mythic_pity>회</white><newline>클릭하면 확률표를 열어요</gray>'>"
+            + "<dark_gray>[가챠]</dark_gray></hover></click>";
     /** Every pull, so the player always sees how far the certain legendary is. */
     private static final String ACTION_BAR = "<tag> <icon> <white><item></white>  <dark_gray>|</dark_gray>  <pity_left>";
     private static final String PITY_LEFT = "<gray>전설 확정까지 <white><left>회</white></gray>";
-    private static final String PITY_RESET = "<gold>천장 초기화</gold> <gray>· 다음 확정까지 <white><left>회</white></gray>";
+    private static final String PITY_RESET = "<gold>전설 천장 초기화</gold> <gray>· 다음 확정까지 <white><left>회</white></gray>";
+    private static final String MYTHIC_PITY_LEFT = "<gray>신화 <white><left>회</white></gray>";
+    private static final String MYTHIC_PITY_RESET = "<red>신화 천장 초기화</red> <gray>· 다음 <white><left>회</white></gray>";
     private static final String SELF_CHAT = "<prefix> <tag> <icon> <item><gray><josa> 뽑았어요</gray>";
     private static final String LEGENDARY_CHAT = "<prefix> <head> <yellow><player></yellow><gray>님이 <vault>에서</gray> <tag> <icon> "
             + "<gold><item></gold><gray><josa> 뽑았어요!</gray><newline><buttons>";
@@ -129,7 +132,11 @@ final class GachaAnnouncer {
 
         // The count was already updated for this pull; a legendary has just reset it.
         String left = String.valueOf(pool.pity - gacha.pityCount(player, pool));
-        Component pityLeft = MM.deserialize(tier == Tier.LEGENDARY ? PITY_RESET : PITY_LEFT, Placeholder.unparsed("left", left));
+        String mythicLeft = String.valueOf(pool.mythicPity - gacha.mythicPityCount(player, pool));
+        Component pityLeft = MM.deserialize(tier == Tier.LEGENDARY ? PITY_RESET : PITY_LEFT, Placeholder.unparsed("left", left))
+                .append(Component.text(" · ", NamedTextColor.DARK_GRAY))
+                .append(MM.deserialize(tier == Tier.MYTHIC ? MYTHIC_PITY_RESET : MYTHIC_PITY_LEFT,
+                        Placeholder.unparsed("left", mythicLeft)));
         player.sendActionBar(MM.deserialize(ACTION_BAR, base, Placeholder.component("pity_left", pityLeft)));
         switch (tier) {
             case COMMON -> {
@@ -167,7 +174,9 @@ final class GachaAnnouncer {
 
     private TagResolver prefix(Player viewer, GachaPool pool) {
         String left = viewer == null ? "-" : String.valueOf(pool.pity - gacha.pityCount(viewer, pool));
-        return Placeholder.component("prefix", MM.deserialize(PREFIX, Placeholder.unparsed("pity", left)));
+        String mythicLeft = viewer == null ? "-" : String.valueOf(pool.mythicPity - gacha.mythicPityCount(viewer, pool));
+        return Placeholder.component("prefix", MM.deserialize(PREFIX, Placeholder.unparsed("pity", left),
+                Placeholder.unparsed("mythic_pity", mythicLeft)));
     }
 
     private static Component buttons(Player player) {

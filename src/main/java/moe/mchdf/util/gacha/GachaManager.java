@@ -54,9 +54,10 @@ import java.util.concurrent.ThreadLocalRandom;
  * prize drawn here out of the top of the vault, with the vault's sounds; the vault can be used again at once,
  * as many times as the player has keys.
  *
- * Draw order (as in the Notion table): count the pull; on the pity pull the prize is legendary, otherwise it is
- * drawn from the whole table by weight (mythic included); a legendary prize resets the count.
- * Counts are kept on each player, per pool, so they survive restarts.
+ * Draw order: count the pull on two counters; on the mythic pity pull the prize is mythic, on the (legendary)
+ * pity pull it is legendary, otherwise it is drawn from the whole table by weight (mythic included). A legendary
+ * resets the legendary count and a mythic the mythic count. Counts are kept on each player, per pool, so they
+ * survive restarts.
  */
 public final class GachaManager implements Listener {
 
@@ -124,19 +125,29 @@ public final class GachaManager implements Listener {
         return player.getPersistentDataContainer().getOrDefault(pool.pityKey, PersistentDataType.INTEGER, 0);
     }
 
+    /** Pulls since the player's last mythic from this pool. */
+    public int mythicPityCount(Player player, GachaPool pool) {
+        return player.getPersistentDataContainer().getOrDefault(pool.mythicPityKey, PersistentDataType.INTEGER, 0);
+    }
+
     /**
-     * One pull: updates the player's count and returns the prize. Every pull is written to the server log
-     * with the count before and after, so a surprising streak can be checked afterwards.
+     * One pull: updates the player's counts and returns the prize. Every pull is written to the server log
+     * with both counts before and after, so a surprising streak can be checked afterwards.
      */
     Prize pull(Player player, GachaPool pool) {
         PersistentDataContainer data = player.getPersistentDataContainer();
         int before = pityCount(player, pool);
-        Prize prize = pool.roll(before + 1);
+        int mythicBefore = mythicPityCount(player, pool);
+        Prize prize = pool.roll(before + 1, mythicBefore + 1);
         int after = prize.tier() == Tier.LEGENDARY ? 0 : before + 1;
+        int mythicAfter = prize.tier() == Tier.MYTHIC ? 0 : mythicBefore + 1;
         data.set(pool.pityKey, PersistentDataType.INTEGER, after);
-        plugin.getLogger().info(String.format("Gacha %s: %s pulled %s %s (pity %d -> %d%s)", pool.id, player.getName(),
-                prize.tier(), prize.create().getType().getKey().getKey(), before, after,
-                before + 1 >= pool.pity ? ", pity pull" : ""));
+        data.set(pool.mythicPityKey, PersistentDataType.INTEGER, mythicAfter);
+        String pityPull = mythicBefore + 1 >= pool.mythicPity ? ", mythic pity pull"
+                : before + 1 >= pool.pity ? ", pity pull" : "";
+        plugin.getLogger().info(String.format("Gacha %s: %s pulled %s %s (pity %d -> %d, mythic pity %d -> %d%s)",
+                pool.id, player.getName(), prize.tier(), prize.create().getType().getKey().getKey(),
+                before, after, mythicBefore, mythicAfter, pityPull));
         return prize;
     }
 
@@ -145,16 +156,18 @@ public final class GachaManager implements Listener {
     }
 
     /**
-     * Runs {@code pulls} pulls through the same draw as real pulls, with a pity count of its own
+     * Runs {@code pulls} pulls through the same draw as real pulls, with pity counts of its own
      * (no player is touched), to check the odds against the probability table.
      */
     public Simulation simulate(GachaPool pool, int pulls) {
         Map<Tier, Integer> tiers = new EnumMap<>(Tier.class);
         Map<String, Integer> legendaries = new LinkedHashMap<>();
         int count = 0;
+        int mythicCount = 0;
         for (int i = 0; i < pulls; i++) {
-            Prize prize = pool.roll(count + 1);
+            Prize prize = pool.roll(count + 1, mythicCount + 1);
             count = prize.tier() == Tier.LEGENDARY ? 0 : count + 1;
+            mythicCount = prize.tier() == Tier.MYTHIC ? 0 : mythicCount + 1;
             tiers.merge(prize.tier(), 1, Integer::sum);
             if (prize.tier() == Tier.LEGENDARY) {
                 legendaries.merge(prize.create().getType().getKey().getKey(), 1, Integer::sum);

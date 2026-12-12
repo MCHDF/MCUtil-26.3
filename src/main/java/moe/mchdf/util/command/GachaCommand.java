@@ -104,9 +104,11 @@ public final class GachaCommand implements TabExecutor {
                 continue;
             }
             int left = pool.pity - gacha.pityCount(player, pool);
+            int mythicLeft = pool.mythicPity - gacha.mythicPityCount(player, pool);
             player.sendMessage(Component.text("━━ " + pool.label + " ", NamedTextColor.GOLD, TextDecoration.BOLD)
-                    .append(Component.text("(" + pool.keyName + ", " + pool.pity + "회째 전설 확정 · 내 확정까지 "
-                            + left + "회)", NamedTextColor.GRAY).decoration(TextDecoration.BOLD, false)));
+                    .append(Component.text("(" + pool.keyName + ")", NamedTextColor.GRAY).decoration(TextDecoration.BOLD, false)));
+            player.sendMessage(Component.text(String.format("  천장: 전설 %d회째 확정 (내 확정까지 %d회) · 신화 %d회째 확정 (내 확정까지 %d회)",
+                    pool.pity, left, pool.mythicPity, mythicLeft), NamedTextColor.GRAY));
             for (Tier tier : Tier.values()) {
                 List<Prize> prizes = pool.prizes(tier);
                 TextComponent.Builder hover = Component.text();
@@ -130,7 +132,8 @@ public final class GachaCommand implements TabExecutor {
                         .hoverEvent(HoverEvent.showText(hover.build())));
             }
         }
-        player.sendMessage(Component.text("신화는 천장과 별개로 매번 자기 확률로만 나옵니다.", NamedTextColor.DARK_GRAY));
+        player.sendMessage(Component.text("전설 천장과 신화 천장은 따로 셉니다. 둘이 같은 뽑기에 닿으면 신화가 먼저 나오고 전설은 다음 뽑기로 넘어갑니다.",
+                NamedTextColor.DARK_GRAY));
     }
 
     private static Component nameOf(ItemStack item) {
