@@ -8,7 +8,9 @@ import moe.mchdf.util.command.ShopCommand;
 import moe.mchdf.util.command.StopCommand;
 import moe.mchdf.util.command.TpaCommand;
 import moe.mchdf.util.command.VanishCommand;
+import moe.mchdf.util.command.GachaCommand;
 import moe.mchdf.util.custom.CustomItemListener;
+import moe.mchdf.util.gacha.GachaManager;
 import moe.mchdf.util.listener.CommandHideListener;
 import moe.mchdf.util.listener.EnchantAnnounceListener;
 import moe.mchdf.util.listener.InvSeeGuardListener;
@@ -96,6 +98,10 @@ public final class Util extends JavaPlugin {
         registerEvents(customItems);
         // Every 4 ticks (0.2s) so pulled items glide rather than jump.
         getServer().getScheduler().runTaskTimer(this, customItems::tickMagnets, 4L, 4L);
+
+        GachaManager gacha = new GachaManager(this);
+        registerEvents(gacha);
+        registerCommand("gacha", new GachaCommand(gacha));
     }
 
     /** Shops depend on shops.db; if it can't be opened, the rest of the plugin still runs. */

@@ -70,6 +70,11 @@ commands:
     usage: /<command> [이름|admin|move <이름>]
     aliases: [상점]
     permission: mcutil.shop
+  gacha:
+    description: 금고 가챠 확률표를 봅니다. 관리자는 금고를 등록하고 열쇠를 받습니다.
+    usage: /<command> [info [일반|고급]|register <일반|고급>|unregister|key <일반|고급> [수량]|item <아이템> [수량]]
+    aliases: [가챠]
+    permission: mcutil.gacha
 
 permissions:
   mcutil.isee:
@@ -99,6 +104,12 @@ permissions:
   mcutil.shop:
     description: /shop 으로 상점을 열고 상점 NPC와 거래하는 권한
     default: true
+  mcutil.gacha:
+    description: /gacha info 로 확률표를 보는 권한
+    default: true
+  mcutil.gacha.admin:
+    description: 가챠 금고 등록·해제, 열쇠와 커스텀 아이템 지급 권한
+    default: op
   mcutil.shop.admin:
     description: /shop admin, /shop move 로 상점을 관리하는 권한
     default: op
