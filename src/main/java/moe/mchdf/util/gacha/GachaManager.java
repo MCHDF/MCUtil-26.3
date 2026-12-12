@@ -8,8 +8,11 @@ import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.Bukkit;
 import org.bukkit.Color;
 import org.bukkit.FireworkEffect;
+import org.bukkit.GameMode;
+import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
+import org.bukkit.Particle;
 import org.bukkit.block.Block;
 import org.bukkit.block.Vault;
 import org.bukkit.entity.Firework;
@@ -19,7 +22,6 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.block.BlockBreakEvent;
-import org.bukkit.event.block.BlockDispenseLootEvent;
 import org.bukkit.event.block.VaultDisplayItemEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
@@ -30,6 +32,7 @@ import org.bukkit.inventory.meta.FireworkMeta;
 import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.Plugin;
+import org.bukkit.util.Vector;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
@@ -38,10 +41,9 @@ import java.util.concurrent.ThreadLocalRandom;
 /**
  * Runs the vault gacha on vanilla vault blocks an admin has registered.
  *
- * A registered vault accepts only its pool's key. When a key goes in, the vault's own loot is replaced by one
- * prize drawn here, so the vault still plays its unlock and eject animation. Vaults remember who they have
- * rewarded and refuse them afterwards; that record is cleared whenever the player uses the vault again, so
- * the same player can open it as many times as they have keys.
+ * A registered vault accepts only its pool's key. Right-clicking it with the key takes one key and pops one
+ * prize drawn here out of the top of the vault, with the vault's sounds; the vault can be used again at once,
+ * as many times as the player has keys.
  *
  * Draw order (as in the Notion table): count the pull; on the pity pull the prize is legendary, otherwise it is
  * drawn from the whole table by weight (mythic included); a legendary prize resets the count.
@@ -54,6 +56,8 @@ public final class GachaManager implements Listener {
     private static final NamespacedKey VAULT_TAG = new NamespacedKey("mcutil", "gacha_vault");
     private static final NamespacedKey FIREWORK_TAG = new NamespacedKey("mcutil", "gacha_firework");
     private static final Sound ANNOUNCE_SOUND = Sound.sound(Key.key("ui.toast.challenge_complete"), Sound.Source.MASTER, 0.7f, 1f);
+    private static final Sound INSERT_SOUND = Sound.sound(Key.key("block.vault.insert_item"), Sound.Source.BLOCK, 1f, 1f);
+    private static final Sound EJECT_SOUND = Sound.sound(Key.key("block.vault.eject_item"), Sound.Source.BLOCK, 1f, 1f);
 
     private final Plugin plugin;
 
@@ -113,12 +117,13 @@ public final class GachaManager implements Listener {
     // ---- events ----------------------------------------------------------------------
 
     /**
-     * Before the vault handles a click, forget that it already rewarded this player, so a new key is accepted.
-     * Also tells a player clicking without the right key what the vault needs.
+     * A right-click on a gacha vault is handled here instead of by the vault itself: the key is taken and the
+     * prize pops out at once. The vanilla vault would unlock, eject, then go idle for that player until its next
+     * state check, so it couldn't be used again right away.
      */
-    @EventHandler(priority = EventPriority.LOWEST)
+    @EventHandler(priority = EventPriority.LOW)
     public void onInteract(PlayerInteractEvent event) {
-        if (event.getAction() != Action.RIGHT_CLICK_BLOCK || event.getHand() != EquipmentSlot.HAND) {
+        if (event.getAction() != Action.RIGHT_CLICK_BLOCK) {
             return;
         }
         Block block = event.getClickedBlock();
@@ -126,32 +131,41 @@ public final class GachaManager implements Listener {
         if (pool == null) {
             return;
         }
-        Player player = event.getPlayer();
-        Vault vault = (Vault) block.getState();
-        if (vault.hasRewardedPlayer(player.getUniqueId())) {
-            vault.removeRewardedPlayer(player.getUniqueId());
-            vault.update();
-        }
-        if (!pool.key(1).isSimilar(player.getInventory().getItemInMainHand())) {
-            player.sendActionBar(Component.text(pool.label + " 금고는 " + pool.keyName + "로 열 수 있습니다. 확률표: /gacha info "
-                    + pool.word, NamedTextColor.YELLOW));
-        }
-    }
-
-    @EventHandler(ignoreCancelled = true)
-    public void onDispenseLoot(BlockDispenseLootEvent event) {
-        Player player = event.getPlayer();
-        GachaPool pool = poolOf(event.getBlock());
-        if (pool == null || player == null) {
+        event.setCancelled(true);
+        if (event.getHand() != EquipmentSlot.HAND) {
             return;
         }
+        Player player = event.getPlayer();
+        ItemStack hand = player.getInventory().getItemInMainHand();
+        if (!pool.key(1).isSimilar(hand)) {
+            player.sendActionBar(Component.text(pool.label + " 금고는 " + pool.keyName + "로 열 수 있습니다. 확률표: /gacha info "
+                    + pool.word, NamedTextColor.YELLOW));
+            return;
+        }
+        if (player.getGameMode() != GameMode.CREATIVE) {
+            hand.subtract();
+            player.getInventory().setItemInMainHand(hand.isEmpty() ? null : hand);
+        }
+        open(player, block, pool);
+    }
+
+    private void open(Player player, Block block, GachaPool pool) {
         Prize prize = pull(player, pool);
         ItemStack item = prize.create();
-        event.setDispensedLoot(List.of(item));
+        Location top = block.getLocation().add(0.5, 1.05, 0.5);
+        block.getWorld().dropItem(top, item, drop -> {
+            drop.setVelocity(new Vector(0, 0.25, 0));
+            // Only the player who opened the vault can pick the prize up.
+            drop.setOwner(player.getUniqueId());
+            drop.setPickupDelay(10);
+        });
+        block.getWorld().playSound(INSERT_SOUND, top.getX(), top.getY(), top.getZ());
+        block.getWorld().playSound(EJECT_SOUND, top.getX(), top.getY(), top.getZ());
+        block.getWorld().spawnParticle(Particle.SMALL_FLAME, top, 12, 0.25, 0.1, 0.25, 0.02);
         tell(player, pool, prize, item);
         if (prize.tier().announced()) {
             announce(player, pool, prize, item);
-            launchFirework(event.getBlock(), prize.tier());
+            launchFirework(block, prize.tier());
         }
     }
 
