@@ -5,6 +5,11 @@ main: moe.mchdf.util.Util
 api-version: '26.3'
 load: POSTWORLD
 
+# Shop storage (shops.db). Keep in step with build.gradle.
+libraries:
+  - com.zaxxer:HikariCP:7.1.0
+  - org.xerial:sqlite-jdbc:3.55.0.0
+
 commands:
   isee:
     description: 다른 플레이어의 인벤토리를 실시간으로 보고 조작합니다.
@@ -55,6 +60,11 @@ commands:
     usage: /<command> <시간|cancel>
     aliases: [재시작]
     permission: mcutil.restart
+  shop:
+    description: 상점 거래창을 엽니다. 관리자는 상점을 만들고 거래를 편집합니다.
+    usage: /<command> [이름|admin|move <이름>]
+    aliases: [상점]
+    permission: mcutil.shop
 
 permissions:
   mcutil.isee:
@@ -77,4 +87,10 @@ permissions:
     default: true
   mcutil.restart:
     description: /restart 사용 권한
+    default: op
+  mcutil.shop:
+    description: /shop 으로 상점을 열고 상점 주민과 거래하는 권한
+    default: true
+  mcutil.shop.admin:
+    description: /shop admin, /shop move 로 상점을 관리하는 권한
     default: op

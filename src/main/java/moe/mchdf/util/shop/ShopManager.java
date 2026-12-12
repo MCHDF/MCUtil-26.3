@@ -1,0 +1,393 @@
+package moe.mchdf.util.shop;
+
+import io.papermc.paper.event.player.PlayerPurchaseEvent;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import org.bukkit.Bukkit;
+import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
+import org.bukkit.World;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.Player;
+import org.bukkit.entity.Villager;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
+import org.bukkit.event.entity.EntityDamageEvent;
+import org.bukkit.event.entity.EntityTransformEvent;
+import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryCloseEvent;
+import org.bukkit.event.player.PlayerInteractEntityEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.world.EntitiesLoadEvent;
+import org.bukkit.inventory.EquipmentSlot;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.MenuType;
+import org.bukkit.inventory.Merchant;
+import org.bukkit.inventory.MerchantInventory;
+import org.bukkit.inventory.MerchantRecipe;
+import org.bukkit.persistence.PersistentDataType;
+import org.bukkit.plugin.Plugin;
+import org.jetbrains.annotations.Nullable;
+
+import java.sql.SQLException;
+import java.time.LocalDate;
+import java.time.temporal.IsoFields;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * Keeps the shops and each player's weekly trade counts (saved in shops.db through {@link ShopStore}),
+ * guards the shop villagers, and opens a shop's trade window for a player.
+ *
+ * A shop window is built per player, so each trade shows how many uses that player has left this week.
+ * Weeks are ISO weeks in the server's time zone, starting Monday 00:00.
+ */
+public final class ShopManager implements Listener {
+
+    public static final int MAX_NAME_LENGTH = 24;
+    /** Names a shop can't take because /shop uses them as subcommands. */
+    public static final Set<String> RESERVED_NAMES = Set.of("admin", "관리", "move", "이동");
+
+    private static final NamespacedKey SHOP_KEY = new NamespacedKey("mcutil", "shop");
+
+    /** A shop window a player has open. {@code onClose} is set for an admin's preview. */
+    private record OpenShop(List<Trade> trades, @Nullable Runnable onClose) {
+        boolean preview() {
+            return onClose != null;
+        }
+    }
+
+    private final Plugin plugin;
+    private final ShopStore store;
+    private final Map<String, Shop> shops;
+    private final Map<UUID, OpenShop> open = new HashMap<>();
+    private String usageWeek;
+    private final Map<UUID, Map<UUID, Integer>> usage;
+
+    public ShopManager(Plugin plugin) throws SQLException {
+        this.plugin = plugin;
+        this.store = new ShopStore(plugin);
+        try {
+            this.usageWeek = currentWeek();
+            this.shops = store.loadShops();
+            this.usage = store.loadUsage(usageWeek);
+        } catch (SQLException e) {
+            store.close();
+            throw e;
+        }
+    }
+
+    /** Finishes pending database writes and closes the database. */
+    public void close() {
+        store.close();
+    }
+
+    // ---- shops -----------------------------------------------------------------------
+
+    public Collection<Shop> shops() {
+        return List.copyOf(shops.values());
+    }
+
+    public @Nullable Shop byId(String id) {
+        return shops.get(id);
+    }
+
+    public @Nullable Shop byName(String name) {
+        for (Shop shop : shops.values()) {
+            if (shop.name().equalsIgnoreCase(name)) {
+                return shop;
+            }
+        }
+        return null;
+    }
+
+    /** Why {@code name} can't be used for a shop (other than {@code self}), or null if it can. */
+    public @Nullable String checkName(String name, @Nullable Shop self) {
+        if (name.isEmpty()) {
+            return "이름이 비어 있습니다.";
+        }
+        if (name.length() > MAX_NAME_LENGTH) {
+            return "이름은 " + MAX_NAME_LENGTH + "자까지 쓸 수 있습니다.";
+        }
+        if (RESERVED_NAMES.contains(name.toLowerCase(Locale.ROOT))) {
+            return "'" + name + "'은(는) 명령어에 쓰이는 단어라 이름으로 쓸 수 없습니다.";
+        }
+        Shop other = byName(name);
+        if (other != null && other != self) {
+            return "같은 이름의 상점이 이미 있습니다.";
+        }
+        return null;
+    }
+
+    /** Creates an empty shop with its villager at {@code location}. The name must pass {@link #checkName}. */
+    public Shop create(String name, Location location) {
+        String id = UUID.randomUUID().toString().substring(0, 8);
+        Shop shop = new Shop(id, name, new ItemStack(Material.EMERALD), location, null, List.of());
+        shops.put(id, shop);
+        spawnVillager(shop);
+        store.saveShop(shop);
+        return shop;
+    }
+
+    public void rename(Shop shop, String name) {
+        shop.name(name);
+        Entity villager = villager(shop);
+        if (villager != null) {
+            villager.customName(Component.text(name));
+        }
+        store.saveShop(shop);
+    }
+
+    public void setIcon(Shop shop, ItemStack icon) {
+        shop.icon(icon);
+        store.saveShop(shop);
+    }
+
+    public void setTrades(Shop shop, List<Trade> trades) {
+        shop.trades(trades);
+        store.saveTrades(shop, shop.trades());
+    }
+
+    /** Moves the shop's villager to {@code location}, spawning a new one if the old one is gone. */
+    public void move(Shop shop, Location location) {
+        Entity villager = villager(shop);
+        if (villager != null) {
+            villager.remove();
+        }
+        shop.location(location);
+        spawnVillager(shop);
+        store.saveShop(shop);
+    }
+
+    public void delete(Shop shop) {
+        Entity villager = villager(shop);
+        if (villager != null) {
+            villager.remove();
+        }
+        shops.remove(shop.id());
+        store.deleteShop(shop);
+        // A villager in an unloaded chunk is removed when its chunk loads (see onEntitiesLoad).
+    }
+
+    /** The shop's villager if its chunk is loaded. */
+    public @Nullable Entity villager(Shop shop) {
+        UUID id = shop.villagerId();
+        return id == null ? null : Bukkit.getEntity(id);
+    }
+
+    private void spawnVillager(Shop shop) {
+        Location loc = shop.location();
+        Villager villager = loc.getWorld().spawn(loc, Villager.class, v -> {
+            v.setAI(false);
+            v.setInvulnerable(true);
+            v.setSilent(true);
+            v.setPersistent(true);
+            v.customName(Component.text(shop.name()));
+            v.setCustomNameVisible(true);
+            v.getPersistentDataContainer().set(SHOP_KEY, PersistentDataType.STRING, shop.id());
+        });
+        shop.villagerId(villager.getUniqueId());
+    }
+
+    private static @Nullable String shopIdOf(Entity entity) {
+        return entity.getPersistentDataContainer().get(SHOP_KEY, PersistentDataType.STRING);
+    }
+
+    /** Removes {@code entity} if it is a shop villager whose shop is gone or has moved on to another villager. */
+    private boolean removeIfOrphan(Entity entity) {
+        String id = shopIdOf(entity);
+        if (id == null) {
+            return false;
+        }
+        Shop shop = shops.get(id);
+        if (shop == null || !entity.getUniqueId().equals(shop.villagerId())) {
+            entity.remove();
+            return true;
+        }
+        return false;
+    }
+
+    /** Clears out stray shop villagers in chunks that were loaded before the plugin started. */
+    public void sweepOrphans() {
+        for (World world : Bukkit.getWorlds()) {
+            for (Villager villager : world.getEntitiesByClass(Villager.class)) {
+                removeIfOrphan(villager);
+            }
+        }
+    }
+
+    // ---- trade windows ---------------------------------------------------------------
+
+    /** Opens the shop for a player, with this week's remaining uses on each trade. */
+    public void open(Player player, Shop shop) {
+        if (shop.trades().isEmpty()) {
+            player.sendMessage(Component.text("아직 거래가 없는 상점입니다.", NamedTextColor.RED));
+            return;
+        }
+        rollWeek();
+        Map<UUID, Integer> used = usage.getOrDefault(player.getUniqueId(), Map.of());
+        List<MerchantRecipe> recipes = new ArrayList<>();
+        for (Trade trade : shop.trades()) {
+            recipes.add(recipe(trade, used.getOrDefault(trade.id(), 0)));
+        }
+        openWindow(player, Component.text(shop.name()), recipes, new OpenShop(shop.trades(), null));
+    }
+
+    /**
+     * Shows {@code trades} as players would see them, without letting the viewer trade.
+     * {@code onClose} runs on the next tick after the window closes.
+     */
+    public void openPreview(Player player, String title, List<Trade> trades, Runnable onClose) {
+        List<MerchantRecipe> recipes = new ArrayList<>();
+        for (Trade trade : trades) {
+            recipes.add(recipe(trade, 0));
+        }
+        openWindow(player, Component.text(title + " (미리 보기)"), recipes, new OpenShop(trades, onClose));
+    }
+
+    private void openWindow(Player player, Component title, List<MerchantRecipe> recipes, OpenShop session) {
+        Merchant merchant = Bukkit.createMerchant();
+        merchant.setRecipes(recipes);
+        MenuType.MERCHANT.builder()
+                .merchant(merchant)
+                .title(title)
+                .checkReachable(false)
+                .build(player)
+                .open();
+        // Recorded after opening: opening closes the previous window, which would clear it.
+        open.put(player.getUniqueId(), session);
+    }
+
+    private static MerchantRecipe recipe(Trade trade, int used) {
+        int max = trade.limited() ? trade.weeklyLimit() : Integer.MAX_VALUE;
+        MerchantRecipe recipe = new MerchantRecipe(trade.result(), Math.min(used, max), max,
+                false, 0, 0f, true);
+        recipe.addIngredient(trade.first());
+        if (trade.second() != null) {
+            recipe.addIngredient(trade.second());
+        }
+        return recipe;
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onPurchase(PlayerPurchaseEvent event) {
+        Player player = event.getPlayer();
+        OpenShop session = open.get(player.getUniqueId());
+        if (session == null || !(player.getOpenInventory().getTopInventory() instanceof MerchantInventory inv)) {
+            return;
+        }
+        if (session.preview()) {
+            event.setCancelled(true);
+            return;
+        }
+        int index = inv.getSelectedRecipeIndex();
+        if (index < 0 || index >= session.trades().size()) {
+            return;
+        }
+        Trade trade = session.trades().get(index);
+        rollWeek();
+        Map<UUID, Integer> used = usage.computeIfAbsent(player.getUniqueId(), k -> new HashMap<>());
+        int count = used.getOrDefault(trade.id(), 0);
+        if (trade.limited() && count >= trade.weeklyLimit()) {
+            event.setCancelled(true);
+            player.sendMessage(Component.text("이번 주에 이 거래를 할 수 있는 횟수를 다 썼습니다.", NamedTextColor.RED));
+            return;
+        }
+        used.put(trade.id(), count + 1);
+        store.addUse(usageWeek, player.getUniqueId(), trade.id());
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onPreviewClick(InventoryClickEvent event) {
+        OpenShop session = open.get(event.getWhoClicked().getUniqueId());
+        // Raw slot 2 is the result slot of a trade window.
+        if (session != null && session.preview()
+                && event.getView().getTopInventory() instanceof MerchantInventory
+                && event.getRawSlot() == 2) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler
+    public void onClose(InventoryCloseEvent event) {
+        if (!(event.getView().getTopInventory() instanceof MerchantInventory)) {
+            return;
+        }
+        OpenShop session = open.remove(event.getPlayer().getUniqueId());
+        if (session != null && session.onClose() != null) {
+            plugin.getServer().getScheduler().runTask(plugin, session.onClose());
+        }
+    }
+
+    @EventHandler
+    public void onQuit(PlayerQuitEvent event) {
+        open.remove(event.getPlayer().getUniqueId());
+    }
+
+    // ---- villager guard --------------------------------------------------------------
+
+    @EventHandler(priority = EventPriority.LOW)
+    public void onInteract(PlayerInteractEntityEvent event) {
+        Entity entity = event.getRightClicked();
+        String id = shopIdOf(entity);
+        if (id == null) {
+            return;
+        }
+        event.setCancelled(true);
+        if (event.getHand() != EquipmentSlot.HAND || removeIfOrphan(entity)) {
+            return;
+        }
+        Player player = event.getPlayer();
+        if (!player.hasPermission("mcutil.shop")) {
+            return;
+        }
+        open(player, shops.get(id));
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onDamage(EntityDamageEvent event) {
+        // /kill stays allowed so an admin can clear a villager by hand; /shop move brings it back.
+        if (event.getCause() != EntityDamageEvent.DamageCause.KILL && shopIdOf(event.getEntity()) != null) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onTransform(EntityTransformEvent event) {
+        if (shopIdOf(event.getEntity()) != null) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler
+    public void onEntitiesLoad(EntitiesLoadEvent event) {
+        for (Entity entity : event.getEntities()) {
+            removeIfOrphan(entity);
+        }
+    }
+
+    // ---- weeks -----------------------------------------------------------------------
+
+    /** Starts a fresh count when a new week begins. */
+    private void rollWeek() {
+        String week = currentWeek();
+        if (!week.equals(usageWeek)) {
+            usageWeek = week;
+            usage.clear();
+            store.clearUsageBefore(week);
+        }
+    }
+
+    private static String currentWeek() {
+        LocalDate today = LocalDate.now();
+        return today.get(IsoFields.WEEK_BASED_YEAR) + "-W" + today.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR);
+    }
+}

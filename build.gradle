@@ -11,6 +11,9 @@ repositories {
 
 dependencies {
     compileOnly 'io.papermc.paper:paper-api:26.3.build.+'
+    // Downloaded by Paper at startup (plugin.yml "libraries"), so they stay out of the jar.
+    compileOnly 'com.zaxxer:HikariCP:7.1.0'
+    compileOnly 'org.xerial:sqlite-jdbc:3.55.0.0'
 }
 
 java {

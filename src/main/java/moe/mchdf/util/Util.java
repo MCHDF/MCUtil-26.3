@@ -4,6 +4,7 @@ import moe.mchdf.util.command.HomeCommand;
 import moe.mchdf.util.command.InvSeeCommand;
 import moe.mchdf.util.command.NickCommand;
 import moe.mchdf.util.command.RestartCommand;
+import moe.mchdf.util.command.ShopCommand;
 import moe.mchdf.util.command.TpaCommand;
 import moe.mchdf.util.command.VanishCommand;
 import moe.mchdf.util.listener.CommandHideListener;
@@ -16,6 +17,9 @@ import moe.mchdf.util.listener.OreAlertListener;
 import moe.mchdf.util.listener.ServerIconListener;
 import moe.mchdf.util.listener.SidebarListener;
 import moe.mchdf.util.offline.OfflineInventoryManager;
+import moe.mchdf.util.shop.ChatPrompt;
+import moe.mchdf.util.shop.ShopManager;
+import moe.mchdf.util.shop.ShopMenus;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.PluginCommand;
 import org.bukkit.command.TabCompleter;
@@ -23,6 +27,7 @@ import org.bukkit.event.Listener;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.util.Objects;
+import java.util.logging.Level;
 
 public final class Util extends JavaPlugin {
 
@@ -30,6 +35,7 @@ public final class Util extends JavaPlugin {
     private SidebarListener sidebar;
     private OpSleepListener opSleep;
     private RestartCommand restart;
+    private ShopManager shops;
 
     @Override
     public void onEnable() {
@@ -79,6 +85,25 @@ public final class Util extends JavaPlugin {
         restart = new RestartCommand(this);
         registerCommand("restart", restart);
         registerEvents(restart);
+
+        enableShops();
+    }
+
+    /** Shops depend on shops.db; if it can't be opened, the rest of the plugin still runs. */
+    private void enableShops() {
+        try {
+            shops = new ShopManager(this);
+        } catch (Exception e) {
+            getLogger().log(Level.SEVERE, "Shops are disabled: could not open shops.db", e);
+            return;
+        }
+        registerEvents(shops);
+        shops.sweepOrphans();
+        ChatPrompt prompt = new ChatPrompt(this);
+        registerEvents(prompt);
+        ShopMenus shopMenus = new ShopMenus(this, shops, prompt);
+        registerEvents(shopMenus);
+        registerCommand("shop", new ShopCommand(shops, shopMenus));
     }
 
     @Override
@@ -94,6 +119,9 @@ public final class Util extends JavaPlugin {
         }
         if (offlineInventories != null) {
             offlineInventories.closeAll();
+        }
+        if (shops != null) {
+            shops.close();
         }
     }
 
