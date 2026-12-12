@@ -4,7 +4,6 @@ import net.kyori.adventure.key.Key;
 import net.kyori.adventure.sound.Sound;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
-import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.Bukkit;
 import org.bukkit.Color;
 import org.bukkit.FireworkEffect;
@@ -27,7 +26,8 @@ import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
-import org.bukkit.inventory.meta.EnchantmentStorageMeta;
+import net.kyori.adventure.text.minimessage.MiniMessage;
+import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import org.bukkit.inventory.meta.FireworkMeta;
 import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
@@ -55,14 +55,15 @@ public final class GachaManager implements Listener {
 
     private static final NamespacedKey VAULT_TAG = new NamespacedKey("mcutil", "gacha_vault");
     private static final NamespacedKey FIREWORK_TAG = new NamespacedKey("mcutil", "gacha_firework");
-    private static final Sound ANNOUNCE_SOUND = Sound.sound(Key.key("ui.toast.challenge_complete"), Sound.Source.MASTER, 0.7f, 1f);
     private static final Sound INSERT_SOUND = Sound.sound(Key.key("block.vault.insert_item"), Sound.Source.BLOCK, 1f, 1f);
     private static final Sound EJECT_SOUND = Sound.sound(Key.key("block.vault.eject_item"), Sound.Source.BLOCK, 1f, 1f);
 
     private final Plugin plugin;
+    private final GachaAnnouncer announcer;
 
     public GachaManager(Plugin plugin) {
         this.plugin = plugin;
+        this.announcer = new GachaAnnouncer(plugin, this);
         // Load the pools now, so a table whose weights don't add up fails at startup, not on someone's pull.
         GachaPool.values();
     }
@@ -162,9 +163,8 @@ public final class GachaManager implements Listener {
         block.getWorld().playSound(INSERT_SOUND, top.getX(), top.getY(), top.getZ());
         block.getWorld().playSound(EJECT_SOUND, top.getX(), top.getY(), top.getZ());
         block.getWorld().spawnParticle(Particle.SMALL_FLAME, top, 12, 0.25, 0.1, 0.25, 0.02);
-        tell(player, pool, prize, item);
+        announcer.announce(player, pool, prize, item);
         if (prize.tier().announced()) {
-            announce(player, pool, prize, item);
             launchFirework(block, prize.tier());
         }
     }
@@ -194,29 +194,7 @@ public final class GachaManager implements Listener {
         }
     }
 
-    // ---- messages and effects --------------------------------------------------------
-
-    private void tell(Player player, GachaPool pool, Prize prize, ItemStack item) {
-        int count = pityCount(player, pool);
-        player.sendMessage(Component.text("[가챠] ", NamedTextColor.GOLD)
-                .append(tierTag(prize.tier()))
-                .append(Component.text(" ")
-                .append(prizeName(item).hoverEvent(item.asHoverEvent())))
-                .append(Component.text("  (전설 확정까지 " + (pool.pity - count) + "회)", NamedTextColor.GRAY)));
-    }
-
-    private void announce(Player player, GachaPool pool, Prize prize, ItemStack item) {
-        Bukkit.broadcast(Component.text("[가챠] ", NamedTextColor.GOLD, TextDecoration.BOLD)
-                .append(Component.text(player.getName() + " 님이 " + pool.label + "에서 ", NamedTextColor.WHITE)
-                        .decoration(TextDecoration.BOLD, false))
-                .append(tierTag(prize.tier()))
-                .append(Component.text(" ").decoration(TextDecoration.BOLD, false))
-                .append(prizeName(item).decoration(TextDecoration.BOLD, false).hoverEvent(item.asHoverEvent()))
-                .append(Component.text("을(를) 뽑았습니다!", NamedTextColor.WHITE).decoration(TextDecoration.BOLD, false)));
-        for (Player online : Bukkit.getOnlinePlayers()) {
-            online.playSound(ANNOUNCE_SOUND, Sound.Emitter.self());
-        }
-    }
+    // ---- effects ---------------------------------------------------------------------
 
     private void launchFirework(Block block, Tier tier) {
         Color color = tier == Tier.MYTHIC ? Color.RED : Color.ORANGE;
@@ -240,22 +218,10 @@ public final class GachaManager implements Listener {
         }, 20L);
     }
 
-    static Component tierTag(Tier tier) {
-        return Component.text("[" + tier.label + "]", tier.color, TextDecoration.BOLD);
-    }
-
-    /** The item's name as the player's client shows it, with the enchantment of a book and the amount. */
+    /** The prize's picture, name and count as the gacha messages show them (for /gacha info). */
     public static Component prizeName(ItemStack item) {
-        Component name = item.effectiveName();
-        if (item.getItemMeta() instanceof EnchantmentStorageMeta book && book.hasStoredEnchants()) {
-            for (var entry : book.getStoredEnchants().entrySet()) {
-                name = name.append(Component.text(" (")).append(entry.getKey().displayName(entry.getValue()))
-                        .append(Component.text(")"));
-            }
-        }
-        if (item.getAmount() > 1) {
-            name = name.append(Component.text(" ×" + item.getAmount()));
-        }
-        return name.colorIfAbsent(NamedTextColor.WHITE);
+        return MiniMessage.miniMessage().deserialize("<icon> ", Placeholder.parsed("icon", GachaAnnouncer.icon(item)))
+                .append(GachaAnnouncer.itemName(item))
+                .colorIfAbsent(NamedTextColor.WHITE);
     }
 }

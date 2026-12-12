@@ -5,6 +5,8 @@ import net.kyori.adventure.sound.Sound;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
+import net.kyori.adventure.text.minimessage.MiniMessage;
+import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
@@ -63,6 +65,8 @@ public final class CustomItemListener implements Listener {
     private static final Sound TOGGLE_SOUND = Sound.sound(Key.key("block.note_block.chime"), Sound.Source.PLAYER, 1f, 1.5f);
     private static final Sound XP_SOUND = Sound.sound(Key.key("entity.experience_orb.pickup"), Sound.Source.PLAYER, 1f, 1f);
     private static final Sound SOUL_SOUND = Sound.sound(Key.key("item.totem.use"), Sound.Source.PLAYER, 0.5f, 1.4f);
+    private static final String SOUL_MESSAGE = "<hover:show_text:'<gray>남은 부적 <white><count>개</white></gray>'>"
+            + "<gray>✦ 영혼 보존 부적이 아이템과 경험치를 지켰어요.</gray></hover>";
 
 
     private final Plugin plugin;
@@ -381,8 +385,19 @@ public final class CustomItemListener implements Listener {
         event.setKeepLevel(true);
         event.setDroppedExp(0);
         player.playSound(SOUL_SOUND, Sound.Emitter.self());
-        player.sendMessage(Component.text("영혼 보존 부적이 아이템과 경험치를 지켰습니다. (부적 1개 소멸)",
-                NamedTextColor.LIGHT_PURPLE));
+        // Shown to this player only, whatever the gacha grade (the "알림 문구 명세" board).
+        player.sendMessage(MiniMessage.miniMessage().deserialize(SOUL_MESSAGE,
+                Placeholder.unparsed("count", String.valueOf(count(player.getInventory(), CustomItem.SOUL_CHARM)))));
+    }
+
+    private static int count(PlayerInventory inventory, CustomItem type) {
+        int total = 0;
+        for (ItemStack item : inventory.getContents()) {
+            if (type.is(item)) {
+                total += item.getAmount();
+            }
+        }
+        return total;
     }
 
     // ---- guards ----------------------------------------------------------------------

@@ -113,6 +113,8 @@ public enum GachaPool {
     public final String word;
     public final String label;
     public final String keyName;
+    /** How the vault is called in announcements: 일반 금고 / 불길한 금고. */
+    public final String vaultName;
     private final Material keyMaterial;
     /** Whether the vault is shown as an ominous vault. */
     public final boolean ominous;
@@ -127,6 +129,7 @@ public enum GachaPool {
         this.word = word;
         this.label = label;
         this.keyName = keyName;
+        this.vaultName = ominous ? "불길한 금고" : "일반 금고";
         this.keyMaterial = keyMaterial;
         this.ominous = ominous;
         this.pity = pity;
