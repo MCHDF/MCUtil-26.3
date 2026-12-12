@@ -60,6 +60,11 @@ commands:
     usage: /<command> <시간|cancel>
     aliases: [재시작]
     permission: mcutil.restart
+  stop:
+    description: 모든 플레이어 화면에 메시지를 띄우고 서버를 종료합니다.
+    usage: /<command> [메시지]
+    aliases: [종료]
+    permission: mcutil.stop
   shop:
     description: 상점 거래창을 엽니다. 관리자는 상점을 만들고 거래를 편집합니다.
     usage: /<command> [이름|admin|move <이름>]
@@ -87,6 +92,9 @@ permissions:
     default: true
   mcutil.restart:
     description: /restart 사용 권한
+    default: op
+  mcutil.stop:
+    description: /stop 사용 권한
     default: op
   mcutil.shop:
     description: /shop 으로 상점을 열고 상점 NPC와 거래하는 권한

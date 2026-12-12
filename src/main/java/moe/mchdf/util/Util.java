@@ -5,6 +5,7 @@ import moe.mchdf.util.command.InvSeeCommand;
 import moe.mchdf.util.command.NickCommand;
 import moe.mchdf.util.command.RestartCommand;
 import moe.mchdf.util.command.ShopCommand;
+import moe.mchdf.util.command.StopCommand;
 import moe.mchdf.util.command.TpaCommand;
 import moe.mchdf.util.command.VanishCommand;
 import moe.mchdf.util.listener.CommandHideListener;
@@ -85,6 +86,7 @@ public final class Util extends JavaPlugin {
         restart = new RestartCommand(this);
         registerCommand("restart", restart);
         registerEvents(restart);
+        registerCommand("stop", new StopCommand(restart));
 
         enableShops();
     }
