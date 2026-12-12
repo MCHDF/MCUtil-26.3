@@ -7,6 +7,7 @@ import moe.mchdf.util.gacha.Prize;
 import moe.mchdf.util.gacha.Tier;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.TextComponent;
+import net.kyori.adventure.text.event.ClickEvent;
 import net.kyori.adventure.text.event.HoverEvent;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
@@ -30,6 +31,8 @@ import java.util.Locale;
  */
 public final class GachaCommand implements TabExecutor {
 
+    /** The players' probability table page (Notion). */
+    private static final String TABLE_URL = "https://mchdf.notion.site/gacha-pool";
     private static final List<String> ADMIN_SUBS = List.of("register", "unregister", "key", "item", "simulate");
 
     private final GachaManager gacha;
@@ -134,6 +137,10 @@ public final class GachaCommand implements TabExecutor {
         }
         player.sendMessage(Component.text("전설 천장과 신화 천장은 따로 셉니다. 둘이 같은 뽑기에 닿으면 신화가 먼저 나오고 전설은 다음 뽑기로 넘어갑니다.",
                 NamedTextColor.DARK_GRAY));
+        player.sendMessage(Component.text("[자세한 확률표 보기]", NamedTextColor.AQUA, TextDecoration.UNDERLINED)
+                .clickEvent(ClickEvent.openUrl(TABLE_URL))
+                .hoverEvent(HoverEvent.showText(Component.text("클릭하면 확률표 페이지를 열어요\n" + TABLE_URL,
+                        NamedTextColor.GRAY))));
     }
 
     private static Component nameOf(ItemStack item) {
