@@ -81,7 +81,9 @@ final class GachaAnnouncer {
     private static final Map<Tier, String> TITLE_SHOWN = Map.of(
             Tier.EPIC, "<shadow:#3F153F:0.8><gradient:#FF55FF:#AA00AA><bold><word></bold></gradient></shadow>",
             Tier.LEGENDARY, "<shadow:#4A3000:0.8><gradient:#FFAA00:#FFFF55><bold><word></bold></gradient></shadow>",
-            Tier.MYTHIC, "<shadow:#4A1010:0.8><gradient:#FF5555:#FFAA00:#FFFF55:<phase>><bold><word></bold></gradient></shadow>");
+            // {phase} is written into the text before parsing: MiniMessage doesn't resolve a <placeholder> that sits
+            // inside another tag's arguments, and the whole gradient tag would then show up as plain text.
+            Tier.MYTHIC, "<shadow:#4A1010:0.8><gradient:#FF5555:#FFAA00:#FFFF55:{phase}><bold><word></bold></gradient></shadow>");
 
     private static final Map<Tier, Sound> SOUNDS = Map.of(
             Tier.COMMON, sound("entity.item.pickup", 0.5f),
@@ -213,8 +215,8 @@ final class GachaAnnouncer {
                 }
                 double phase = -1 + 2.0 * frame / (MYTHIC_FLOW_FRAMES - 1);
                 boolean last = frame == MYTHIC_FLOW_FRAMES - 1;
-                Component title = MM.deserialize(TITLE_SHOWN.get(tier), wordResolver,
-                        Placeholder.unparsed("phase", String.format(Locale.ROOT, "%.2f", phase)));
+                Component title = MM.deserialize(TITLE_SHOWN.get(tier)
+                        .replace("{phase}", String.format(Locale.ROOT, "%.2f", phase)), wordResolver);
                 viewer.showTitle(Title.title(title, subtitle, last ? times(0, 20, 10) : times(0, 10, 0)));
                 if (++frame >= MYTHIC_FLOW_FRAMES) {
                     cancel();
