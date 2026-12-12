@@ -49,7 +49,10 @@ final class GachaAnnouncer {
 
     private static final String PREFIX = "<click:run_command:/gacha info><hover:show_text:'<gray>천장까지 <white><pity>회</white>"
             + "<newline>클릭하면 확률표를 열어요</gray>'><dark_gray>[가챠]</dark_gray></hover></click>";
-    private static final String ACTION_BAR = "<tag> <icon> <white><item></white>";
+    /** Every pull, so the player always sees how far the certain legendary is. */
+    private static final String ACTION_BAR = "<tag> <icon> <white><item></white>  <dark_gray>|</dark_gray>  <pity_left>";
+    private static final String PITY_LEFT = "<gray>전설 확정까지 <white><left>회</white></gray>";
+    private static final String PITY_RESET = "<gold>천장 초기화</gold> <gray>· 다음 확정까지 <white><left>회</white></gray>";
     private static final String SELF_CHAT = "<prefix> <tag> <icon> <item><gray><josa> 뽑았어요</gray>";
     private static final String LEGENDARY_CHAT = "<prefix> <head> <yellow><player></yellow><gray>님이 <vault>에서</gray> <tag> <icon> "
             + "<gold><item></gold><gray><josa> 뽑았어요!</gray><newline><buttons>";
@@ -124,7 +127,10 @@ final class GachaAnnouncer {
                 Placeholder.parsed("line", LINE),
                 Placeholder.component("buttons", buttons(player)));
 
-        player.sendActionBar(MM.deserialize(ACTION_BAR, base));
+        // The count was already updated for this pull; a legendary has just reset it.
+        String left = String.valueOf(pool.pity - gacha.pityCount(player, pool));
+        Component pityLeft = MM.deserialize(tier == Tier.LEGENDARY ? PITY_RESET : PITY_LEFT, Placeholder.unparsed("left", left));
+        player.sendActionBar(MM.deserialize(ACTION_BAR, base, Placeholder.component("pity_left", pityLeft)));
         switch (tier) {
             case COMMON -> {
             }

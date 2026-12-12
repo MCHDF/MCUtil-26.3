@@ -72,7 +72,7 @@ public enum GachaPool {
             new Prize(MYTHIC, 30, book(Enchantment.MENDING, 1)),
             new Prize(MYTHIC, 10, vanilla(Material.ENCHANTED_GOLDEN_APPLE, 1)))),
 
-    OMINOUS("ominous", "고급", "고급 뽑기", "불길한 가챠 열쇠", Material.OMINOUS_TRIAL_KEY, true, 100, List.of(
+    OMINOUS("ominous", "고급", "고급 뽑기", "불길한 가챠 열쇠", Material.OMINOUS_TRIAL_KEY, true, 30, List.of(
             new Prize(COMMON, 7000, vanilla(Material.EXPERIENCE_BOTTLE, 16)),
             new Prize(COMMON, 2500, vanilla(Material.EXPERIENCE_BOTTLE, 32)),
             new Prize(COMMON, 5000, vanilla(Material.NAME_TAG, 1)),
