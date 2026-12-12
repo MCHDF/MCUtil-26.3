@@ -33,7 +33,7 @@ import static moe.mchdf.util.gacha.Tier.RARE;
  */
 public enum GachaPool {
 
-    NORMAL("normal", "일반", "일반 뽑기", "가챠 열쇠", Material.TRIAL_KEY, false, 30, List.of(
+    NORMAL("normal", "일반", "일반 뽑기", "가챠 열쇠", Material.TRIAL_KEY, false, 50, List.of(
             new Prize(COMMON, 11000, vanilla(Material.TORCH, 64)),
             new Prize(COMMON, 10000, vanilla(Material.BONE_MEAL, 32)),
             new Prize(COMMON, 9000, vanilla(Material.COOKED_BEEF, 16)),
@@ -72,7 +72,7 @@ public enum GachaPool {
             new Prize(MYTHIC, 30, book(Enchantment.MENDING, 1)),
             new Prize(MYTHIC, 10, vanilla(Material.ENCHANTED_GOLDEN_APPLE, 1)))),
 
-    OMINOUS("ominous", "고급", "고급 뽑기", "불길한 가챠 열쇠", Material.OMINOUS_TRIAL_KEY, true, 10, List.of(
+    OMINOUS("ominous", "고급", "고급 뽑기", "불길한 가챠 열쇠", Material.OMINOUS_TRIAL_KEY, true, 100, List.of(
             new Prize(COMMON, 7000, vanilla(Material.EXPERIENCE_BOTTLE, 16)),
             new Prize(COMMON, 2500, vanilla(Material.EXPERIENCE_BOTTLE, 32)),
             new Prize(COMMON, 5000, vanilla(Material.NAME_TAG, 1)),
