@@ -103,6 +103,7 @@ public final class Util extends JavaPlugin {
         registerEvents(prompt);
         ShopMenus shopMenus = new ShopMenus(this, shops, prompt);
         registerEvents(shopMenus);
+        shops.onAdminSneakClick(shopMenus::openEditor);
         registerCommand("shop", new ShopCommand(shops, shopMenus));
     }
 

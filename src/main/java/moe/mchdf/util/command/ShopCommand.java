@@ -18,11 +18,10 @@ import java.util.Locale;
 
 /**
  * /shop (/상점) &lt;이름&gt; opens a shop's trade window from anywhere.
- * /shop admin (관리) opens the shop list for admins; /shop move (이동) &lt;이름&gt; brings a shop's villager to you.
+ * /shop admin (관리) opens the shop list for admins; /shop move (이동) &lt;이름&gt; brings a shop's NPC to you.
  */
 public final class ShopCommand implements TabExecutor {
 
-    private static final String ADMIN_PERMISSION = "mcutil.shop.admin";
 
     private final ShopManager shops;
     private final ShopMenus menus;
@@ -44,7 +43,7 @@ public final class ShopCommand implements TabExecutor {
             return true;
         }
         String sub = args[0].toLowerCase(Locale.ROOT);
-        boolean admin = player.hasPermission(ADMIN_PERMISSION);
+        boolean admin = player.hasPermission(ShopManager.ADMIN_PERMISSION);
         if (admin && (sub.equals("admin") || sub.equals("관리"))) {
             menus.openList(player, 0);
             return true;
@@ -71,7 +70,7 @@ public final class ShopCommand implements TabExecutor {
             player.sendMessage(Component.text("상점: " + String.join(", ", names), NamedTextColor.GOLD));
             player.sendMessage(Component.text("사용법: /" + label + " <이름>", NamedTextColor.GRAY));
         }
-        if (player.hasPermission(ADMIN_PERMISSION)) {
+        if (player.hasPermission(ShopManager.ADMIN_PERMISSION)) {
             player.sendMessage(Component.text("관리: /" + label + " admin, /" + label + " move <이름>", NamedTextColor.GRAY));
         }
     }
@@ -83,13 +82,13 @@ public final class ShopCommand implements TabExecutor {
             return;
         }
         shops.move(shop, player.getLocation());
-        player.sendMessage(Component.text("'" + shop.name() + "' 상점 주민을 내 위치로 옮겼습니다.", NamedTextColor.GREEN));
+        player.sendMessage(Component.text("'" + shop.name() + "' 상점 NPC를 내 위치로 옮겼습니다.", NamedTextColor.GREEN));
     }
 
     @Override
     public List<String> onTabComplete(@NotNull CommandSender sender, @NotNull Command command,
                                       @NotNull String alias, @NotNull String[] args) {
-        boolean admin = sender.hasPermission(ADMIN_PERMISSION);
+        boolean admin = sender.hasPermission(ShopManager.ADMIN_PERMISSION);
         List<String> options = new ArrayList<>();
         String typed;
         if (admin && args.length >= 2 && (args[0].equalsIgnoreCase("move") || args[0].equals("이동"))) {

@@ -1,5 +1,7 @@
 package moe.mchdf.util.shop;
 
+import com.destroystokyo.paper.profile.PlayerProfile;
+import io.papermc.paper.datacomponent.item.ResolvableProfile;
 import io.papermc.paper.event.player.PlayerPurchaseEvent;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -10,12 +12,12 @@ import org.bukkit.NamespacedKey;
 import org.bukkit.World;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
-import org.bukkit.entity.Villager;
+import org.bukkit.entity.Mannequin;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDamageEvent;
-import org.bukkit.event.entity.EntityTransformEvent;
+import org.bukkit.event.player.PlayerInteractAtEntityEvent;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
@@ -42,10 +44,14 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.BiConsumer;
 
 /**
  * Keeps the shops and each player's weekly trade counts (saved in shops.db through {@link ShopStore}),
- * guards the shop villagers, and opens a shop's trade window for a player.
+ * guards the shop NPCs, and opens a shop's trade window for a player.
+ *
+ * Each shop's NPC is a mannequin wearing the skin of the admin who made the shop.
+ * Right-clicking it opens the shop; an admin's Shift+right-click opens its trade editor instead.
  *
  * A shop window is built per player, so each trade shows how many uses that player has left this week.
  * Weeks are ISO weeks in the server's time zone, starting Monday 00:00.
@@ -55,6 +61,8 @@ public final class ShopManager implements Listener {
     public static final int MAX_NAME_LENGTH = 24;
     /** Names a shop can't take because /shop uses them as subcommands. */
     public static final Set<String> RESERVED_NAMES = Set.of("admin", "관리", "move", "이동");
+
+    public static final String ADMIN_PERMISSION = "mcutil.shop.admin";
 
     private static final NamespacedKey SHOP_KEY = new NamespacedKey("mcutil", "shop");
 
@@ -71,6 +79,7 @@ public final class ShopManager implements Listener {
     private final Map<UUID, OpenShop> open = new HashMap<>();
     private String usageWeek;
     private final Map<UUID, Map<UUID, Integer>> usage;
+    private @Nullable BiConsumer<Player, Shop> adminSneakClick;
 
     public ShopManager(Plugin plugin) throws SQLException {
         this.plugin = plugin;
@@ -127,21 +136,26 @@ public final class ShopManager implements Listener {
         return null;
     }
 
-    /** Creates an empty shop with its villager at {@code location}. The name must pass {@link #checkName}. */
-    public Shop create(String name, Location location) {
+    /**
+     * Creates an empty shop whose NPC stands at {@code creator}'s position and wears their skin.
+     * The name must pass {@link #checkName}.
+     */
+    public Shop create(String name, Player creator) {
         String id = UUID.randomUUID().toString().substring(0, 8);
-        Shop shop = new Shop(id, name, new ItemStack(Material.EMERALD), location, null, List.of());
+        Shop.Skin skin = new Shop.Skin(creator.getUniqueId(), creator.getName());
+        Shop shop = new Shop(id, name, new ItemStack(Material.EMERALD), creator.getLocation(), null, skin, List.of());
         shops.put(id, shop);
-        spawnVillager(shop);
+        // The online player's own profile already carries their skin textures, so it shows right away.
+        spawnNpc(shop, creator.getPlayerProfile());
         store.saveShop(shop);
         return shop;
     }
 
     public void rename(Shop shop, String name) {
         shop.name(name);
-        Entity villager = villager(shop);
-        if (villager != null) {
-            villager.customName(Component.text(name));
+        Entity npc = npc(shop);
+        if (npc != null) {
+            npc.customName(Component.text(name));
         }
         store.saveShop(shop);
     }
@@ -156,70 +170,91 @@ public final class ShopManager implements Listener {
         store.saveTrades(shop, shop.trades());
     }
 
-    /** Moves the shop's villager to {@code location}, spawning a new one if the old one is gone. */
+    /** Moves the shop's NPC to {@code location}, spawning a new one if the old one is gone. */
     public void move(Shop shop, Location location) {
-        Entity villager = villager(shop);
-        if (villager != null) {
-            villager.remove();
+        Entity npc = npc(shop);
+        if (npc != null) {
+            npc.remove();
         }
         shop.location(location);
-        spawnVillager(shop);
+        spawnNpc(shop, null);
         store.saveShop(shop);
     }
 
     public void delete(Shop shop) {
-        Entity villager = villager(shop);
-        if (villager != null) {
-            villager.remove();
+        Entity npc = npc(shop);
+        if (npc != null) {
+            npc.remove();
         }
         shops.remove(shop.id());
         store.deleteShop(shop);
-        // A villager in an unloaded chunk is removed when its chunk loads (see onEntitiesLoad).
+        // An NPC in an unloaded chunk is removed when its chunk loads (see onEntitiesLoad).
     }
 
-    /** The shop's villager if its chunk is loaded. */
-    public @Nullable Entity villager(Shop shop) {
-        UUID id = shop.villagerId();
+    /** The shop's NPC if its chunk is loaded. */
+    public @Nullable Entity npc(Shop shop) {
+        UUID id = shop.npcId();
         return id == null ? null : Bukkit.getEntity(id);
     }
 
-    private void spawnVillager(Shop shop) {
+    /**
+     * Spawns the shop's NPC: a mannequin (player model) that wears the shop's skin, stays put and can't be hurt.
+     * Without {@code profile}, the skin is looked up from the skin owner's id and name.
+     */
+    private void spawnNpc(Shop shop, @Nullable PlayerProfile profile) {
         Location loc = shop.location();
-        Villager villager = loc.getWorld().spawn(loc, Villager.class, v -> {
-            v.setAI(false);
-            v.setInvulnerable(true);
-            v.setSilent(true);
-            v.setPersistent(true);
-            v.customName(Component.text(shop.name()));
-            v.setCustomNameVisible(true);
-            v.getPersistentDataContainer().set(SHOP_KEY, PersistentDataType.STRING, shop.id());
+        Shop.Skin skin = shop.skin();
+        if (profile == null && skin != null) {
+            profile = Bukkit.createProfile(skin.owner(), skin.name());
+        }
+        ResolvableProfile look = profile == null ? Mannequin.defaultProfile() : ResolvableProfile.resolvableProfile(profile);
+        Mannequin npc = loc.getWorld().spawn(loc, Mannequin.class, m -> {
+            m.setProfile(look);
+            m.setImmovable(true);
+            m.setInvulnerable(true);
+            m.setSilent(true);
+            m.setPersistent(true);
+            m.customName(Component.text(shop.name()));
+            m.setCustomNameVisible(true);
+            m.setDescription(Component.text("상점", NamedTextColor.GRAY));
+            m.getPersistentDataContainer().set(SHOP_KEY, PersistentDataType.STRING, shop.id());
         });
-        shop.villagerId(villager.getUniqueId());
+        shop.npcId(npc.getUniqueId());
     }
 
     private static @Nullable String shopIdOf(Entity entity) {
         return entity.getPersistentDataContainer().get(SHOP_KEY, PersistentDataType.STRING);
     }
 
-    /** Removes {@code entity} if it is a shop villager whose shop is gone or has moved on to another villager. */
+    /**
+     * Removes {@code entity} if it is a shop NPC whose shop is gone or has moved on to another NPC.
+     * A shop villager from before NPCs were mannequins is swapped for a mannequin in the same spot.
+     */
     private boolean removeIfOrphan(Entity entity) {
         String id = shopIdOf(entity);
         if (id == null) {
             return false;
         }
         Shop shop = shops.get(id);
-        if (shop == null || !entity.getUniqueId().equals(shop.villagerId())) {
+        if (shop == null || !entity.getUniqueId().equals(shop.npcId())) {
             entity.remove();
+            return true;
+        }
+        if (!(entity instanceof Mannequin)) {
+            entity.remove();
+            shop.location(entity.getLocation());
+            spawnNpc(shop, null);
+            store.saveShop(shop);
             return true;
         }
         return false;
     }
 
-    /** Clears out stray shop villagers in chunks that were loaded before the plugin started. */
+    /** Clears out stray shop NPCs in chunks that were loaded before the plugin started. */
     public void sweepOrphans() {
         for (World world : Bukkit.getWorlds()) {
-            for (Villager villager : world.getEntitiesByClass(Villager.class)) {
-                removeIfOrphan(villager);
+            for (Entity entity : world.getEntities()) {
+                removeIfOrphan(entity);
             }
         }
     }
@@ -332,7 +367,12 @@ public final class ShopManager implements Listener {
         open.remove(event.getPlayer().getUniqueId());
     }
 
-    // ---- villager guard --------------------------------------------------------------
+    // ---- NPC guard -------------------------------------------------------------------
+
+    /** What an admin's Shift+right-click on a shop NPC opens (the trade editor). */
+    public void onAdminSneakClick(BiConsumer<Player, Shop> handler) {
+        this.adminSneakClick = handler;
+    }
 
     @EventHandler(priority = EventPriority.LOW)
     public void onInteract(PlayerInteractEntityEvent event) {
@@ -346,23 +386,26 @@ public final class ShopManager implements Listener {
             return;
         }
         Player player = event.getPlayer();
-        if (!player.hasPermission("mcutil.shop")) {
-            return;
+        Shop shop = shops.get(id);
+        if (player.isSneaking() && player.hasPermission(ADMIN_PERMISSION) && adminSneakClick != null) {
+            adminSneakClick.accept(player, shop);
+        } else if (player.hasPermission("mcutil.shop")) {
+            open(player, shop);
         }
-        open(player, shops.get(id));
     }
 
-    @EventHandler(ignoreCancelled = true)
-    public void onDamage(EntityDamageEvent event) {
-        // /kill stays allowed so an admin can clear a villager by hand; /shop move brings it back.
-        if (event.getCause() != EntityDamageEvent.DamageCause.KILL && shopIdOf(event.getEntity()) != null) {
+    /** Clicking a precise spot on an entity comes first; keep it from reaching the NPC as well. */
+    @EventHandler(priority = EventPriority.LOW)
+    public void onInteractAt(PlayerInteractAtEntityEvent event) {
+        if (shopIdOf(event.getRightClicked()) != null) {
             event.setCancelled(true);
         }
     }
 
     @EventHandler(ignoreCancelled = true)
-    public void onTransform(EntityTransformEvent event) {
-        if (shopIdOf(event.getEntity()) != null) {
+    public void onDamage(EntityDamageEvent event) {
+        // /kill stays allowed so an admin can clear an NPC by hand; /shop move brings it back.
+        if (event.getCause() != EntityDamageEvent.DamageCause.KILL && shopIdOf(event.getEntity()) != null) {
             event.setCancelled(true);
         }
     }

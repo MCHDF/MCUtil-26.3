@@ -89,7 +89,7 @@ permissions:
     description: /restart 사용 권한
     default: op
   mcutil.shop:
-    description: /shop 으로 상점을 열고 상점 주민과 거래하는 권한
+    description: /shop 으로 상점을 열고 상점 NPC와 거래하는 권한
     default: true
   mcutil.shop.admin:
     description: /shop admin, /shop move 로 상점을 관리하는 권한

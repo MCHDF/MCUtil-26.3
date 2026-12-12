@@ -7,22 +7,32 @@ import org.jetbrains.annotations.Nullable;
 import java.util.List;
 import java.util.UUID;
 
-/** A villager shop: its name, menu icon, where its villager stands, and its trades in display order. */
+/**
+ * A shop: its name, menu icon, where its NPC stands, whose skin the NPC wears,
+ * and its trades in display order.
+ */
 public final class Shop {
+
+    /** The player whose skin the NPC wears. */
+    public record Skin(UUID owner, String name) {
+    }
 
     private final String id;
     private String name;
     private ItemStack icon;
     private Location location;
-    private @Nullable UUID villagerId;
+    private @Nullable UUID npcId;
+    private @Nullable Skin skin;
     private List<Trade> trades;
 
-    Shop(String id, String name, ItemStack icon, Location location, @Nullable UUID villagerId, List<Trade> trades) {
+    Shop(String id, String name, ItemStack icon, Location location, @Nullable UUID npcId, @Nullable Skin skin,
+         List<Trade> trades) {
         this.id = id;
         this.name = name;
         this.icon = icon.clone();
         this.location = location.clone();
-        this.villagerId = villagerId;
+        this.npcId = npcId;
+        this.skin = skin;
         this.trades = List.copyOf(trades);
     }
 
@@ -54,12 +64,17 @@ public final class Shop {
         this.location = location.clone();
     }
 
-    public @Nullable UUID villagerId() {
-        return villagerId;
+    public @Nullable UUID npcId() {
+        return npcId;
     }
 
-    void villagerId(@Nullable UUID villagerId) {
-        this.villagerId = villagerId;
+    void npcId(@Nullable UUID npcId) {
+        this.npcId = npcId;
+    }
+
+    /** Null for a shop made before NPCs wore skins; its NPC wears the default skin. */
+    public @Nullable Skin skin() {
+        return skin;
     }
 
     public List<Trade> trades() {

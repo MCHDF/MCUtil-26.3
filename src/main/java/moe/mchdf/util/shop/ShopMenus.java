@@ -29,7 +29,7 @@ import java.util.UUID;
 /**
  * The admin screens behind /shop admin:
  * <ul>
- *   <li>the shop list (left: edit trades, shift+left: rename and set icon, right: go to the villager,
+ *   <li>the shop list (left: edit trades, shift+left: rename and set icon, right: go to the NPC,
  *       shift+right: delete, "+ 새 상점": create one where you stand);</li>
  *   <li>the trade editor, laid out in columns: one column is one trade, top to bottom result,
  *       ingredient 1, ingredient 2, delete, weekly limit, with the buttons on the bottom row.
@@ -98,7 +98,7 @@ public final class ShopMenus implements Listener {
             } else if (index == all.size()) {
                 menu.addSlot = i;
                 menu.inventory.setItem(i, button(Material.LIME_DYE, "+ 새 상점", NamedTextColor.GREEN,
-                        "채팅으로 이름을 정하면", "내 위치에 상점 주민이 생깁니다."));
+                        "채팅으로 이름을 정하면 내 위치에", "내 모습을 한 상점 NPC가 생깁니다."));
             }
         }
         fillRow(menu.inventory, 5);
@@ -124,7 +124,7 @@ public final class ShopMenus implements Listener {
                     Component.empty(),
                     plain("좌클릭: 거래 편집", NamedTextColor.WHITE),
                     plain("Shift+좌클릭: 이름 바꾸기 (손에 든 아이템이 아이콘)", NamedTextColor.WHITE),
-                    plain("우클릭: 상점 주민에게 이동", NamedTextColor.WHITE),
+                    plain("우클릭: 상점 NPC에게 이동", NamedTextColor.WHITE),
                     plain("Shift+우클릭: 상점 삭제", NamedTextColor.RED)));
         });
         return icon;
@@ -168,7 +168,7 @@ public final class ShopMenus implements Listener {
                 askNewShop(player);
                 return;
             }
-            shops.create(name, player.getLocation());
+            shops.create(name, player);
             player.sendMessage(Component.text("'" + name + "' 상점을 만들었습니다. 상점 아이콘을 눌러 거래를 넣으세요.",
                     NamedTextColor.GREEN));
             openList(player, Integer.MAX_VALUE);
@@ -205,8 +205,8 @@ public final class ShopMenus implements Listener {
 
     private void goTo(Player player, Shop shop) {
         player.closeInventory();
-        Entity villager = shops.villager(shop);
-        player.teleportAsync(villager != null ? villager.getLocation() : shop.location());
+        Entity npc = shops.npc(shop);
+        player.teleportAsync(npc != null ? npc.getLocation() : shop.location());
         player.sendMessage(Component.text("'" + shop.name() + "' 상점으로 이동합니다.", NamedTextColor.GOLD));
     }
 
@@ -239,7 +239,7 @@ public final class ShopMenus implements Listener {
             menu.inventory.setItem(i, filler);
         }
         menu.inventory.setItem(SLOT_CONFIRM_DELETE, button(Material.RED_CONCRETE, "삭제", NamedTextColor.RED,
-                "상점과 상점 주민, 거래가 모두 사라집니다."));
+                "상점과 상점 NPC, 거래가 모두 사라집니다."));
         menu.inventory.setItem(13, shopIcon(shop));
         menu.inventory.setItem(SLOT_CONFIRM_KEEP, button(Material.LIGHT_GRAY_CONCRETE, "취소", NamedTextColor.WHITE));
         player.openInventory(menu.inventory);
@@ -338,7 +338,8 @@ public final class ShopMenus implements Listener {
         }
     }
 
-    private void openEditor(Player player, Shop shop) {
+    /** Opens the trade editor for {@code shop}; also reached by an admin's Shift+right-click on its NPC. */
+    public void openEditor(Player player, Shop shop) {
         Editor editor = new Editor(shop);
         render(editor);
         player.openInventory(editor.inventory);

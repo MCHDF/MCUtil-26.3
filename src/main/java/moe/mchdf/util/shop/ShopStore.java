@@ -16,6 +16,8 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -45,9 +47,11 @@ final class ShopStore {
                 y        REAL NOT NULL,
                 z        REAL NOT NULL,
                 yaw      REAL NOT NULL,
-                pitch    REAL NOT NULL,
-                villager TEXT,
-                created  INTEGER NOT NULL
+                pitch      REAL NOT NULL,
+                npc        TEXT,
+                skin_owner TEXT,
+                skin_name  TEXT,
+                created    INTEGER NOT NULL
             )""",
             """
             CREATE TABLE IF NOT EXISTS trades (
@@ -102,9 +106,31 @@ final class ShopStore {
             for (String sql : SCHEMA) {
                 s.execute(sql);
             }
+            migrate(c);
         } catch (SQLException e) {
             dataSource.close();
             throw new IllegalStateException("Could not set up shops.db", e);
+        }
+    }
+
+    /** Brings a shops.db from the villager version (column "villager", no skins) up to date. */
+    private static void migrate(Connection c) throws SQLException {
+        Set<String> columns = new HashSet<>();
+        try (Statement s = c.createStatement(); ResultSet r = s.executeQuery("PRAGMA table_info(shops)")) {
+            while (r.next()) {
+                columns.add(r.getString("name"));
+            }
+        }
+        try (Statement s = c.createStatement()) {
+            if (columns.contains("villager") && !columns.contains("npc")) {
+                s.execute("ALTER TABLE shops RENAME COLUMN villager TO npc");
+            }
+            if (!columns.contains("skin_owner")) {
+                s.execute("ALTER TABLE shops ADD COLUMN skin_owner TEXT");
+            }
+            if (!columns.contains("skin_name")) {
+                s.execute("ALTER TABLE shops ADD COLUMN skin_name TEXT");
+            }
         }
     }
 
@@ -139,9 +165,12 @@ final class ShopStore {
                     }
                     Location location = new Location(world, r.getDouble("x"), r.getDouble("y"), r.getDouble("z"),
                             r.getFloat("yaw"), r.getFloat("pitch"));
-                    String villager = r.getString("villager");
+                    String npc = r.getString("npc");
+                    String skinOwner = r.getString("skin_owner");
+                    Shop.Skin skin = skinOwner == null ? null
+                            : new Shop.Skin(UUID.fromString(skinOwner), r.getString("skin_name"));
                     shops.put(id, new Shop(id, r.getString("name"), ItemStack.deserializeBytes(r.getBytes("icon")),
-                            location, villager == null ? null : UUID.fromString(villager),
+                            location, npc == null ? null : UUID.fromString(npc), skin,
                             trades.getOrDefault(id, List.of())));
                 }
             }
@@ -181,15 +210,17 @@ final class ShopStore {
         byte[] icon = shop.icon().serializeAsBytes();
         Location loc = shop.location();
         String world = loc.getWorld().getUID().toString();
-        String villager = shop.villagerId() == null ? null : shop.villagerId().toString();
+        String npc = shop.npcId() == null ? null : shop.npcId().toString();
+        Shop.Skin skin = shop.skin();
         long created = System.currentTimeMillis();
         submit("save shop " + name, c -> {
             try (PreparedStatement p = c.prepareStatement("""
-                    INSERT INTO shops (id, name, icon, world, x, y, z, yaw, pitch, villager, created)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    INSERT INTO shops (id, name, icon, world, x, y, z, yaw, pitch, npc, skin_owner, skin_name, created)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     ON CONFLICT (id) DO UPDATE SET name = excluded.name, icon = excluded.icon,
                         world = excluded.world, x = excluded.x, y = excluded.y, z = excluded.z,
-                        yaw = excluded.yaw, pitch = excluded.pitch, villager = excluded.villager""")) {
+                        yaw = excluded.yaw, pitch = excluded.pitch, npc = excluded.npc,
+                        skin_owner = excluded.skin_owner, skin_name = excluded.skin_name""")) {
                 p.setString(1, id);
                 p.setString(2, name);
                 p.setBytes(3, icon);
@@ -199,8 +230,10 @@ final class ShopStore {
                 p.setDouble(7, loc.getZ());
                 p.setFloat(8, loc.getYaw());
                 p.setFloat(9, loc.getPitch());
-                p.setString(10, villager);
-                p.setLong(11, created);
+                p.setString(10, npc);
+                p.setString(11, skin == null ? null : skin.owner().toString());
+                p.setString(12, skin == null ? null : skin.name());
+                p.setLong(13, created);
                 p.executeUpdate();
             }
         });
