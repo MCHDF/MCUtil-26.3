@@ -59,6 +59,8 @@ import java.util.function.BiConsumer;
 public final class ShopManager implements Listener {
 
     public static final int MAX_NAME_LENGTH = 24;
+    /** Limit on the typed name including MiniMessage tags. */
+    public static final int MAX_RAW_NAME_LENGTH = 256;
     /** Names a shop can't take because /shop uses them as subcommands. */
     public static final Set<String> RESERVED_NAMES = Set.of("admin", "관리", "move", "이동");
 
@@ -109,27 +111,35 @@ public final class ShopManager implements Listener {
         return shops.get(id);
     }
 
+    /** Finds a shop by its name without MiniMessage tags, ignoring case. */
     public @Nullable Shop byName(String name) {
         for (Shop shop : shops.values()) {
-            if (shop.name().equalsIgnoreCase(name)) {
+            if (shop.plainName().equalsIgnoreCase(name)) {
                 return shop;
             }
         }
         return null;
     }
 
-    /** Why {@code name} can't be used for a shop (other than {@code self}), or null if it can. */
+    /**
+     * Why {@code name} (MiniMessage allowed) can't be used for a shop other than {@code self}, or null if it can.
+     * Length, reserved words and duplicates are judged on the text without tags.
+     */
     public @Nullable String checkName(String name, @Nullable Shop self) {
-        if (name.isEmpty()) {
+        String plain = Shop.plainName(name);
+        if (plain.isEmpty()) {
             return "이름이 비어 있습니다.";
         }
-        if (name.length() > MAX_NAME_LENGTH) {
-            return "이름은 " + MAX_NAME_LENGTH + "자까지 쓸 수 있습니다.";
+        if (plain.length() > MAX_NAME_LENGTH) {
+            return "이름은 색상 태그를 빼고 " + MAX_NAME_LENGTH + "자까지 쓸 수 있습니다.";
         }
-        if (RESERVED_NAMES.contains(name.toLowerCase(Locale.ROOT))) {
-            return "'" + name + "'은(는) 명령어에 쓰이는 단어라 이름으로 쓸 수 없습니다.";
+        if (name.length() > MAX_RAW_NAME_LENGTH) {
+            return "색상 태그가 너무 깁니다. 태그를 포함해 " + MAX_RAW_NAME_LENGTH + "자까지 쓸 수 있습니다.";
         }
-        Shop other = byName(name);
+        if (RESERVED_NAMES.contains(plain.toLowerCase(Locale.ROOT))) {
+            return "'" + plain + "'은(는) 명령어에 쓰이는 단어라 이름으로 쓸 수 없습니다.";
+        }
+        Shop other = byName(plain);
         if (other != null && other != self) {
             return "같은 이름의 상점이 이미 있습니다.";
         }
@@ -155,7 +165,7 @@ public final class ShopManager implements Listener {
         shop.name(name);
         Entity npc = npc(shop);
         if (npc != null) {
-            npc.customName(Component.text(name));
+            npc.customName(shop.displayName());
         }
         store.saveShop(shop);
     }
@@ -214,7 +224,7 @@ public final class ShopManager implements Listener {
             m.setInvulnerable(true);
             m.setSilent(true);
             m.setPersistent(true);
-            m.customName(Component.text(shop.name()));
+            m.customName(shop.displayName());
             m.setCustomNameVisible(true);
             m.setDescription(Component.text("상점", NamedTextColor.GRAY));
             m.getPersistentDataContainer().set(SHOP_KEY, PersistentDataType.STRING, shop.id());
@@ -273,19 +283,19 @@ public final class ShopManager implements Listener {
         for (Trade trade : shop.trades()) {
             recipes.add(recipe(trade, used.getOrDefault(trade.id(), 0)));
         }
-        openWindow(player, Component.text(shop.name()), recipes, new OpenShop(shop.trades(), null));
+        openWindow(player, shop.displayName(), recipes, new OpenShop(shop.trades(), null));
     }
 
     /**
      * Shows {@code trades} as players would see them, without letting the viewer trade.
      * {@code onClose} runs on the next tick after the window closes.
      */
-    public void openPreview(Player player, String title, List<Trade> trades, Runnable onClose) {
+    public void openPreview(Player player, Component title, List<Trade> trades, Runnable onClose) {
         List<MerchantRecipe> recipes = new ArrayList<>();
         for (Trade trade : trades) {
             recipes.add(recipe(trade, 0));
         }
-        openWindow(player, Component.text(title + " (미리 보기)"), recipes, new OpenShop(trades, onClose));
+        openWindow(player, title.append(Component.text(" (미리 보기)", NamedTextColor.GRAY)), recipes, new OpenShop(trades, onClose));
     }
 
     private void openWindow(Player player, Component title, List<MerchantRecipe> recipes, OpenShop session) {

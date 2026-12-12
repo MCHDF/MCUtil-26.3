@@ -63,7 +63,7 @@ public final class ShopCommand implements TabExecutor {
     }
 
     private void listShops(Player player, String label) {
-        List<String> names = shops.shops().stream().map(Shop::name).toList();
+        List<String> names = shops.shops().stream().map(Shop::plainName).toList();
         if (names.isEmpty()) {
             player.sendMessage(Component.text("아직 상점이 없습니다.", NamedTextColor.GRAY));
         } else {
@@ -82,7 +82,7 @@ public final class ShopCommand implements TabExecutor {
             return;
         }
         shops.move(shop, player.getLocation());
-        player.sendMessage(Component.text("'" + shop.name() + "' 상점 NPC를 내 위치로 옮겼습니다.", NamedTextColor.GREEN));
+        player.sendMessage(Component.text("'" + shop.plainName() + "' 상점 NPC를 내 위치로 옮겼습니다.", NamedTextColor.GREEN));
     }
 
     @Override
@@ -100,7 +100,7 @@ public final class ShopCommand implements TabExecutor {
                 options.add("move");
             }
         }
-        shops.shops().forEach(shop -> options.add(shop.name()));
+        shops.shops().forEach(shop -> options.add(shop.plainName()));
         String prefix = typed.toLowerCase(Locale.ROOT);
         // Names can contain spaces; complete only the word being typed.
         int skip = typed.lastIndexOf(' ') + 1;

@@ -1,5 +1,8 @@
 package moe.mchdf.util.shop;
 
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.minimessage.MiniMessage;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Location;
 import org.bukkit.inventory.ItemStack;
 import org.jetbrains.annotations.Nullable;
@@ -40,8 +43,27 @@ public final class Shop {
         return id;
     }
 
+    /** The name as typed, which may hold MiniMessage tags such as {@code <gold>광물 상점}. */
     public String name() {
         return name;
+    }
+
+    /** The name with its MiniMessage colors applied, for name tags, window titles and menus. */
+    public Component displayName() {
+        return displayName(name);
+    }
+
+    /** The name without tags: what players type after /shop and what names are compared by. */
+    public String plainName() {
+        return plainName(name);
+    }
+
+    static Component displayName(String raw) {
+        return MiniMessage.miniMessage().deserialize(raw);
+    }
+
+    static String plainName(String raw) {
+        return PlainTextComponentSerializer.plainText().serialize(displayName(raw)).strip();
     }
 
     void name(String name) {

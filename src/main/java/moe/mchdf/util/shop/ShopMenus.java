@@ -1,6 +1,8 @@
 package moe.mchdf.util.shop;
 
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.event.ClickEvent;
+import net.kyori.adventure.text.event.HoverEvent;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.Bukkit;
@@ -56,6 +58,9 @@ public final class ShopMenus implements Listener {
     private static final int SLOT_CANCEL = 52;
     private static final int SLOT_NEXT = 53;
     private static final int SLOT_CLOSE = 49;
+
+    private static final Component NAME_HINT = Component.text("MiniMessage 색상을 쓸 수 있습니다. 예: <gold><bold>광물 상점",
+            NamedTextColor.GRAY);
 
     private final Plugin plugin;
     private final ShopManager shops;
@@ -116,7 +121,9 @@ public final class ShopMenus implements Listener {
         ItemStack icon = shop.icon();
         Location loc = shop.location();
         icon.editMeta(meta -> {
-            meta.displayName(plain(shop.name(), NamedTextColor.YELLOW).decorate(TextDecoration.BOLD));
+            meta.displayName(shop.displayName().colorIfAbsent(NamedTextColor.YELLOW)
+                    .decorationIfAbsent(TextDecoration.BOLD, TextDecoration.State.TRUE)
+                    .decorationIfAbsent(TextDecoration.ITALIC, TextDecoration.State.FALSE));
             meta.lore(List.of(
                     plain("거래 " + shop.trades().size() + "개", NamedTextColor.GRAY),
                     plain(String.format("%s %d, %d, %d", loc.getWorld().getName(),
@@ -156,6 +163,7 @@ public final class ShopMenus implements Listener {
         player.closeInventory();
         player.sendMessage(Component.text("새 상점 이름을 채팅으로 입력하세요. (그만두려면 '" + ChatPrompt.CANCEL + "')",
                 NamedTextColor.GOLD));
+        player.sendMessage(NAME_HINT);
         prompt.ask(player, name -> {
             if (name.equals(ChatPrompt.CANCEL)) {
                 player.sendMessage(Component.text("상점 만들기를 그만뒀습니다.", NamedTextColor.GRAY));
@@ -168,9 +176,9 @@ public final class ShopMenus implements Listener {
                 askNewShop(player);
                 return;
             }
-            shops.create(name, player);
-            player.sendMessage(Component.text("'" + name + "' 상점을 만들었습니다. 상점 아이콘을 눌러 거래를 넣으세요.",
-                    NamedTextColor.GREEN));
+            Shop shop = shops.create(name, player);
+            player.sendMessage(Component.text("'", NamedTextColor.GREEN).append(shop.displayName())
+                    .append(Component.text("' 상점을 만들었습니다. 상점 아이콘을 눌러 거래를 넣으세요.")));
             openList(player, Integer.MAX_VALUE);
         });
     }
@@ -182,8 +190,12 @@ public final class ShopMenus implements Listener {
             shops.setIcon(shop, hand);
             player.sendMessage(Component.text("아이콘을 손에 든 아이템으로 바꿨습니다.", NamedTextColor.GREEN));
         }
-        player.sendMessage(Component.text("'" + shop.name() + "'의 새 이름을 채팅으로 입력하세요. (이름은 그대로 두려면 '-', 그만두려면 '"
+        player.sendMessage(Component.text("'" + shop.plainName() + "'의 새 이름을 채팅으로 입력하세요. (이름은 그대로 두려면 '-', 그만두려면 '"
                 + ChatPrompt.CANCEL + "')", NamedTextColor.GOLD));
+        // Clicking puts the current name, tags included, into the chat box to edit.
+        player.sendMessage(NAME_HINT.append(Component.text("  [지금 이름 고쳐 쓰기]", NamedTextColor.AQUA)
+                .hoverEvent(HoverEvent.showText(Component.text(shop.name())))
+                .clickEvent(ClickEvent.suggestCommand(shop.name()))));
         prompt.ask(player, name -> {
             if (shops.byId(shop.id()) == null) {
                 player.sendMessage(Component.text("그사이 상점이 삭제됐습니다.", NamedTextColor.RED));
@@ -197,7 +209,8 @@ public final class ShopMenus implements Listener {
                     return;
                 }
                 shops.rename(shop, name);
-                player.sendMessage(Component.text("상점 이름을 '" + name + "'(으)로 바꿨습니다.", NamedTextColor.GREEN));
+                player.sendMessage(Component.text("상점 이름을 '", NamedTextColor.GREEN).append(shop.displayName())
+                        .append(Component.text("'(으)로 바꿨습니다.")));
             }
             openList(player, page);
         });
@@ -207,7 +220,7 @@ public final class ShopMenus implements Listener {
         player.closeInventory();
         Entity npc = shops.npc(shop);
         player.teleportAsync(npc != null ? npc.getLocation() : shop.location());
-        player.sendMessage(Component.text("'" + shop.name() + "' 상점으로 이동합니다.", NamedTextColor.GOLD));
+        player.sendMessage(Component.text("'" + shop.plainName() + "' 상점으로 이동합니다.", NamedTextColor.GOLD));
     }
 
     // ---- delete confirmation ---------------------------------------------------------
@@ -223,7 +236,7 @@ public final class ShopMenus implements Listener {
         ConfirmMenu(Shop shop, int page) {
             this.shop = shop;
             this.page = page;
-            this.inventory = Bukkit.createInventory(this, 27, Component.text("'" + shop.name() + "' 상점을 삭제할까요?"));
+            this.inventory = Bukkit.createInventory(this, 27, Component.text("'").append(shop.displayName()).append(Component.text("' 상점을 삭제할까요?")));
         }
 
         @Override
@@ -249,7 +262,7 @@ public final class ShopMenus implements Listener {
         if (raw == SLOT_CONFIRM_DELETE) {
             if (shops.byId(menu.shop.id()) != null) {
                 shops.delete(menu.shop);
-                player.sendMessage(Component.text("'" + menu.shop.name() + "' 상점을 삭제했습니다.", NamedTextColor.GREEN));
+                player.sendMessage(Component.text("'" + menu.shop.plainName() + "' 상점을 삭제했습니다.", NamedTextColor.GREEN));
             }
             openList(player, menu.page);
         } else if (raw == SLOT_CONFIRM_KEEP) {
@@ -310,7 +323,7 @@ public final class ShopMenus implements Listener {
 
         Editor(Shop shop) {
             this.shop = shop;
-            this.inventory = Bukkit.createInventory(this, 54, Component.text(shop.name() + " · 거래 편집"));
+            this.inventory = Bukkit.createInventory(this, 54, shop.displayName().append(Component.text(" · 거래 편집")));
             for (Trade trade : shop.trades()) {
                 drafts.add(new Draft(trade.id(), trade.result(), trade.first(), trade.second(), trade.weeklyLimit()));
             }
@@ -393,7 +406,7 @@ public final class ShopMenus implements Listener {
     private static ItemStack infoItem(Editor editor, int pages) {
         Location loc = editor.shop.location();
         return button(Material.NAME_TAG, "상점 정보", NamedTextColor.WHITE,
-                "이름: " + editor.shop.name(),
+                "이름: " + editor.shop.plainName(),
                 String.format("위치: %s %d, %d, %d", loc.getWorld().getName(),
                         loc.getBlockX(), loc.getBlockY(), loc.getBlockZ()),
                 "쪽: " + (editor.page + 1) + "/" + pages,
@@ -514,7 +527,7 @@ public final class ShopMenus implements Listener {
             return;
         }
         editor.switching = true;
-        shops.openPreview(player, editor.shop.name(), trades, () -> {
+        shops.openPreview(player, editor.shop.displayName(), trades, () -> {
             if (player.isOnline()) {
                 render(editor);
                 player.openInventory(editor.inventory);
@@ -532,7 +545,7 @@ public final class ShopMenus implements Listener {
             player.sendMessage(Component.text("그사이 상점이 삭제돼서 저장하지 못했습니다.", NamedTextColor.RED));
         } else {
             shops.setTrades(editor.shop, trades);
-            player.sendMessage(Component.text("'" + editor.shop.name() + "' 상점에 거래 " + trades.size() + "개를 저장했습니다.",
+            player.sendMessage(Component.text("'" + editor.shop.plainName() + "' 상점에 거래 " + trades.size() + "개를 저장했습니다.",
                     NamedTextColor.GREEN));
         }
         openList(player, 0);
