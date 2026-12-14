@@ -18,14 +18,15 @@ import java.util.Locale;
 /**
  * /dungeon (/던전): 입장 (start a run for the party, or alone), 초대 &lt;플레이어&gt; · 수락 · 거절 · 탈퇴 · 파티
  * (the party of up to three), 포기 (give up the run in progress).
- * Admins: 템플릿 틀 [종류] (build a blank room shell here), 템플릿 저장 &lt;종류&gt; &lt;이름&gt; (save the room
+ * Admins: 템플릿 틀 (build a blank room shell here), 템플릿 미리보기 &lt;종류&gt; [이름|층] (build a saved
+ * template or the built-in room here, markers kept, to edit and save again), 템플릿 저장 &lt;종류&gt; &lt;이름&gt; (save the room
  * around you), 템플릿 목록 [종류], 템플릿 삭제 &lt;종류&gt; &lt;이름&gt;, 현황 (runs in progress).
  */
 public final class DungeonCommand implements TabExecutor {
 
     private static final List<String> SUBS = List.of("입장", "초대", "수락", "거절", "탈퇴", "파티", "포기");
     private static final List<String> ADMIN_SUBS = List.of("템플릿", "현황");
-    private static final List<String> TEMPLATE_SUBS = List.of("틀", "저장", "목록", "삭제");
+    private static final List<String> TEMPLATE_SUBS = List.of("틀", "미리보기", "저장", "목록", "삭제");
 
     private final DungeonManager dungeons;
 
@@ -85,7 +86,7 @@ public final class DungeonCommand implements TabExecutor {
         player.sendMessage(Component.text("혼자 또는 2~3명 파티로 입장해요. 파티장이 /" + label + " 입장을 입력하면 시작해요.",
                 NamedTextColor.GRAY));
         if (admin) {
-            player.sendMessage(Component.text("관리: /" + label + " 템플릿 <틀|저장 <종류> <이름>|목록 [종류]|삭제 <종류> <이름>>, /"
+            player.sendMessage(Component.text("관리: /" + label + " 템플릿 <틀|미리보기 <종류> [이름|층]|저장 <종류> <이름>|목록 [종류]|삭제 <종류> <이름>>, /"
                     + label + " 현황", NamedTextColor.GRAY));
         }
     }
@@ -100,6 +101,18 @@ public final class DungeonCommand implements TabExecutor {
                             + String.join("|", dungeons.roomTypeWords()) + "> <이름> (방 가운데 바닥에 서서)", NamedTextColor.RED));
                 } else {
                     dungeons.saveTemplate(player, args[2], args[3]);
+                }
+            }
+            case "미리보기", "preview" -> {
+                if (args.length < 3) {
+                    player.sendMessage(Component.text("사용법: /" + label + " 템플릿 미리보기 <"
+                            + String.join("|", dungeons.roomTypeWords()) + "> [이름|층(1~4)] (지을 자리 가운데에 서서)",
+                            NamedTextColor.RED));
+                } else if (args.length > 3 && args[3].matches("[1-4]")) {
+                    // A bare number is a floor look of the built-in room, not a template name.
+                    dungeons.previewTemplate(player, args[2], null, Integer.parseInt(args[3]));
+                } else {
+                    dungeons.previewTemplate(player, args[2], args.length > 3 ? args[3] : null, 1);
                 }
             }
             case "목록", "list" -> {
@@ -146,7 +159,7 @@ public final class DungeonCommand implements TabExecutor {
                 options.addAll(TEMPLATE_SUBS);
             } else if (args.length == 3 && !args[1].equals("틀")) {
                 options.addAll(dungeons.roomTypeWords());
-            } else if (args.length == 4 && args[1].equals("삭제")) {
+            } else if (args.length == 4 && (args[1].equals("삭제") || args[1].equals("미리보기"))) {
                 options.addAll(dungeons.templateNames(args[2]));
             }
         }

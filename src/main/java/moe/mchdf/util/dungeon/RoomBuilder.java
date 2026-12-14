@@ -131,6 +131,35 @@ final class RoomBuilder {
         }
     }
 
+    /**
+     * Builds a room for an admin to look at and edit: the saved {@code template} as it is, or the built-in room
+     * of that type and floor look. Unlike {@link #build}, the spawn markers stay in place as magenta wool (the
+     * built-in ones are put down too) and all four doors are open, so the box can be saved again as a template.
+     */
+    static void preview(Location origin, RoomType type, int floor, @Nullable Structure template, Random random) {
+        World world = origin.getWorld();
+        Room room = new Room(0, 0);
+        room.origin = origin;
+        if (template != null) {
+            template.place(origin, false, StructureRotation.NONE, Mirror.NONE, 0, 1f, random);
+        } else {
+            Material[] theme = theme(floor);
+            shell(origin, theme);
+            if (type == RoomType.COMBAT) {
+                obstacles(origin, theme[0], random.nextInt(4));
+            }
+            if (type == RoomType.COMBAT || type == RoomType.BOSS) {
+                for (int[] marker : DEFAULT_MARKERS) {
+                    world.getBlockAt(origin.getBlockX() + marker[0], origin.getBlockY() + 1, origin.getBlockZ() + marker[1])
+                            .setType(MARKER, false);
+                }
+            }
+        }
+        for (Dir dir : Dir.values()) {
+            fillDoor(room, dir, Material.AIR);
+        }
+    }
+
     /** Cover inside a built-in combat room. Layout 0 is the empty room. */
     private static void obstacles(Location origin, Material wall, int layout) {
         World world = origin.getWorld();

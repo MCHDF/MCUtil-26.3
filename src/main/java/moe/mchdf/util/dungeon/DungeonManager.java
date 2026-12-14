@@ -1515,6 +1515,42 @@ public final class DungeonManager implements Listener {
                 + "방 가운데 바닥에 서서 /던전 템플릿 저장 <종류> <이름>을 입력하세요. 문은 생성할 때 자동으로 뚫려요.");
     }
 
+    /**
+     * Builds a room of the given type around the admin, to look at and edit: the saved template {@code name},
+     * or with no name the built-in room in the look of {@code floor}. Spawn markers are left in as magenta wool,
+     * so saving the box again (under the same name to replace it) keeps them.
+     */
+    public void previewTemplate(Player player, String typeWord, @Nullable String name, int floor) {
+        RoomType type = RoomType.byWord(typeWord);
+        if (type == null) {
+            error(player, "종류는 " + String.join("·", roomTypeWords()) + " 중 하나예요.");
+            return;
+        }
+        if (inRun(player) || Dungeons.inDungeon(player)) {
+            error(player, "던전 안에서는 미리보기를 지을 수 없어요.");
+            return;
+        }
+        Structure template = null;
+        if (name != null) {
+            if (!templateNames(typeWord).contains(name)) {
+                error(player, type.word + " 방에 '" + name + "' 템플릿이 없어요. /던전 템플릿 목록 " + type.word);
+                return;
+            }
+            try {
+                template = Bukkit.getStructureManager().loadStructure(new File(folder(type), name + ".nbt"));
+            } catch (IOException | RuntimeException e) {
+                plugin.getLogger().log(Level.WARNING, "Could not load dungeon template " + name, e);
+                error(player, "템플릿을 불러오지 못했어요. 서버 로그를 확인하세요.");
+                return;
+            }
+        }
+        RoomBuilder.preview(templateOrigin(player), type, floor, template, random);
+        String what = name == null ? type.word + " 방의 기본 모양(" + floor + "층)" : type.word + " 방 템플릿 '" + name + "'";
+        info(player, what + "을 지었어요. 자홍색 양털이 몹이 나오는 자리예요. 고친 뒤 방 가운데 바닥에 서서 "
+                + "/던전 템플릿 저장 " + type.word + " " + (name == null ? "<이름>" : name) + "을 입력하면 "
+                + (name == null ? "새 템플릿으로 저장돼요." : "이 템플릿을 덮어써요."));
+    }
+
     /** Saves the 21×9×21 box around the admin as a template of the given room type. */
     public void saveTemplate(Player player, String typeWord, String name) {
         RoomType type = RoomType.byWord(typeWord);
