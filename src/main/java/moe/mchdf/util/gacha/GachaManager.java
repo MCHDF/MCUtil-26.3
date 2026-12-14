@@ -1,5 +1,8 @@
 package moe.mchdf.util.gacha;
 
+import moe.mchdf.util.custom.Backpacks;
+import moe.mchdf.util.custom.CustomItem;
+import moe.mchdf.util.store.PlayerStore;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.sound.Sound;
 import net.kyori.adventure.text.Component;
@@ -39,6 +42,14 @@ import org.bukkit.plugin.Plugin;
 import org.bukkit.util.Vector;
 import org.jetbrains.annotations.Nullable;
 
+import java.io.File;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.StandardOpenOption;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -46,6 +57,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.logging.Level;
 
 /**
  * Runs the vault gacha on vanilla vault blocks an admin has registered.
@@ -55,9 +67,9 @@ import java.util.concurrent.ThreadLocalRandom;
  * as many times as the player has keys.
  *
  * Draw order: count the pull on two counters; on the mythic pity pull the prize is mythic, on the (legendary)
- * pity pull it is legendary, otherwise it is drawn from the whole table by weight (mythic included). A legendary
- * resets the legendary count and a mythic the mythic count. Counts are kept on each player, per pool, so they
- * survive restarts.
+ * pity pull it is legendary, otherwise the grade is drawn by weight (see {@link GachaPool} for the soft pity)
+ * and then a prize within the grade. A legendary resets the legendary count and a mythic the mythic count.
+ * Counts are kept on each player, per pool, so they survive restarts. Prizes are bound to the opener.
  */
 public final class GachaManager implements Listener {
 
@@ -70,19 +82,24 @@ public final class GachaManager implements Listener {
 
     /** Marks the look-alike prize that pops out of the vault. */
     private static final NamespacedKey DISPLAY_TAG = new NamespacedKey("mcutil", "gacha_display");
-    /** Marks a prize dropped at the opener's feet because their inventory was full. */
-    public static final NamespacedKey OWNED_TAG = new NamespacedKey("mcutil", "gacha_owned");
     private static final long DISPLAY_TICKS = 20L;
     /** At most one pull every 0.5 s per player. */
     private static final int PULL_COOLDOWN_TICKS = 10;
+    private static final DateTimeFormatter RECORD_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+    private static final ZoneId ZONE = ZoneId.of("Asia/Seoul");
 
     private final Plugin plugin;
+    private final PlayerStore store;
     private final GachaAnnouncer announcer;
     private final Map<UUID, Integer> lastPull = new HashMap<>();
+    /** Every pull and every event key grant, one line each, kept for good (plugins/util/gacha-pulls.log). */
+    private final File pullLog;
 
-    public GachaManager(Plugin plugin) {
+    public GachaManager(Plugin plugin, PlayerStore store) {
         this.plugin = plugin;
+        this.store = store;
         this.announcer = new GachaAnnouncer(plugin, this);
+        this.pullLog = new File(plugin.getDataFolder(), "gacha-pulls.log");
         // Load the pools now, so a table whose weights don't add up fails at startup, not on someone's pull.
         GachaPool.values();
     }
@@ -130,29 +147,73 @@ public final class GachaManager implements Listener {
         return player.getPersistentDataContainer().getOrDefault(pool.mythicPityKey, PersistentDataType.INTEGER, 0);
     }
 
+    /** What one pull did: the prize drawn and what the player actually got for it. */
+    record Pull(Prize prize, ItemStack granted, int shards) {
+    }
+
     /**
-     * One pull: updates the player's counts and returns the prize. Every pull is written to the server log
-     * with both counts before and after, so a surprising streak can be checked afterwards.
+     * One pull, finished before any effect is shown: counts updated, prize decided, item made. A persistent
+     * item the player already holds (by their record in the store, not by their inventory) comes as shards of
+     * the same worth instead. The pull is written to the server log, the pull log and the player's own record.
      */
-    Prize pull(Player player, GachaPool pool) {
+    Pull pull(Player player, GachaPool pool) {
         PersistentDataContainer data = player.getPersistentDataContainer();
         int before = pityCount(player, pool);
         int mythicBefore = mythicPityCount(player, pool);
-        Prize prize = pool.roll(before + 1, mythicBefore + 1);
+        Prize prize = pool.roll(before + 1, mythicBefore + 1, ThreadLocalRandom.current());
         int after = prize.tier() == Tier.LEGENDARY ? 0 : before + 1;
         int mythicAfter = prize.tier() == Tier.MYTHIC ? 0 : mythicBefore + 1;
         data.set(pool.pityKey, PersistentDataType.INTEGER, after);
         data.set(pool.mythicPityKey, PersistentDataType.INTEGER, mythicAfter);
-        String pityPull = mythicBefore + 1 >= pool.mythicPity ? ", mythic pity pull"
-                : before + 1 >= pool.pity ? ", pity pull" : "";
-        plugin.getLogger().info(String.format("Gacha %s: %s pulled %s %s (pity %d -> %d, mythic pity %d -> %d%s)",
-                pool.id, player.getName(), prize.tier(), prize.create().getType().getKey().getKey(),
-                before, after, mythicBefore, mythicAfter, pityPull));
-        return prize;
+
+        CustomItem item = prize.item();
+        ItemStack granted = null;
+        if (item == CustomItem.BACKPACK) {
+            granted = Backpacks.issue(store, player);
+        } else if (!item.persistent || store.owned(player.getUniqueId(), item) < item.keepLimit()) {
+            granted = item.createFor(player, prize.amount());
+        }
+        int shards = 0;
+        if (granted == null) {
+            shards = item.shards();
+            granted = CustomItem.SHARD.createFor(player, shards);
+        } else if (item.persistent && item != CustomItem.BACKPACK) {
+            store.setOwned(player.getUniqueId(), item, store.owned(player.getUniqueId(), item) + 1);
+        }
+
+        String serial = UUID.randomUUID().toString().substring(0, 8);
+        String note = mythicBefore + 1 >= pool.mythicPity ? "신화 천장"
+                : before + 1 >= pool.pity ? "전설 천장" : pool.rising(before + 1) ? "확률 상승" : "";
+        record(player.getUniqueId(), player.getName(), String.join("|",
+                LocalDateTime.now(ZONE).format(RECORD_TIME), pool.label, GachaPool.TABLE_VERSION,
+                prize.tier().label, item.label + (prize.amount() > 1 ? " ×" + prize.amount() : ""),
+                shards > 0 ? "조각 " + shards + "개로 바뀜" : "",
+                "전설 천장 " + before + "→" + after, "신화 천장 " + mythicBefore + "→" + mythicAfter, note, serial));
+        return new Pull(prize, granted, shards);
+    }
+
+    /** Writes a record line to the server log, the pull log and the player's own record (/가챠 기록). */
+    private void record(UUID player, String name, String line) {
+        plugin.getLogger().info("Gacha: " + name + " " + line);
+        store.addRecord(player, line);
+        try {
+            Files.writeString(pullLog.toPath(), player + "|" + name + "|" + line + System.lineSeparator(),
+                    StandardCharsets.UTF_8, StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+        } catch (IOException e) {
+            plugin.getLogger().log(Level.WARNING, "Could not write " + pullLog, e);
+        }
+    }
+
+    /** An admin's event gift of keys; recorded as "이벤트" next to the pulls. */
+    public void grantKeys(Player player, GachaPool pool, int amount, String grantedBy) {
+        store.give(player, pool.key(amount));
+        record(player.getUniqueId(), player.getName(), String.join("|",
+                LocalDateTime.now(ZONE).format(RECORD_TIME), pool.label, GachaPool.TABLE_VERSION,
+                "이벤트", pool.keyName + " ×" + amount, "", "", "", "지급: " + grantedBy, "-"));
     }
 
     /** Result of {@link #simulate}: how often each tier and each legendary prize came up. */
-    public record Simulation(int pulls, Map<Tier, Integer> tiers, Map<String, Integer> legendaries) {
+    public record Simulation(int pulls, Map<Tier, Integer> tiers, Map<String, Integer> legendaries, int longestDrought) {
     }
 
     /**
@@ -164,16 +225,18 @@ public final class GachaManager implements Listener {
         Map<String, Integer> legendaries = new LinkedHashMap<>();
         int count = 0;
         int mythicCount = 0;
+        int longest = 0;
         for (int i = 0; i < pulls; i++) {
-            Prize prize = pool.roll(count + 1, mythicCount + 1);
+            Prize prize = pool.roll(count + 1, mythicCount + 1, ThreadLocalRandom.current());
+            longest = Math.max(longest, count + 1);
             count = prize.tier() == Tier.LEGENDARY ? 0 : count + 1;
             mythicCount = prize.tier() == Tier.MYTHIC ? 0 : mythicCount + 1;
             tiers.merge(prize.tier(), 1, Integer::sum);
             if (prize.tier() == Tier.LEGENDARY) {
-                legendaries.merge(prize.create().getType().getKey().getKey(), 1, Integer::sum);
+                legendaries.merge(prize.item().label, 1, Integer::sum);
             }
         }
-        return new Simulation(pulls, tiers, legendaries);
+        return new Simulation(pulls, tiers, legendaries, longest);
     }
 
     // ---- events ----------------------------------------------------------------------
@@ -206,7 +269,7 @@ public final class GachaManager implements Listener {
         }
         ItemStack hand = player.getInventory().getItemInMainHand();
         if (!pool.key(1).isSimilar(hand)) {
-            player.sendActionBar(Component.text(pool.label + " 금고는 " + pool.keyName + "로 열 수 있습니다. 확률표: /gacha info "
+            player.sendActionBar(Component.text(pool.vaultName + "는 " + pool.keyName + "로 열 수 있어요. 확률표: /가챠 info "
                     + pool.word, NamedTextColor.YELLOW));
             return;
         }
@@ -219,14 +282,17 @@ public final class GachaManager implements Listener {
     }
 
     /**
-     * The prize goes straight into the opener's inventory, so nobody else can take it. What pops out of the
-     * vault is only a look-alike that no one can pick up and that vanishes after a second.
+     * Key taken, counts updated, prize decided and handed over (inventory, else the claim box) before anything
+     * is shown. What pops out of the vault is only a look-alike that no one can pick up and that vanishes
+     * after a second.
      */
     private void open(Player player, Block block, GachaPool pool) {
-        Prize prize = pull(player, pool);
-        ItemStack item = prize.create();
+        Pull pull = pull(player, pool);
+        Prize prize = pull.prize();
+        ItemStack shown = prize.create();
+        store.give(player, pull.granted());
         Location top = block.getLocation().add(0.5, 1.05, 0.5);
-        Item shown = block.getWorld().dropItem(top, item.clone(), drop -> {
+        Item display = block.getWorld().dropItem(top, shown.clone(), drop -> {
             drop.setVelocity(new Vector(0, 0.25, 0));
             drop.setCanPlayerPickup(false);
             drop.setCanMobPickup(false);
@@ -234,43 +300,24 @@ public final class GachaManager implements Listener {
             drop.setPickupDelay(Short.MAX_VALUE);
             drop.getPersistentDataContainer().set(DISPLAY_TAG, PersistentDataType.BOOLEAN, true);
         });
-        Bukkit.getScheduler().runTaskLater(plugin, shown::remove, DISPLAY_TICKS);
-        give(player, item);
+        Bukkit.getScheduler().runTaskLater(plugin, display::remove, DISPLAY_TICKS);
         block.getWorld().playSound(INSERT_SOUND, top.getX(), top.getY(), top.getZ());
         block.getWorld().playSound(EJECT_SOUND, top.getX(), top.getY(), top.getZ());
         block.getWorld().spawnParticle(Particle.SMALL_FLAME, top, 12, 0.25, 0.1, 0.25, 0.02);
-        announcer.announce(player, pool, prize, item);
+        announcer.announce(player, pool, prize, shown);
+        if (pull.shards() > 0) {
+            player.sendMessage(Component.text("이미 가진 " + prize.item().label + "이(가) 나와서 조각 " + pull.shards()
+                    + "개로 바뀌었어요.", NamedTextColor.YELLOW));
+        }
         if (prize.tier().announced()) {
             launchFirework(block, prize.tier());
         }
     }
 
-    /**
-     * Puts the prize in the player's inventory. What doesn't fit is dropped at their feet for them alone:
-     * other players can't pick it up, and hoppers and other players' magnet charms leave it alone.
-     */
-    private void give(Player player, ItemStack item) {
-        Map<Integer, ItemStack> rest = player.getInventory().addItem(item.clone());
-        if (rest.isEmpty()) {
-            return;
-        }
-        for (ItemStack left : rest.values()) {
-            player.getWorld().dropItem(player.getLocation(), left, drop -> {
-                drop.setOwner(player.getUniqueId());
-                drop.setPickupDelay(0);
-                drop.setUnlimitedLifetime(true);
-                drop.getPersistentDataContainer().set(OWNED_TAG, PersistentDataType.BOOLEAN, true);
-            });
-        }
-        player.sendMessage(Component.text("인벤토리가 가득 차서 경품을 발밑에 떨어뜨렸어요. 본인만 주울 수 있어요.",
-                NamedTextColor.YELLOW));
-    }
-
-    /** Hoppers would take a dropped prize regardless of its owner, and the look-alike must never be taken. */
+    /** The look-alike must never be taken by a hopper. */
     @EventHandler(ignoreCancelled = true)
     public void onHopperPickup(InventoryPickupItemEvent event) {
-        PersistentDataContainer data = event.getItem().getPersistentDataContainer();
-        if (data.has(OWNED_TAG) || data.has(DISPLAY_TAG)) {
+        if (event.getItem().getPersistentDataContainer().has(DISPLAY_TAG)) {
             event.setCancelled(true);
         }
     }
@@ -290,7 +337,7 @@ public final class GachaManager implements Listener {
     public void onDisplayItem(VaultDisplayItemEvent event) {
         GachaPool pool = poolOf(event.getBlock());
         if (pool != null) {
-            List<Prize> prizes = pool.prizes;
+            List<Prize> prizes = GachaPool.PRIZES.stream().filter(p -> pool.weight(p.tier()) > 0).toList();
             event.setDisplayItem(prizes.get(ThreadLocalRandom.current().nextInt(prizes.size())).create());
         }
     }

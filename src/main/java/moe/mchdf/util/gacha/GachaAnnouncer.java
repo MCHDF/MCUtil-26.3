@@ -54,6 +54,8 @@ final class GachaAnnouncer {
     private static final String ACTION_BAR = "<tag> <icon> <white><item></white>  <dark_gray>|</dark_gray>  <pity_left>";
     private static final String PITY_LEFT = "<gray>전설 확정까지 <white><left>회</white></gray>";
     private static final String PITY_RESET = "<gold>전설 천장 초기화</gold> <gray>· 다음 확정까지 <white><left>회</white></gray>";
+    /** Shown from the pull after which the normal pool's legendary odds are raised. */
+    private static final String RISING = " <dark_gray>·</dark_gray> <gold>전설 확률 상승 중 · <chance>%</gold>";
     private static final String MYTHIC_PITY_LEFT = "<gray>신화 <white><left>회</white></gray>";
     private static final String MYTHIC_PITY_RESET = "<red>신화 천장 초기화</red> <gray>· 다음 <white><left>회</white></gray>";
     private static final String SELF_CHAT = "<prefix> <tag> <icon> <item><gray><josa> 뽑았어요</gray>";
@@ -101,7 +103,7 @@ final class GachaAnnouncer {
     private static final int MYTHIC_FLOW_FRAMES = 20;
 
     /** Items whose picture is a block texture rather than an item texture (logs: their bark). */
-    private static final Set<Material> BLOCK_SPRITES = Set.of(Material.TORCH, Material.GLASS);
+    private static final Set<Material> BLOCK_SPRITES = Set.of(Material.ANVIL);
     /** Items drawn with another item's picture. */
     private static final Map<Material, Material> SPRITE_OF = Map.of(Material.ENCHANTED_GOLDEN_APPLE, Material.GOLDEN_APPLE);
     /** Korean names of single-count prizes, only to pick 을/를; players still see their own language. */
@@ -135,7 +137,10 @@ final class GachaAnnouncer {
         // The count was already updated for this pull; a legendary has just reset it.
         String left = String.valueOf(pool.pity - gacha.pityCount(player, pool));
         String mythicLeft = String.valueOf(pool.mythicPity - gacha.mythicPityCount(player, pool));
+        int next = gacha.pityCount(player, pool) + 1;
         Component pityLeft = MM.deserialize(tier == Tier.LEGENDARY ? PITY_RESET : PITY_LEFT, Placeholder.unparsed("left", left))
+                .append(pool.rising(next) ? MM.deserialize(RISING, Placeholder.unparsed("chance",
+                        String.format(Locale.ROOT, "%.1f", pool.legendaryWeight(next) / 1000.0))) : Component.empty())
                 .append(Component.text(" · ", NamedTextColor.DARK_GRAY))
                 .append(MM.deserialize(tier == Tier.MYTHIC ? MYTHIC_PITY_RESET : MYTHIC_PITY_LEFT,
                         Placeholder.unparsed("left", mythicLeft)));
@@ -231,7 +236,7 @@ final class GachaAnnouncer {
     static String icon(ItemStack item) {
         Material material = SPRITE_OF.getOrDefault(item.getType(), item.getType());
         String id = material.getKey().getKey();
-        return BLOCK_SPRITES.contains(material) || Prize.LOGS.contains(material)
+        return BLOCK_SPRITES.contains(material)
                 ? "<sprite:blocks:block/" + id + ">"
                 : "<sprite:items:item/" + id + ">";
     }
