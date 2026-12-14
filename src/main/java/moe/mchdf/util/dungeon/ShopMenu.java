@@ -456,7 +456,9 @@ final class ShopMenu {
             refuse(player, blocked + ".");
             return false;
         }
-        if (token && (Services.treasures == null || !Services.treasures.useDiscountToken(player))) {
+        // The token is only checked here and used up once the goods have changed hands: a purchase that is
+        // refunded further down must not cost one.
+        if (token && (Services.treasures == null || Services.treasures.discountTokens(player) <= 0)) {
             refuse(player, "할인 증표가 없어요.");
             return false;
         }
@@ -494,6 +496,9 @@ final class ShopMenu {
                 stock.consumableLeft--;
             }
             api.info(player, Services.consumables.name(id) + " 구매 (" + paid + ")");
+        }
+        if (token) {
+            Services.treasures.useDiscountToken(player);
         }
         player.playSound(player.getLocation(), Sound.ENTITY_VILLAGER_YES, 1f, 1f);
         return true;
