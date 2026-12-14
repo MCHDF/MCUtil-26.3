@@ -1,9 +1,8 @@
 package moe.mchdf.util.dungeon;
 
-import org.bukkit.Material;
+import org.bukkit.scoreboard.Scoreboard;
 
-import java.util.EnumMap;
-import java.util.Map;
+import java.util.UUID;
 
 /** One player's progress inside a dungeon entry. None of it outlives the entry except the confirmed rewards. */
 final class PlayerState {
@@ -12,13 +11,11 @@ final class PlayerState {
     final Stats stats = new Stats();
     /** Down in a party: spectating until revived or until the floor's boss dies. */
     boolean down;
+    /** The dungeon inventory is in place: false while the first floor is still being built. */
+    boolean admitted;
 
-    final Map<PowerUp, Integer> powerUps = new EnumMap<>(PowerUp.class);
-    Material weapon;
-    /** In-run currency from kills, spent in shop rooms. Shown as the experience level. */
-    int coins;
-    /** Free power-up picks still owed (a dungeon blessing, or a pick menu closed without choosing). */
-    int pendingPicks;
+    /** The silver wallet: earned from mobs and rooms, spent in shops, gone when the player leaves. */
+    int silver;
     /** Rewards of the runs already cleared; kept even if the player dies or gives up later. */
     int seals;
     int upperSeals;
@@ -28,11 +25,14 @@ final class PlayerState {
     /** Consecutive checks with an empty weapon slot (a thrown trident that never came back is re-issued). */
     int weaponMissing;
 
-    int count(PowerUp powerUp) {
-        return powerUps.getOrDefault(powerUp, 0);
-    }
-
-    int totalPowerUps() {
-        return powerUps.values().stream().mapToInt(Integer::intValue).sum();
-    }
+    /** Position in the order players went down; the first down is the first revived. */
+    int downOrder;
+    /** The party member a downed player is watching. */
+    UUID watching;
+    /** Server tick of the last left click that moved a downed player's view on. */
+    int lastCycleTick;
+    /** Server tick until which the player takes no damage ({@link DungeonApi#invulnerable}). */
+    int invulnerableUntil;
+    /** The scoreboard the player had before the dungeon's sidebar replaced it. */
+    Scoreboard previousBoard;
 }

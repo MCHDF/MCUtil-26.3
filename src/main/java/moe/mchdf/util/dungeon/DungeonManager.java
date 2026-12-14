@@ -1,6 +1,7 @@
 package moe.mchdf.util.dungeon;
 
-import io.papermc.paper.event.entity.EntityLoadCrossbowEvent;
+import com.destroystokyo.paper.event.player.PlayerStartSpectatingEntityEvent;
+import com.destroystokyo.paper.event.player.PlayerStopSpectatingEntityEvent;
 import moe.mchdf.util.custom.CustomItem;
 import moe.mchdf.util.custom.Keys;
 import moe.mchdf.util.store.PlayerStore;
@@ -8,6 +9,7 @@ import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.sound.Sound;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.event.ClickEvent;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.title.Title;
 import org.bukkit.Bukkit;
@@ -15,7 +17,6 @@ import org.bukkit.Difficulty;
 import org.bukkit.GameMode;
 import org.bukkit.GameRules;
 import org.bukkit.Location;
-import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Particle;
 import org.bukkit.World;
@@ -26,44 +27,33 @@ import org.bukkit.attribute.AttributeModifier;
 import org.bukkit.block.Block;
 import org.bukkit.block.structure.Mirror;
 import org.bukkit.block.structure.StructureRotation;
-import org.bukkit.entity.AbstractArrow;
 import org.bukkit.entity.Entity;
-import org.bukkit.entity.Item;
 import org.bukkit.entity.LivingEntity;
-import org.bukkit.entity.Mob;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Projectile;
+import org.bukkit.event.Event;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
+import org.bukkit.event.block.BlockExplodeEvent;
 import org.bukkit.event.entity.CreatureSpawnEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.EntityDeathEvent;
-import org.bukkit.event.entity.EntityPickupItemEvent;
-import org.bukkit.event.entity.EntityShootBowEvent;
+import org.bukkit.event.entity.EntityExplodeEvent;
 import org.bukkit.event.entity.EntityTargetLivingEntityEvent;
 import org.bukkit.event.entity.EntityToggleGlideEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
-import org.bukkit.event.inventory.ClickType;
-import org.bukkit.event.inventory.InventoryClickEvent;
-import org.bukkit.event.inventory.InventoryCloseEvent;
-import org.bukkit.event.inventory.InventoryDragEvent;
-import org.bukkit.event.inventory.InventoryOpenEvent;
-import org.bukkit.event.player.PlayerDropItemEvent;
+import org.bukkit.event.player.PlayerAnimationEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
-import org.bukkit.event.player.PlayerItemConsumeEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
-import org.bukkit.event.player.PlayerPickupArrowEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
-import org.bukkit.event.player.PlayerSwapHandItemsEvent;
 import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
-import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.scheduler.BukkitRunnable;
 import org.bukkit.structure.Structure;
@@ -75,7 +65,7 @@ import java.io.IOException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -83,20 +73,25 @@ import java.util.Map;
 import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.logging.Level;
 
 /**
- * The procedural dungeon ("절차적 생성 던전 설계"). A party of 1 to 3 enters a floor of 8 to 12 rooms built on a
- * 7×7 grid in a dedicated void world; combat rooms lock and send waves, dead ends hold a treasure, a shop, a
- * secret room and the boss. A run (회차) is 3 or 4 floors; clearing one confirms its rewards (seals and return
- * feathers, per person), and the party may go on to a harder run with the power-ups it has gathered.
+ * The core of the procedural dungeon. A party of 1 to 3 enters a floor of 8 to 12 rooms built on a 7×7 grid in
+ * a dedicated void world; a run (회차) is 3 to 5 floors, and clearing one confirms its rewards (seals and
+ * return feathers, per person) before the party chooses to go on to a harder run.
  *
- * Players fight with an inventory of the dungeon's own ({@link SavedInventory}, {@link DungeonItems}); their
- * survival inventory comes back when they leave, die, give up or rejoin after a crash. Death never happens
- * for real inside: a lethal hit is cancelled and the player is taken out of the run instead, so charms and
- * death drops don't come into it.
+ * This class builds and clears floors, runs the fight state machine of combat and boss rooms, routes damage,
+ * decides what a lethal hit means (out of the entry alone, down and spectating in a party) and takes players
+ * in and out with an inventory of the dungeon's own ({@link SavedInventory}). What the rooms hold, what the
+ * mobs are and what the players gather belongs to the modules ({@link DungeonModule}, {@link RoomHandler},
+ * {@link Services}), which reach back in through {@link DungeonApi}. Silver, secret walls, the sidebar and
+ * the inventory rules live in {@link CoreSilver}, {@link CoreSecrets}, {@link CoreSidebar} and
+ * {@link CoreInventory}.
+ *
+ * Death never happens for real inside: a lethal hit is cancelled, so charms and death drops don't come into it.
  */
-public final class DungeonManager implements Listener {
+public final class DungeonManager implements Listener, DungeonApi {
 
     public static final String ADMIN_PERMISSION = "mcutil.dungeon.admin";
     public static final int MAX_PARTY = 3;
@@ -105,16 +100,32 @@ public final class DungeonManager implements Listener {
     static final int SEALS_PER_RUN = 6;
     static final int UPPER_SEALS_PER_RUN = 2;
     static final int FEATHERS_PER_RUN = 2;
+    /** Floors of a run: chosen at random between these two, both included. */
+    static final int MIN_FLOORS = 3;
+    static final int MAX_FLOORS = 5;
 
     private static final int SLOT_SPACING = 2000;
     /** Floors alternate between these two heights, so the next one is built before the old one is cleared. */
     private static final int[] FLOOR_Y = {64, 104};
     private static final int TICK = 10;
     private static final int INVITE_TICKS = 60 * 20;
-    private static final double DROP_CHANCE = 0.25;
+    /** After the first player walks into the boss room, the rest of the party has this long to follow. */
+    private static final int BOSS_GATHER_TICKS = 15 * 20;
+    /** Checks (of {@link #TICK} ticks) with an empty weapon slot before the weapon is handed out again. */
+    private static final int WEAPON_MISSING_CHECKS = 16;
+    /** Ticks a player revived at the start of a floor takes no damage. */
+    private static final int REVIVE_GRACE_TICKS = 40;
+    /** Ticks between two left clicks that both move a downed player's view on. */
+    private static final int CYCLE_GAP_TICKS = 6;
+    /** Beyond this distance a downed player is moved next to the member they will watch before the view locks on. */
+    private static final double SPECTATE_RANGE = 32;
 
     private static final NamespacedKey SPEED_MODIFIER = new NamespacedKey("mcutil", "dungeon_speed");
     private static final NamespacedKey HEALTH_MODIFIER = new NamespacedKey("mcutil", "dungeon_health");
+    private static final NamespacedKey ATTACK_SPEED_MODIFIER = new NamespacedKey("mcutil", "dungeon_attack_speed");
+
+    private static final String FAIL_MESSAGE = "던전에서 쓰러졌어요. 끝낸 회차의 보상과 보스를 잡은 층의 인장은 지켰어요.";
+    private static final String WIPE_MESSAGE = "파티가 모두 쓰러져서 던전이 끝났어요. 끝낸 회차의 보상과 보스를 잡은 층의 인장은 지켰어요.";
 
     private final Plugin plugin;
     private final PlayerStore store;
@@ -127,7 +138,7 @@ public final class DungeonManager implements Listener {
     private final Map<UUID, DungeonRun> byPlayer = new HashMap<>();
     /** Slots in use by a run or still being cleared after one. */
     private final Set<Integer> usedSlots = new HashSet<>();
-    /** Players this class is teleporting right now; any other teleport across the dungeon's edge is refused. */
+    /** Players this class is moving right now (a teleport, a change of view); anything else of the kind is refused. */
     private final Set<UUID> moving = new HashSet<>();
     /** Players who really died inside (a kill command, the void) and are restored when they respawn. */
     private final Map<UUID, PlayerState> respawning = new HashMap<>();
@@ -146,7 +157,17 @@ public final class DungeonManager implements Listener {
     private final Map<UUID, UUID> partyOf = new HashMap<>();
     private final Map<UUID, UUID> invites = new HashMap<>();
 
-    private boolean blasting;
+    private final CoreSilver silver;
+    private final CoreSecrets secrets;
+    private final CoreSidebar sidebar;
+    private final CoreInventory inventory;
+    private final List<DungeonModule> modules;
+
+    /** Counts the calls of {@link #tick()}. */
+    private int coreTick;
+    /** Above zero while {@link #damage} is dealing plugin damage, which the hit hooks must not see. */
+    private int pluginDamage;
+    private boolean shuttingDown;
 
     public DungeonManager(Plugin plugin, PlayerStore store) {
         this.plugin = plugin;
@@ -154,9 +175,26 @@ public final class DungeonManager implements Listener {
         this.saved = new SavedInventory(plugin);
         this.templateFolder = new File(plugin.getDataFolder(), "dungeon/templates");
         this.world = createWorld();
+        this.silver = new CoreSilver(this);
+        this.secrets = new CoreSecrets(this);
+        this.sidebar = new CoreSidebar(this);
+        this.inventory = new CoreInventory(this);
+        for (Listener listener : List.of(silver, secrets, inventory)) {
+            Bukkit.getPluginManager().registerEvents(listener, plugin);
+        }
+        // Last, so a module's constructor finds a finished core behind the api.
+        this.modules = List.copyOf(DungeonModules.create(this));
+        for (DungeonModule module : modules) {
+            if (module instanceof Listener listener) {
+                Bukkit.getPluginManager().registerEvents(listener, plugin);
+            }
+        }
         Bukkit.getScheduler().runTaskTimer(plugin, this::tick, TICK, TICK);
         // Players already online (a plugin reload) who were left inside get their inventory back.
-        Bukkit.getScheduler().runTask(plugin, () -> Bukkit.getOnlinePlayers().forEach(this::restoreLeftover));
+        Bukkit.getScheduler().runTask(plugin, () -> Bukkit.getOnlinePlayers().forEach(player -> {
+            strip(player);
+            restoreLeftover(player);
+        }));
     }
 
     private static World createWorld() {
@@ -184,8 +222,9 @@ public final class DungeonManager implements Listener {
         return byPlayer.containsKey(player.getUniqueId());
     }
 
-    /** Takes everyone still inside back out with their inventory; called when the plugin stops. */
+    /** Takes everyone still inside back out with their inventory and stops the modules; called when the plugin stops. */
     public void shutdown() {
+        shuttingDown = true;
         for (DungeonRun run : List.copyOf(runs)) {
             for (UUID id : List.copyOf(run.members)) {
                 Player player = Bukkit.getPlayer(id);
@@ -193,7 +232,358 @@ public final class DungeonManager implements Listener {
                     leave(player, "서버가 종료되어 던전에서 나왔어요. 확정된 보상은 지급했어요.");
                 }
             }
+            endRun(run);
         }
+        silver.clearAll();
+        each("shutdown", DungeonModule::shutdown);
+    }
+
+    // ---- modules ---------------------------------------------------------------------
+
+    /** Calls a hook on every module; one module failing doesn't keep the others or the core from going on. */
+    private void each(String hook, Consumer<DungeonModule> call) {
+        for (DungeonModule module : modules) {
+            try {
+                call.accept(module);
+            } catch (RuntimeException e) {
+                report(module, hook, e);
+            }
+        }
+    }
+
+    void report(Object module, String hook, RuntimeException e) {
+        plugin.getLogger().log(Level.WARNING, "Dungeon: " + module.getClass().getSimpleName() + " failed in " + hook, e);
+    }
+
+    /** Calls a hook of the handler of the room's type, if there is one. */
+    private void handle(String hook, Room room, Consumer<RoomHandler> call) {
+        RoomHandler handler = Services.handlers.get(room.type);
+        if (handler == null) {
+            return;
+        }
+        try {
+            call.accept(handler);
+        } catch (RuntimeException e) {
+            report(handler, hook, e);
+        }
+    }
+
+    // ---- DungeonApi: who and where -----------------------------------------------------
+
+    @Override
+    public Plugin plugin() {
+        return plugin;
+    }
+
+    @Override
+    public World world() {
+        return world;
+    }
+
+    @Override
+    public Random random() {
+        return random;
+    }
+
+    @Override
+    public @Nullable DungeonRun run(Player player) {
+        return byPlayer.get(player.getUniqueId());
+    }
+
+    @Override
+    public @Nullable PlayerState state(Player player) {
+        DungeonRun run = byPlayer.get(player.getUniqueId());
+        return run == null ? null : run.states.get(player.getUniqueId());
+    }
+
+    @Override
+    public List<Player> players(DungeonRun run) {
+        List<Player> players = new ArrayList<>();
+        for (UUID id : run.members) {
+            Player player = Bukkit.getPlayer(id);
+            if (player != null) {
+                players.add(player);
+            }
+        }
+        return players;
+    }
+
+    @Override
+    public List<Player> alive(DungeonRun run) {
+        List<Player> players = players(run);
+        players.removeIf(player -> run.states.get(player.getUniqueId()).down);
+        return players;
+    }
+
+    @Override
+    public List<Player> downed(DungeonRun run) {
+        List<Player> players = players(run);
+        players.removeIf(player -> !run.states.get(player.getUniqueId()).down);
+        players.sort(Comparator.comparingInt(player -> run.states.get(player.getUniqueId()).downOrder));
+        return players;
+    }
+
+    @Override
+    public boolean isDown(Player player) {
+        PlayerState state = state(player);
+        return state != null && state.down;
+    }
+
+    @Override
+    public @Nullable Room room(Player player) {
+        DungeonRun run = run(player);
+        if (run == null) {
+            return null;
+        }
+        Location at = player.getLocation();
+        for (Room room : run.rooms) {
+            if (room.contains(at)) {
+                return room;
+            }
+        }
+        return null;
+    }
+
+    /** Whether the entry is still going on. */
+    boolean active(DungeonRun run) {
+        return runs.contains(run);
+    }
+
+    List<DungeonRun> activeRuns() {
+        return List.copyOf(runs);
+    }
+
+    int now() {
+        return Bukkit.getCurrentTick();
+    }
+
+    // ---- DungeonApi: silver --------------------------------------------------------------
+
+    @Override
+    public int silver(Player player) {
+        PlayerState state = state(player);
+        return state == null ? 0 : state.silver;
+    }
+
+    @Override
+    public void addSilver(Player player, int amount) {
+        silver.add(player, amount);
+    }
+
+    @Override
+    public boolean spendSilver(Player player, int amount) {
+        return silver.spend(player, amount);
+    }
+
+    @Override
+    public void earnSilver(DungeonRun run, int amount, SilverSource source) {
+        silver.earn(run, amount, source);
+    }
+
+    @Override
+    public void dropSilver(DungeonRun run, @Nullable Room room, Location at, int amount, SilverSource source) {
+        silver.drop(run, room, at, amount, source);
+    }
+
+    // ---- DungeonApi: health and damage ---------------------------------------------------
+
+    @Override
+    public double maxHealth(LivingEntity entity) {
+        AttributeInstance health = entity.getAttribute(Attribute.MAX_HEALTH);
+        return health == null ? 20 : health.getValue();
+    }
+
+    @Override
+    public double heal(Player player, double amount) {
+        PlayerState state = state(player);
+        if (state == null || state.down || player.isDead() || amount <= 0) {
+            return 0;
+        }
+        double before = player.getHealth();
+        double after = Math.min(maxHealth(player), before + amount * Math.max(0, state.stats.raw(Stats.Stat.HEAL)));
+        if (after <= before) {
+            return 0;
+        }
+        player.setHealth(after);
+        return after - before;
+    }
+
+    @Override
+    public void refreshStats(Player player) {
+        strip(player);
+        PlayerState state = state(player);
+        if (state == null) {
+            return;
+        }
+        AttributeInstance health = player.getAttribute(Attribute.MAX_HEALTH);
+        if (health != null) {
+            double change = Math.max(state.stats.raw(Stats.Stat.MAX_HEALTH), Stats.MIN_MAX_HEALTH - health.getBaseValue());
+            modify(health, HEALTH_MODIFIER, change, AttributeModifier.Operation.ADD_NUMBER);
+        }
+        // Slows are not capped by Stats; a floor keeps the player able to move and swing at all.
+        modify(player.getAttribute(Attribute.MOVEMENT_SPEED), SPEED_MODIFIER, Math.max(-0.9, state.stats.speed()),
+                AttributeModifier.Operation.ADD_SCALAR);
+        modify(player.getAttribute(Attribute.ATTACK_SPEED), ATTACK_SPEED_MODIFIER,
+                Math.max(-0.9, state.stats.raw(Stats.Stat.ATTACK_SPEED)), AttributeModifier.Operation.ADD_SCALAR);
+        if (!player.isDead() && player.getHealth() > maxHealth(player)) {
+            player.setHealth(maxHealth(player));
+        }
+    }
+
+    private static void modify(@Nullable AttributeInstance attribute, NamespacedKey key, double value,
+                               AttributeModifier.Operation operation) {
+        if (attribute != null && value != 0) {
+            // Transient: nothing of the dungeon is written into the player's file.
+            attribute.addTransientModifier(new AttributeModifier(key, value, operation));
+        }
+    }
+
+    /** Takes the core's attribute modifiers off the player. */
+    private static void strip(Player player) {
+        Map<Attribute, NamespacedKey> all = Map.of(Attribute.MAX_HEALTH, HEALTH_MODIFIER,
+                Attribute.MOVEMENT_SPEED, SPEED_MODIFIER, Attribute.ATTACK_SPEED, ATTACK_SPEED_MODIFIER);
+        all.forEach((attribute, key) -> {
+            AttributeInstance instance = player.getAttribute(attribute);
+            if (instance != null) {
+                instance.removeModifier(key);
+            }
+        });
+    }
+
+    @Override
+    public double weaponPower(Player player) {
+        PlayerState state = state(player);
+        double base = 1;
+        if (Services.weapons != null) {
+            try {
+                base = Services.weapons.power(player);
+            } catch (RuntimeException e) {
+                report(Services.weapons, "power", e);
+            }
+        }
+        return state == null ? base : base * state.stats.damageFactor();
+    }
+
+    @Override
+    public void damage(Player source, LivingEntity target, double amount) {
+        if (amount <= 0 || !target.isValid() || target.isDead()) {
+            return;
+        }
+        // Plugin damage is not held back by the half second of grace a weapon hit leaves on the mob.
+        int grace = target.getNoDamageTicks();
+        pluginDamage++;
+        try {
+            target.setNoDamageTicks(0);
+            target.damage(amount, source);
+        } finally {
+            pluginDamage--;
+            if (target.isValid() && !target.isDead()) {
+                target.setNoDamageTicks(grace);
+            }
+        }
+    }
+
+    @Override
+    public void invulnerable(Player player, int ticks) {
+        PlayerState state = state(player);
+        if (state != null) {
+            state.invulnerableUntil = Math.max(state.invulnerableUntil, now() + ticks);
+        }
+    }
+
+    // ---- DungeonApi: items, entities, the rest ---------------------------------------------
+
+    @Override
+    public boolean canFit(Player player, ItemStack consumable) {
+        return inRun(player) && inventory.canFit(player, consumable);
+    }
+
+    @Override
+    public int giveConsumable(Player player, ItemStack consumable) {
+        return inRun(player) ? inventory.give(player, consumable) : consumable.getAmount();
+    }
+
+    @Override
+    public void refreshIndicator(Player player) {
+        PlayerState state = state(player);
+        if (state == null || !state.admitted) {
+            return;
+        }
+        ItemStack item = null;
+        if (Services.powerUps != null) {
+            try {
+                item = Services.powerUps.indicator(player);
+            } catch (RuntimeException e) {
+                report(Services.powerUps, "indicator", e);
+            }
+        }
+        player.getInventory().setItem(DungeonItems.INDICATOR_SLOT, item == null ? DungeonItems.emptyIndicator() : item);
+    }
+
+    @Override
+    public boolean revive(Player downed, Location at, double healthFraction, int invulnerableTicks) {
+        DungeonRun run = run(downed);
+        PlayerState state = state(downed);
+        if (run == null || state == null || !state.down) {
+            return false;
+        }
+        standUp(run, downed, state, at, healthFraction, invulnerableTicks);
+        return true;
+    }
+
+    @Override
+    public <T extends Entity> T track(Room room, T entity) {
+        if (room.retired) {
+            // The room went away while whatever spawned this was still running.
+            entity.remove();
+        } else {
+            room.entities.add(entity);
+        }
+        return entity;
+    }
+
+    private static boolean isAlly(Entity entity) {
+        return entity.getPersistentDataContainer().has(DungeonKeys.ALLY);
+    }
+
+    /** Anything the dungeon spawned to fight, on either side. */
+    private static boolean isDungeonCreature(Entity entity) {
+        return entity.getPersistentDataContainer().has(DungeonKeys.MOB);
+    }
+
+    @Override
+    public boolean isDungeonMob(Entity entity) {
+        return isDungeonCreature(entity) && !isAlly(entity);
+    }
+
+    @Override
+    public boolean isBoss(Entity entity) {
+        return entity.getPersistentDataContainer().has(DungeonKeys.BOSS);
+    }
+
+    @Override
+    public boolean isElite(Entity entity) {
+        return entity.getPersistentDataContainer().has(DungeonKeys.ELITE);
+    }
+
+    @Override
+    public boolean crackWall(Location at, double radius) {
+        return secrets.crack(at, radius);
+    }
+
+    @Override
+    public List<DungeonModule> modules() {
+        return modules;
+    }
+
+    @Override
+    public void info(Player player, String text) {
+        player.sendMessage(Component.text("[던전] ", NamedTextColor.GOLD).append(Component.text(text, NamedTextColor.GRAY)));
+    }
+
+    @Override
+    public void error(Player player, String text) {
+        player.sendMessage(Component.text("[던전] ", NamedTextColor.GOLD).append(Component.text(text, NamedTextColor.RED)));
     }
 
     // ---- parties ---------------------------------------------------------------------
@@ -229,11 +619,9 @@ public final class DungeonManager implements Listener {
         Bukkit.getScheduler().runTaskLater(plugin, () -> invites.remove(target.getUniqueId(), leader), INVITE_TICKS);
         info(player, target.getName() + "님을 던전 파티에 초대했어요. (60초)");
         target.sendMessage(Component.text(player.getName() + "님이 던전 파티에 초대했어요. ", NamedTextColor.GOLD)
-                .append(Component.text("[수락]", NamedTextColor.GREEN)
-                        .clickEvent(net.kyori.adventure.text.event.ClickEvent.runCommand("/dungeon 수락")))
+                .append(Component.text("[수락]", NamedTextColor.GREEN).clickEvent(ClickEvent.runCommand("/dungeon 수락")))
                 .append(Component.text(" "))
-                .append(Component.text("[거절]", NamedTextColor.RED)
-                        .clickEvent(net.kyori.adventure.text.event.ClickEvent.runCommand("/dungeon 거절"))));
+                .append(Component.text("[거절]", NamedTextColor.RED).clickEvent(ClickEvent.runCommand("/dungeon 거절"))));
     }
 
     public void accept(Player player) {
@@ -312,7 +700,11 @@ public final class DungeonManager implements Listener {
 
     // ---- entering --------------------------------------------------------------------
 
-    /** Starts a run for the player's party (or the player alone). */
+    private int rollFloors() {
+        return MIN_FLOORS + random.nextInt(MAX_FLOORS - MIN_FLOORS + 1);
+    }
+
+    /** Starts an entry for the player's party (or the player alone). */
     public void enter(Player leader) {
         UUID partyLeader = partyOf.get(leader.getUniqueId());
         if (partyLeader != null && !partyLeader.equals(leader.getUniqueId())) {
@@ -338,7 +730,7 @@ public final class DungeonManager implements Listener {
         }
         usedSlots.add(slot);
         DungeonRun run = new DungeonRun(slot, players.size());
-        run.floorsInRun = 3 + random.nextInt(2);
+        run.floorsInRun = rollFloors();
         for (Player player : players) {
             run.members.add(player.getUniqueId());
             run.states.put(player.getUniqueId(), new PlayerState());
@@ -346,16 +738,7 @@ public final class DungeonManager implements Listener {
             player.showTitle(title("던전 생성 중", "잠시만 기다려 주세요", 60));
         }
         runs.add(run);
-        buildFloor(run, () -> {
-            for (UUID id : List.copyOf(run.members)) {
-                Player player = Bukkit.getPlayer(id);
-                if (player == null || player.isDead() || !admit(player, run)) {
-                    run.members.remove(id);
-                    byPlayer.remove(id);
-                }
-            }
-            announceFloor(run);
-        });
+        buildFloor(run);
     }
 
     /** Swaps the player's inventory for the dungeon's and puts them in the start room. */
@@ -365,35 +748,40 @@ public final class DungeonManager implements Listener {
             return false;
         }
         PlayerState state = run.states.get(player.getUniqueId());
-        state.weapon = DungeonItems.randomWeapon();
-        if (player.getPersistentDataContainer().has(Keys.DUNGEON_BLESSING)) {
-            player.getPersistentDataContainer().remove(Keys.DUNGEON_BLESSING);
-            state.pendingPicks++;
-        }
+        state.admitted = true;
         player.setGameMode(GameMode.ADVENTURE);
-        applyModifiers(player, state);
+        refreshStats(player);
         player.setHealth(maxHealth(player));
         player.setFoodLevel(20);
         player.setSaturation(10);
-        equip(player, state);
+        PlayerInventory items = player.getInventory();
+        items.setItem(DungeonItems.BAG_SLOT, DungeonItems.bag());
+        items.setItem(DungeonItems.GIVE_UP_SLOT, DungeonItems.giveUp());
+        items.setHeldItemSlot(DungeonItems.WEAPON_SLOT);
         move(player, run.start().center());
-        if (state.pendingPicks > 0) {
-            info(player, "던전 축복: 강화 하나를 고르고 시작해요.");
-            Bukkit.getScheduler().runTaskLater(plugin, () -> openPick(player, null), 30L);
+        sidebar.show(player, state);
+        if (Services.weapons != null) {
+            try {
+                Services.weapons.giveStarting(player);
+            } catch (RuntimeException e) {
+                report(Services.weapons, "giveStarting", e);
+            }
+        }
+        refreshIndicator(player);
+        each("onEnter", module -> module.onEnter(run, player, state));
+        // Once more, for whatever the modules set up for the player on entering.
+        refreshIndicator(player);
+        if (Services.powerUps != null && player.getPersistentDataContainer().has(Keys.DUNGEON_BLESSING)) {
+            player.getPersistentDataContainer().remove(Keys.DUNGEON_BLESSING);
+            info(player, "던전 축복: 파워업 하나를 고르고 시작해요.");
+            Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                if (player.isOnline() && run(player) == run && Services.powerUps != null) {
+                    Services.powerUps.openPick(player,
+                            new Services.PickSpec("blessing", 3, 1, 0, 1, false, false, false, null));
+                }
+            }, 30L);
         }
         return true;
-    }
-
-    private void equip(Player player, PlayerState state) {
-        PlayerInventory inventory = player.getInventory();
-        inventory.setItem(DungeonItems.WEAPON_SLOT, DungeonItems.weapon(state.weapon));
-        if (DungeonItems.usesArrows(state.weapon)) {
-            inventory.setItem(DungeonItems.ARROW_SLOT, DungeonItems.arrow());
-        }
-        inventory.setItem(DungeonItems.INDICATOR_SLOT, DungeonItems.indicator(state));
-        inventory.setItem(DungeonItems.BAG_SLOT, DungeonItems.bag());
-        inventory.setItem(DungeonItems.GIVE_UP_SLOT, DungeonItems.giveUp());
-        inventory.setHeldItemSlot(DungeonItems.WEAPON_SLOT);
     }
 
     private void move(Player player, Location to) {
@@ -408,61 +796,138 @@ public final class DungeonManager implements Listener {
     // ---- floors ----------------------------------------------------------------------
 
     /**
-     * Lays out and builds the next floor, one room a tick, then runs {@code then}; the floor before it is
+     * Lays out and builds the next floor, one room a tick, then brings the party to it; the floor before it is
      * emptied afterwards. The run is busy (no room logic, no exits) until the new floor stands.
      */
-    private void buildFloor(DungeonRun run, Runnable then) {
+    private void buildFloor(DungeonRun run) {
         run.busy = true;
         List<Room> old = run.rooms;
-        List<Room> rooms = FloorPlan.generate(random);
         run.floor++;
+        run.depth++;
+        List<Room> rooms = FloorPlan.generate(random, run.depth);
         int y = FLOOR_Y[run.floorsBuilt++ % FLOOR_Y.length];
         for (Room room : rooms) {
             room.origin = new Location(world, run.slot * SLOT_SPACING + room.gx * Room.SIZE, y, room.gz * Room.SIZE);
-            if (room.type == RoomType.SHOP) {
-                List<PowerUp> all = new ArrayList<>(Arrays.asList(PowerUp.values()));
-                Collections.shuffle(all, random);
-                room.offers.addAll(all.subList(0, 3));
-            }
         }
-        int floor = run.floor;
+        for (Room room : rooms) {
+            handle("plan", room, handler -> handler.plan(run, room));
+        }
+        run.building = rooms;
+        int look = run.floor;
         new BukkitRunnable() {
             int index = 0;
 
             @Override
             public void run() {
+                if (!active(run)) {
+                    // The entry ended while its floor was going up: both floors go, and only then the slot.
+                    cancel();
+                    run.busy = false;
+                    clearRooms(run, old);
+                    clearRooms(run, rooms);
+                    releaseIfDone(run);
+                    return;
+                }
                 if (index < rooms.size()) {
                     Room room = rooms.get(index++);
+                    keepLoaded(run, room);
                     List<Structure> choices = templates(room.type);
-                    RoomBuilder.build(room, floor, choices.isEmpty() ? null : choices.get(random.nextInt(choices.size())), random);
+                    RoomBuilder.build(room, look, choices.isEmpty() ? null : choices.get(random.nextInt(choices.size())), random);
+                    handle("built", room, handler -> handler.built(run, room));
                     return;
                 }
                 cancel();
                 run.rooms = rooms;
+                run.building = List.of();
                 run.busy = false;
-                if (runs.contains(run)) {
-                    then.run();
-                }
-                // A run that ended while this floor was going up: the slot is free only once both floors are gone,
-                // or another party could be handed it while the old rooms are still being emptied.
-                boolean ended = !runs.contains(run);
-                clearRooms(old, ended ? () -> clearRooms(rooms, () -> usedSlots.remove(run.slot)) : null);
+                floorReady(run);
+                clearRooms(run, old);
+                releaseIfDone(run);
             }
         }.runTaskTimer(plugin, 1L, 1L);
     }
 
-    /** Empties rooms one a tick, so a whole floor never lands on a single tick. */
-    private void clearRooms(List<Room> rooms, @Nullable Runnable then) {
-        if (!plugin.isEnabled()) {
-            // Shutting down: nothing can be scheduled. Leftover rooms are overwritten by whatever is built there next.
-            return;
-        }
-        if (rooms.isEmpty()) {
-            if (then != null) {
-                then.run();
+    /**
+     * Keeps the room's chunks loaded for as long as the entry has its slot, so what the handlers spawn in a
+     * room far from every player is still there when the party arrives.
+     */
+    private void keepLoaded(DungeonRun run, Room room) {
+        int x = room.origin.getBlockX();
+        int z = room.origin.getBlockZ();
+        for (int cx = x >> 4; cx <= (x + Room.SIZE - 1) >> 4; cx++) {
+            for (int cz = z >> 4; cz <= (z + Room.SIZE - 1) >> 4; cz++) {
+                if (run.tickets.add(((long) cx << 32) | (cz & 0xFFFFFFFFL))) {
+                    world.addPluginChunkTicket(cx, cz, plugin);
+                }
             }
+        }
+    }
+
+    /** The new floor stands: the party goes to its start room, the downed get up, the modules are told. */
+    private void floorReady(DungeonRun run) {
+        Location start = run.start().center();
+        for (UUID id : List.copyOf(run.members)) {
+            Player player = Bukkit.getPlayer(id);
+            PlayerState state = run.states.get(id);
+            if (player == null || player.isDead()) {
+                run.members.remove(id);
+                byPlayer.remove(id);
+            } else if (!state.admitted) {
+                if (!admit(player, run)) {
+                    run.members.remove(id);
+                    byPlayer.remove(id);
+                }
+            } else if (state.down) {
+                standUp(run, player, state, start, 1, REVIVE_GRACE_TICKS);
+            } else {
+                player.closeInventory();
+                move(player, start);
+            }
+        }
+        if (run.members.isEmpty()) {
             return;
         }
+        if (run.floor == 1) {
+            each("onRunStart", module -> module.onRunStart(run));
+        }
+        each("onFloorStart", module -> module.onFloorStart(run));
+        String sub = run.floor == run.floorsInRun ? "이번 회차의 마지막 층이에요"
+                : run.floor == 1 ? "이번 회차는 " + run.floorsInRun + "층이에요 · 보스 방을 찾아 처치하세요"
+                : "보스 방을 찾아 처치하세요";
+        for (Player player : players(run)) {
+            player.showTitle(title(run.run + "회차 · " + run.floor + "/" + run.floorsInRun + "층", sub, 60));
+            player.playSound(Sound.sound(Key.key("block.portal.travel"), Sound.Source.MASTER, 0.3f, 1.4f), Sound.Emitter.self());
+            refreshIndicator(player);
+        }
+    }
+
+    /** Tells the rooms' handlers the rooms are going away and removes what was tracked for them. */
+    private void retire(DungeonRun run, List<Room> rooms) {
+        for (Room room : rooms) {
+            if (room.retired) {
+                continue;
+            }
+            room.retired = true;
+            handle("removed", room, handler -> handler.removed(run, room));
+            room.entities.forEach(Entity::remove);
+            room.entities.clear();
+            room.mobs.forEach(Entity::remove);
+            room.mobs.clear();
+        }
+    }
+
+    /** Retires the rooms at once, then empties them one a tick, so a whole floor never lands on a single tick. */
+    private void clearRooms(DungeonRun run, List<Room> rooms) {
+        retire(run, rooms);
+        if (rooms.isEmpty()) {
+            return;
+        }
+        if (!plugin.isEnabled()) {
+            // Shutting down: nothing can be scheduled. Leftover blocks are overwritten by whatever is built there next.
+            rooms.forEach(RoomBuilder::removeEntities);
+            return;
+        }
+        run.clearing++;
         new BukkitRunnable() {
             int index = 0;
 
@@ -473,19 +938,21 @@ public final class DungeonManager implements Listener {
                     return;
                 }
                 cancel();
-                if (then != null) {
-                    then.run();
-                }
+                run.clearing--;
+                releaseIfDone(run);
             }
         }.runTaskTimer(plugin, 1L, 1L);
     }
 
-    private void announceFloor(DungeonRun run) {
-        forMembers(run, player -> {
-            player.showTitle(title(run.run + "회차 · " + run.floor + "층", run.floor == run.floorsInRun
-                    ? "이번 회차의 마지막 층이에요" : "보스 방을 찾아 처치하세요", 50));
-            player.playSound(Sound.sound(Key.key("block.portal.travel"), Sound.Source.MASTER, 0.3f, 1.4f), Sound.Emitter.self());
-        });
+    /** Frees the entry's slot and chunks once the entry is over and none of its rooms is left standing. */
+    private void releaseIfDone(DungeonRun run) {
+        if (active(run) || run.busy || run.clearing > 0 || !usedSlots.remove(run.slot)) {
+            return;
+        }
+        for (long ticket : run.tickets) {
+            world.removePluginChunkTicket((int) (ticket >> 32), (int) ticket, plugin);
+        }
+        run.tickets.clear();
     }
 
     private void nextFloor(DungeonRun run) {
@@ -493,38 +960,54 @@ public final class DungeonManager implements Listener {
             return;
         }
         hideBossBar(run);
-        forMembers(run, player -> player.showTitle(title("다음 층으로", "층을 만드는 중이에요", 40)));
-        buildFloor(run, () -> {
-            forMembers(run, player -> move(player, run.start().center()));
-            announceFloor(run);
-        });
+        logIncome(run);
+        players(run).forEach(player -> player.showTitle(title("다음 층으로", "층을 만드는 중이에요", 40)));
+        buildFloor(run);
     }
 
     private void nextRun(DungeonRun run) {
+        logIncome(run);
         run.run++;
         run.floor = 0;
-        run.floorsInRun = 3 + random.nextInt(2);
+        run.floorsInRun = rollFloors();
         run.runCleared = false;
+        run.bossesBeaten = 0;
         run.states.values().forEach(state -> state.wantsContinue = false);
         nextFloor(run);
     }
 
-    /** Ends a run nobody is left in: its rooms are emptied and its slot is free again after that. */
+    private void logIncome(DungeonRun run) {
+        if (!run.income.isEmpty()) {
+            plugin.getLogger().info(CoreSilver.incomeLine(run));
+            run.income.clear();
+        }
+    }
+
+    /** Ends an entry nobody is left in: its rooms are emptied and its slot is free again after that. */
     private void endRun(DungeonRun run) {
         if (!runs.remove(run)) {
             return;
         }
         hideBossBar(run);
+        logIncome(run);
+        silver.clear(run);
+        // The blocks of an entry that ends while its floor is being built are cleared by buildFloor on its next
+        // tick; the handlers hear of every room now, before the modules drop their records of the entry.
         if (!run.busy) {
-            clearRooms(run.rooms, () -> usedSlots.remove(run.slot));
+            clearRooms(run, run.rooms);
+        } else {
+            retire(run, run.rooms);
+            retire(run, run.building);
         }
-        // A run that ends while its floor is being built is cleaned up by buildFloor when the build finishes.
+        each("onRunEnd", module -> module.onRunEnd(run));
+        releaseIfDone(run);
     }
 
     // ---- room logic (every 10 ticks) ---------------------------------------------------
 
     private void tick() {
-        int now = Bukkit.getCurrentTick();
+        int now = now();
+        coreTick++;
         for (DungeonRun run : List.copyOf(runs)) {
             if (run.members.isEmpty()) {
                 endRun(run);
@@ -533,147 +1016,165 @@ public final class DungeonManager implements Listener {
             if (run.busy) {
                 continue;
             }
-            List<Player> players = players(run);
-            for (Player player : players) {
-                PlayerState state = run.states.get(player.getUniqueId());
-                player.setLevel(state.coins);
-                player.sendActionBar(Component.text(run.run + "회차 · " + run.floor + "/" + run.floorsInRun + "층 · 코인 "
-                        + state.coins, NamedTextColor.GRAY));
-                keepWeapon(player, state);
+            for (Player player : alive(run)) {
+                keepWeapon(player, run.states.get(player.getUniqueId()));
             }
-            for (Room room : run.rooms) {
-                if (room.state == Room.State.IDLE && (room.type == RoomType.COMBAT || room.type == RoomType.BOSS)
-                        && !players.isEmpty() && players.stream().allMatch(p -> room.contains(p.getLocation()))) {
-                    startFight(run, room, players);
-                } else if (room.state == Room.State.FIGHTING) {
-                    tickFight(run, room, players, now);
+            watch(run);
+            for (Room room : List.copyOf(run.rooms)) {
+                // A hook may have ended the entry or sent the party to the next floor.
+                if (!active(run) || run.busy || room.retired) {
+                    break;
                 }
+                tickRoom(run, room, now);
+            }
+            if (!active(run) || run.busy) {
+                continue;
+            }
+            each("tick", module -> module.tick(run, now));
+            secrets.tick(run, coreTick);
+            for (Player player : players(run)) {
+                sidebar.update(run, player, run.states.get(player.getUniqueId()));
             }
         }
+        silver.tick(now);
     }
 
-    private void startFight(DungeonRun run, Room room, List<Player> players) {
+    private void tickRoom(DungeonRun run, Room room, int now) {
+        List<Player> alive = alive(run);
+        if (room.state == Room.State.FIGHTING) {
+            tickFight(run, room, alive, now);
+            return;
+        }
+        boolean fightRoom = room.type == RoomType.COMBAT || room.type == RoomType.BOSS;
+        if (fightRoom && room.state == Room.State.IDLE && partyIsIn(room, alive, now)) {
+            startFight(run, room, alive, now);
+            return;
+        }
+        List<Player> inside = new ArrayList<>(alive);
+        inside.removeIf(player -> !room.contains(player.getLocation()));
+        handle("tick", room, handler -> handler.tick(run, room, inside, now));
+    }
+
+    /**
+     * Whether an idle fight room should lock now: everyone on their feet is inside. The boss room doesn't wait
+     * for stragglers for ever: 15 seconds after the first player walks in, the rest are brought to its entrance.
+     */
+    private boolean partyIsIn(Room room, List<Player> alive, int now) {
+        if (alive.isEmpty()) {
+            return false;
+        }
+        List<Player> outside = new ArrayList<>(alive);
+        outside.removeIf(player -> room.contains(player.getLocation()));
+        if (outside.isEmpty()) {
+            return true;
+        }
+        if (room.type != RoomType.BOSS) {
+            return false;
+        }
+        if (outside.size() == alive.size()) {
+            room.enteredTick = -1;
+            return false;
+        }
+        if (room.enteredTick < 0) {
+            room.enteredTick = now;
+            int seconds = BOSS_GATHER_TICKS / 20;
+            alive.forEach(player -> info(player, "보스 방에 파티원이 들어갔어요. " + seconds
+                    + "초 뒤에 나머지 파티원을 입구로 옮기고 보스전을 시작해요."));
+            return false;
+        }
+        if (now - room.enteredTick < BOSS_GATHER_TICKS) {
+            return false;
+        }
+        Location entrance = entrance(room);
+        for (Player player : outside) {
+            player.closeInventory();
+            move(player, entrance);
+        }
+        return true;
+    }
+
+    /** Two blocks inside the room's first open doorway, facing in. */
+    private static Location entrance(Room room) {
+        for (Dir dir : room.doors) {
+            if (!room.hidden.contains(dir)) {
+                return RoomBuilder.insideDoor(room, dir, 2);
+            }
+        }
+        return room.center();
+    }
+
+    private void startFight(DungeonRun run, Room room, List<Player> players, int now) {
+        if (Services.handlers.get(room.type) == null) {
+            // Nothing to fight in a room nobody furnished.
+            clearRoom(run, room, now);
+            return;
+        }
         room.state = Room.State.FIGHTING;
+        room.waveStartTick = now;
         RoomBuilder.setLocked(room, true);
         Sound slam = Sound.sound(Key.key("block.iron_door.close"), Sound.Source.BLOCK, 1f, 0.7f);
         players.forEach(player -> player.playSound(slam, Sound.Emitter.self()));
-        if (room.type == RoomType.BOSS) {
-            room.waveStartTick = Bukkit.getCurrentTick();
-            room.boss = Mobs.spawnBoss(room.center(), run.floor, run.run, run.partySize);
-            room.mobs.add(room.boss);
-            target(room.boss, players);
-            run.bossBar = BossBar.bossBar(Component.text(Mobs.bossName(run.floor), NamedTextColor.RED), 1f,
-                    BossBar.Color.RED, BossBar.Overlay.NOTCHED_10);
-            players.forEach(player -> {
-                player.showBossBar(run.bossBar);
-                player.showTitle(title(Mobs.bossName(run.floor), run.floor + "층 보스", 40));
-            });
-        } else {
-            spawnWave(run, room, players);
-        }
-    }
-
-    private void spawnWave(DungeonRun run, Room room, List<Player> players) {
-        room.wave++;
-        room.waveStartTick = Bukkit.getCurrentTick();
-        int count = (int) Math.round((3 + run.floor) * Mobs.partyCount(run.partySize));
-        spawnMobs(run, room, players, count);
-        if (room.waves > 1) {
-            players.forEach(player -> player.sendActionBar(Component.text("웨이브 " + room.wave + "/" + room.waves,
-                    NamedTextColor.YELLOW)));
-        }
-    }
-
-    private void spawnMobs(DungeonRun run, Room room, List<Player> players, int count) {
-        List<Location> markers = new ArrayList<>(room.markers);
-        Collections.shuffle(markers, random);
-        for (int i = 0; i < count; i++) {
-            Location at = markers.get(i % markers.size()).clone();
-            LivingEntity mob = Mobs.spawn(at, run.floor, run.run, run.partySize);
-            room.mobs.add(mob);
-            target(mob, players);
-            world.spawnParticle(Particle.POOF, at.add(0, 0.5, 0), 8, 0.3, 0.5, 0.3, 0.02);
-        }
-    }
-
-    private void target(LivingEntity mob, List<Player> players) {
-        if (mob instanceof Mob creature && !players.isEmpty()) {
-            Player nearest = Collections.min(players, (a, b) -> Double.compare(
-                    a.getLocation().distanceSquared(mob.getLocation()), b.getLocation().distanceSquared(mob.getLocation())));
-            creature.setTarget(nearest);
-        }
+        handle("fightStart", room, handler -> handler.fightStart(run, room, players));
+        each("onFightStart", module -> module.onFightStart(run, room, players));
     }
 
     private void tickFight(DungeonRun run, Room room, List<Player> players, int now) {
         room.mobs.removeIf(mob -> !mob.isValid() || mob.isDead());
-        int age = now - room.waveStartTick;
-        for (LivingEntity mob : room.mobs) {
-            // A mob pushed through a doorway or stuck in a wall for a minute goes back to a spawn point.
-            boolean stale = age >= 1200 && age % 1200 < TICK;
-            if (!room.contains(mob.getLocation()) || stale) {
-                mob.teleport(room.markers.get(random.nextInt(room.markers.size())));
-                target(mob, players);
+        RoomHandler handler = Services.handlers.get(room.type);
+        boolean won = true;
+        if (handler != null) {
+            try {
+                won = handler.fightTick(run, room, players, now);
+            } catch (RuntimeException e) {
+                report(handler, "fightTick", e);
+                won = false;
             }
         }
-        if (room.type == RoomType.BOSS) {
-            LivingEntity boss = room.boss;
-            if (boss == null || !boss.isValid() || boss.isDead()) {
-                bossDefeated(run, room);
-                return;
-            }
-            if (run.bossBar != null) {
-                run.bossBar.progress((float) Math.clamp(boss.getHealth() / maxHealth(boss), 0, 1));
-            }
-            // Every 10 seconds the boss calls two helpers, up to six at a time.
-            if (age > 0 && age % 200 < TICK && room.mobs.size() < 7) {
-                spawnMobs(run, room, players, 2);
-            }
-            return;
-        }
-        if (room.mobs.isEmpty()) {
-            if (room.wave < room.waves) {
-                spawnWave(run, room, players);
-            } else {
-                clearRoom(run, room, players, 2, true);
-            }
+        if (won && active(run) && !run.busy && room.state == Room.State.FIGHTING) {
+            clearRoom(run, room, now);
         }
     }
 
-    private void clearRoom(DungeonRun run, Room room, List<Player> players, int coins, boolean drop) {
+    /** The fight is won: doors open, the modules are told, and after the boss the way on appears. */
+    private void clearRoom(DungeonRun run, Room room, int now) {
         room.state = Room.State.CLEARED;
+        room.clearedTick = now;
         room.mobs.forEach(Entity::remove);
         room.mobs.clear();
         RoomBuilder.setLocked(room, false);
+        boolean boss = room.type == RoomType.BOSS;
+        boolean lastFloor = run.floor >= run.floorsInRun;
+        if (boss && lastFloor) {
+            // The boss that ends the run brings the downed back at once, in time for what the run gives.
+            for (Player player : downed(run)) {
+                standUp(run, player, run.states.get(player.getUniqueId()), entrance(room), 1, REVIVE_GRACE_TICKS);
+            }
+        }
+        List<Player> players = alive(run);
         Sound open = Sound.sound(Key.key("block.iron_door.open"), Sound.Source.BLOCK, 1f, 1f);
-        for (Player player : players) {
-            run.states.get(player.getUniqueId()).coins += coins;
-            player.playSound(open, Sound.Emitter.self());
-            player.sendActionBar(Component.text("방 클리어! 코인 +" + coins, NamedTextColor.GREEN));
-        }
-        if (drop && random.nextDouble() < DROP_CHANCE) {
-            world.dropItem(room.center(), DungeonItems.randomConsumable());
-        }
-    }
-
-    private void bossDefeated(DungeonRun run, Room room) {
-        if (room.state != Room.State.FIGHTING) {
+        players.forEach(player -> player.playSound(open, Sound.Emitter.self()));
+        each("onRoomCleared", module -> module.onRoomCleared(run, room, players));
+        if (!boss || !active(run)) {
             return;
         }
-        List<Player> players = players(run);
-        clearRoom(run, room, players, 10, false);
+        each("onBossDefeated", module -> module.onBossDefeated(run, room, players));
+        if (!active(run)) {
+            return;
+        }
         hideBossBar(run);
         room.center().getBlock().setType(RoomBuilder.EXIT_BLOCK, false);
-        world.dropItem(room.center().add(0, 1, 0), DungeonItems.randomConsumable());
         Sound cheer = Sound.sound(Key.key("ui.toast.challenge_complete"), Sound.Source.MASTER, 0.7f, 1f);
-        if (run.floor < run.floorsInRun) {
-            players.forEach(player -> {
+        if (!lastFloor) {
+            run.bossesBeaten++;
+            for (Player player : players(run)) {
                 player.playSound(cheer, Sound.Emitter.self());
                 player.showTitle(title(run.floor + "층 클리어", "방 가운데 자석석을 우클릭하면 다음 층으로 가요", 60));
-            });
+            }
             return;
         }
         run.runCleared = true;
-        for (Player player : players) {
+        run.bossesBeaten = 0;
+        for (Player player : players(run)) {
             PlayerState state = run.states.get(player.getUniqueId());
             state.seals += SEALS_PER_RUN;
             state.feathers += FEATHERS_PER_RUN;
@@ -701,45 +1202,213 @@ public final class DungeonManager implements Listener {
         ItemStack held = player.getInventory().getItem(DungeonItems.WEAPON_SLOT);
         if (held != null && !held.isEmpty()) {
             state.weaponMissing = 0;
-        } else if (++state.weaponMissing >= 16) {
-            player.getInventory().setItem(DungeonItems.WEAPON_SLOT, DungeonItems.weapon(state.weapon));
+        } else if (++state.weaponMissing >= WEAPON_MISSING_CHECKS) {
             state.weaponMissing = 0;
+            if (Services.weapons != null) {
+                try {
+                    Services.weapons.reissue(player);
+                } catch (RuntimeException e) {
+                    report(Services.weapons, "reissue", e);
+                }
+            }
         }
+    }
+
+    // ---- down and up -----------------------------------------------------------------
+
+    /** A lethal hit in a party with someone still standing: the player stays, watching through a member's eyes. */
+    private void goDown(DungeonRun run, Player player, PlayerState state) {
+        state.down = true;
+        state.downOrder = run.downCounter++;
+        state.watching = null;
+        world.spawnParticle(Particle.SOUL, player.getLocation().add(0, 1, 0), 30, 0.3, 0.6, 0.3, 0.03);
+        player.closeInventory();
+        player.setFireTicks(0);
+        player.setGameMode(GameMode.SPECTATOR);
+        player.playSound(Sound.sound(Key.key("entity.wither.death"), Sound.Source.MASTER, 0.4f, 1.4f), Sound.Emitter.self());
+        info(player, "쓰러졌어요. 파티원 시점으로 관전해요(좌클릭: 다음 파티원). 되살림을 받거나 이 층 보스를 잡으면 되살아나요.");
+        for (Player member : players(run)) {
+            if (!member.equals(player)) {
+                info(member, player.getName() + "님이 쓰러졌어요. 이 층 보스를 잡으면 되살아나요.");
+            }
+        }
+        each("onDown", module -> module.onDown(run, player, state));
+        watch(run);
+    }
+
+    /** Puts a downed player back on their feet. */
+    private void standUp(DungeonRun run, Player player, PlayerState state, Location at, double healthFraction,
+                         int invulnerableTicks) {
+        state.down = false;
+        state.watching = null;
+        moving.add(player.getUniqueId());
+        try {
+            if (player.getGameMode() == GameMode.SPECTATOR) {
+                player.setSpectatorTarget(null);
+            }
+            player.setGameMode(GameMode.ADVENTURE);
+            player.teleport(at);
+        } finally {
+            moving.remove(player.getUniqueId());
+        }
+        player.setFallDistance(0);
+        player.setFireTicks(0);
+        double max = maxHealth(player);
+        if (!player.isDead()) {
+            player.setHealth(Math.clamp(max * healthFraction, 1, max));
+        }
+        state.invulnerableUntil = Math.max(state.invulnerableUntil, now() + invulnerableTicks);
+        player.playSound(Sound.sound(Key.key("item.totem.use"), Sound.Source.MASTER, 0.5f, 1.2f), Sound.Emitter.self());
+        for (Player member : players(run)) {
+            info(member, member.equals(player) ? "되살아났어요." : player.getName() + "님이 되살아났어요.");
+        }
+        each("onRevive", module -> module.onRevive(run, player, state));
+    }
+
+    /** Keeps every downed player's view on a member who is on their feet. */
+    private void watch(DungeonRun run) {
+        List<Player> alive = alive(run);
+        if (alive.isEmpty()) {
+            return;
+        }
+        for (Player player : downed(run)) {
+            PlayerState state = run.states.get(player.getUniqueId());
+            Player target = state.watching == null ? null : Bukkit.getPlayer(state.watching);
+            if (target == null || !alive.contains(target)) {
+                target = alive.getFirst();
+                state.watching = target.getUniqueId();
+            }
+            spectate(player, target);
+        }
+    }
+
+    /** Locks a downed player's view to the member; a no-op when it already is. */
+    private void spectate(Player player, Player target) {
+        if (player.getGameMode() != GameMode.SPECTATOR) {
+            player.setGameMode(GameMode.SPECTATOR);
+        }
+        if (target.equals(player.getSpectatorTarget())) {
+            return;
+        }
+        boolean far = !player.getWorld().equals(target.getWorld())
+                || player.getLocation().distanceSquared(target.getLocation()) > SPECTATE_RANGE * SPECTATE_RANGE;
+        moving.add(player.getUniqueId());
+        try {
+            if (far) {
+                // The client has to see the member before it can take their view: the next check locks on.
+                player.setSpectatorTarget(null);
+                player.teleport(target.getLocation());
+            } else {
+                player.setSpectatorTarget(target);
+            }
+        } finally {
+            moving.remove(player.getUniqueId());
+        }
+    }
+
+    /** A downed player may not leave the view they were given. */
+    @EventHandler(ignoreCancelled = true)
+    public void onStopSpectating(PlayerStopSpectatingEntityEvent event) {
+        if (isDown(event.getPlayer()) && !moving.contains(event.getPlayer().getUniqueId())) {
+            event.setCancelled(true);
+        }
+    }
+
+    /** Nor pick another one by clicking on something. */
+    @EventHandler(ignoreCancelled = true)
+    public void onStartSpectating(PlayerStartSpectatingEntityEvent event) {
+        if (isDown(event.getPlayer()) && !moving.contains(event.getPlayer().getUniqueId())) {
+            event.setCancelled(true);
+        }
+    }
+
+    /** A downed player's left click moves the view on to the next member on their feet. */
+    @EventHandler
+    public void onSwing(PlayerAnimationEvent event) {
+        Player player = event.getPlayer();
+        DungeonRun run = run(player);
+        PlayerState state = run == null ? null : run.states.get(player.getUniqueId());
+        if (state == null || !state.down || now() - state.lastCycleTick < CYCLE_GAP_TICKS) {
+            return;
+        }
+        state.lastCycleTick = now();
+        List<Player> alive = alive(run);
+        if (alive.size() < 2) {
+            return;
+        }
+        int index = 0;
+        for (int i = 0; i < alive.size(); i++) {
+            if (alive.get(i).getUniqueId().equals(state.watching)) {
+                index = i + 1;
+            }
+        }
+        Player next = alive.get(index % alive.size());
+        state.watching = next.getUniqueId();
+        spectate(player, next);
+        player.sendActionBar(Component.text("관전: " + next.getName(), NamedTextColor.GRAY));
     }
 
     // ---- leaving ---------------------------------------------------------------------
 
-    /** Takes the player out of their run's bookkeeping; their inventory is still the dungeon's. */
+    /**
+     * Takes the player out of their entry's bookkeeping; their inventory is still the dungeon's. Everything
+     * the dungeon put on them goes, the modules are told, and if nobody is left standing the entry ends for
+     * the rest too.
+     */
     private @Nullable PlayerState detach(Player player) {
         DungeonRun run = byPlayer.remove(player.getUniqueId());
         if (run == null) {
             return null;
         }
         run.members.remove(player.getUniqueId());
-        blessingOptions.remove(player.getUniqueId());
         if (run.bossBar != null) {
             player.hideBossBar(run.bossBar);
         }
         PlayerState state = run.states.get(player.getUniqueId());
+        // What a failed or abandoned run still gives; a cleared run has already been paid in full.
+        state.seals += run.bossesBeaten;
+        if (state.admitted) {
+            state.admitted = false;
+            state.down = false;
+            state.stats.clearAll();
+            strip(player);
+            player.setAbsorptionAmount(0);
+            each("onLeave", module -> module.onLeave(run, player, state));
+            sidebar.hide(player, state);
+        }
         if (run.members.isEmpty()) {
             endRun(run);
-        } else if (run.runCleared) {
-            checkContinue(run);
+        } else if (shuttingDown) {
+            return state;
+        } else if (alive(run).isEmpty()) {
+            for (Player member : players(run)) {
+                if (run(member) == run) {
+                    leave(member, WIPE_MESSAGE);
+                }
+            }
+        } else {
+            watch(run);
+            if (run.runCleared) {
+                checkContinue(run);
+            }
         }
         return state;
     }
 
-    /** Leaves the dungeon: survival inventory back, power-ups gone, confirmed rewards handed out. */
+    /** Leaves the dungeon: survival inventory back, everything gathered inside gone, rewards handed out. */
     public void leave(Player player, String message) {
         PlayerState state = detach(player);
         finish(player, state, true, message);
     }
 
     private void finish(Player player, @Nullable PlayerState state, boolean teleport, String message) {
-        removeModifiers(player);
+        strip(player);
         moving.add(player.getUniqueId());
         ItemStack cursor;
         try {
+            if (player.getGameMode() == GameMode.SPECTATOR && player.getSpectatorTarget() != null) {
+                player.setSpectatorTarget(null);
+            }
             cursor = saved.restore(player, teleport);
         } finally {
             moving.remove(player.getUniqueId());
@@ -773,27 +1442,58 @@ public final class DungeonManager implements Listener {
         }
     }
 
-    /** Death, as far as the dungeon goes: out of the run, keeping what earlier runs confirmed. */
-    private void fail(Player player) {
-        world.spawnParticle(Particle.SOUL, player.getLocation().add(0, 1, 0), 30, 0.3, 0.6, 0.3, 0.03);
-        DungeonRun run = byPlayer.get(player.getUniqueId());
-        if (run != null) {
-            forMembers(run, member -> {
-                if (!member.equals(player)) {
-                    info(member, player.getName() + "님이 쓰러져 던전에서 나갔어요.");
-                }
-            });
+    /**
+     * A hit nobody saved the player from. With someone else still on their feet the player goes down and
+     * watches; otherwise the entry ends in failure for everyone left in it.
+     */
+    private void fall(DungeonRun run, Player player, PlayerState state) {
+        List<Player> others = alive(run);
+        others.remove(player);
+        if (!others.isEmpty()) {
+            goDown(run, player, state);
+            return;
         }
-        leave(player, "던전에서 쓰러졌어요. 진행 중이던 회차의 보상은 잃었어요.");
-        player.playSound(Sound.sound(Key.key("entity.wither.death"), Sound.Source.MASTER, 0.4f, 1.4f), Sound.Emitter.self());
+        world.spawnParticle(Particle.SOUL, player.getLocation().add(0, 1, 0), 30, 0.3, 0.6, 0.3, 0.03);
+        boolean party = run.members.size() > 1;
+        Sound toll = Sound.sound(Key.key("entity.wither.death"), Sound.Source.MASTER, 0.4f, 1.4f);
+        for (Player member : players(run)) {
+            if (run(member) == run) {
+                leave(member, party ? WIPE_MESSAGE : FAIL_MESSAGE);
+                member.playSound(toll, Sound.Emitter.self());
+            }
+        }
     }
 
     public void openGiveUp(Player player) {
-        if (!inRun(player)) {
+        DungeonRun run = run(player);
+        if (run == null) {
             error(player, "던전 안에서만 쓸 수 있어요.");
             return;
         }
-        player.openInventory(DungeonMenus.giveUp());
+        if (isDown(player)) {
+            // A spectator can't click in a window, so the question is asked in chat.
+            player.sendMessage(Component.text("[던전] ", NamedTextColor.GOLD)
+                    .append(Component.text("던전을 포기할까요? 끝낸 회차의 보상과 보스를 잡은 층의 인장은 지켜요. ", NamedTextColor.GRAY))
+                    .append(Component.text("[포기하고 나가기]", NamedTextColor.RED)
+                            .clickEvent(ClickEvent.runCommand("/dungeon 포기 확인"))));
+            return;
+        }
+        player.openInventory(DungeonMenus.giveUp(run));
+    }
+
+    /** Gives up without asking again: the confirmed answer of the give-up window or of the chat question. */
+    public void giveUp(Player player) {
+        DungeonRun run = run(player);
+        if (run == null) {
+            error(player, "던전 안에서만 쓸 수 있어요.");
+            return;
+        }
+        for (Player member : players(run)) {
+            if (!member.equals(player)) {
+                info(member, player.getName() + "님이 던전을 포기했어요.");
+            }
+        }
+        leave(player, "던전을 포기했어요. 끝낸 회차의 보상과 보스를 잡은 층의 인장은 지켰어요.");
     }
 
     /** After a run clear: the next run starts once everyone still inside has chosen to go on. */
@@ -819,188 +1519,212 @@ public final class DungeonManager implements Listener {
         finish(player, null, true, "던전 도중에 나가서 원래 인벤토리로 되돌렸어요.");
     }
 
-    // ---- power-ups -------------------------------------------------------------------
-
-    private void openPick(Player player, @Nullable Room room) {
-        DungeonRun run = byPlayer.get(player.getUniqueId());
-        if (run == null || !player.isOnline()) {
-            return;
-        }
+    /** A click in one of the core's own windows ({@link DungeonMenus}). */
+    void menuClick(Player player, DungeonRun run, DungeonMenus.Holder holder, int slot) {
         PlayerState state = run.states.get(player.getUniqueId());
-        if (room == null && state.pendingPicks <= 0) {
-            return;
+        switch (holder.kind) {
+            case GIVE_UP -> {
+                player.closeInventory();
+                if (slot == DungeonMenus.YES_SLOT) {
+                    giveUp(player);
+                }
+            }
+            case RUN_CLEAR -> {
+                if (!run.runCleared) {
+                    player.closeInventory();
+                } else if (slot == DungeonMenus.YES_SLOT) {
+                    player.closeInventory();
+                    leave(player, "던전에서 귀환했어요.");
+                } else if (slot == DungeonMenus.NO_SLOT) {
+                    player.closeInventory();
+                    state.wantsContinue = true;
+                    long chosen = run.members.stream().filter(id -> run.states.get(id).wantsContinue).count();
+                    for (Player member : players(run)) {
+                        info(member, player.getName() + "님이 다음 회차를 골랐어요. (" + chosen + "/" + run.members.size() + ")");
+                    }
+                    checkContinue(run);
+                }
+            }
+            default -> {
+            }
         }
-        // The same three options every time this pick is opened, so reopening doesn't reroll them.
-        Map<UUID, List<PowerUp>> offered = room == null ? blessingOptions : treasureOptions.computeIfAbsent(room, r -> new HashMap<>());
-        List<PowerUp> options = offered.computeIfAbsent(player.getUniqueId(), id -> {
-            List<PowerUp> all = new ArrayList<>(Arrays.asList(PowerUp.values()));
-            Collections.shuffle(all, random);
-            return List.copyOf(all.subList(0, 3));
-        });
-        player.openInventory(DungeonMenus.pick(room, options, state));
-    }
-
-    private final Map<UUID, List<PowerUp>> blessingOptions = new HashMap<>();
-    private final Map<Room, Map<UUID, List<PowerUp>>> treasureOptions = new java.util.WeakHashMap<>();
-
-    private void grant(Player player, PlayerState state, PowerUp powerUp) {
-        state.powerUps.merge(powerUp, 1, Integer::sum);
-        applyModifiers(player, state);
-        if (powerUp == PowerUp.HEALTH) {
-            player.setHealth(Math.min(maxHealth(player), player.getHealth() + 4));
-        }
-        player.getInventory().setItem(DungeonItems.INDICATOR_SLOT, DungeonItems.indicator(state));
-        player.playSound(Sound.sound(Key.key("block.enchantment_table.use"), Sound.Source.MASTER, 1f, 1.2f), Sound.Emitter.self());
-        info(player, "강화 획득: " + powerUp.label + " · " + powerUp.description);
-    }
-
-    private static void applyModifiers(Player player, PlayerState state) {
-        removeModifiers(player);
-        AttributeInstance speed = player.getAttribute(Attribute.MOVEMENT_SPEED);
-        if (speed != null && state.count(PowerUp.SPEED) > 0) {
-            speed.addModifier(new AttributeModifier(SPEED_MODIFIER, 0.1 * state.count(PowerUp.SPEED),
-                    AttributeModifier.Operation.ADD_SCALAR));
-        }
-        AttributeInstance health = player.getAttribute(Attribute.MAX_HEALTH);
-        if (health != null && state.count(PowerUp.HEALTH) > 0) {
-            health.addModifier(new AttributeModifier(HEALTH_MODIFIER, 4.0 * state.count(PowerUp.HEALTH),
-                    AttributeModifier.Operation.ADD_NUMBER));
-        }
-    }
-
-    private static void removeModifiers(Player player) {
-        AttributeInstance speed = player.getAttribute(Attribute.MOVEMENT_SPEED);
-        if (speed != null) {
-            speed.removeModifier(SPEED_MODIFIER);
-        }
-        AttributeInstance health = player.getAttribute(Attribute.MAX_HEALTH);
-        if (health != null) {
-            health.removeModifier(HEALTH_MODIFIER);
-        }
-    }
-
-    private static double maxHealth(LivingEntity entity) {
-        AttributeInstance health = entity.getAttribute(Attribute.MAX_HEALTH);
-        return health == null ? 20 : health.getValue();
     }
 
     // ---- combat events ---------------------------------------------------------------
 
-    /** Mob damage scales with the floor and run; the attack power-up scales the players'; no friendly fire. */
+    /**
+     * Who may hurt whom, and a player's weapon hit on a dungeon mob: the damage stats first, then the modules'
+     * {@link DungeonModule#onHit} and {@link DungeonModule#afterHit}. Plugin damage ({@link #damage}) passes
+     * through untouched.
+     */
     @EventHandler(ignoreCancelled = true)
     public void onAttack(EntityDamageByEntityEvent event) {
-        Entity source = event.getDamager() instanceof Projectile projectile && projectile.getShooter() instanceof Entity shooter
-                ? shooter : event.getDamager();
-        if (event.getEntity() instanceof Player victim && inRun(victim)) {
-            if (source instanceof Player) {
+        Entity direct = event.getDamager();
+        Entity source = direct instanceof Projectile projectile && projectile.getShooter() instanceof Entity shooter
+                ? shooter : direct;
+        Entity victim = event.getEntity();
+        if (victim instanceof Player target && inRun(target)) {
+            // No friendly fire, from players or from the mobs on their side.
+            if (source instanceof Player || isAlly(source)) {
+                event.setCancelled(true);
+            }
+            return;
+        }
+        if (source instanceof Player attacker) {
+            DungeonRun run = run(attacker);
+            if (run == null) {
+                return;
+            }
+            PlayerState state = run.states.get(attacker.getUniqueId());
+            if (isAlly(victim) || state.down) {
                 event.setCancelled(true);
                 return;
             }
-            Double factor = source.getPersistentDataContainer().get(Mobs.DAMAGE, PersistentDataType.DOUBLE);
-            if (factor != null) {
-                event.setDamage(event.getDamage() * factor);
+            if (pluginDamage > 0 || !isDungeonMob(victim) || !(victim instanceof LivingEntity living)) {
+                return;
             }
-        } else if (source instanceof Player attacker && inRun(attacker) && Mobs.isDungeonMob(event.getEntity())) {
-            PlayerState state = byPlayer.get(attacker.getUniqueId()).states.get(attacker.getUniqueId());
-            event.setDamage(event.getDamage() * (1 + 0.2 * state.count(PowerUp.ATTACK)));
-        } else if (Mobs.isDungeonMob(event.getEntity()) && Mobs.isDungeonMob(source) && !blasting) {
-            // Stray arrows and fireballs don't hurt the mobs' own side.
+            DungeonModule.Hit hit = new DungeonModule.Hit(attacker, state, run, living,
+                    direct instanceof Projectile projectile ? projectile : null,
+                    event.getDamage() * state.stats.damageFactor());
+            each("onHit", module -> module.onHit(hit));
+            each("afterHit", module -> module.afterHit(hit));
+            event.setDamage(Math.max(0, hit.damage));
+            return;
+        }
+        // Stray arrows, fireballs and blasts don't hurt a creature's own side.
+        if (isDungeonCreature(source) && isDungeonCreature(victim) && isAlly(source) == isAlly(victim)) {
             event.setCancelled(true);
         }
     }
 
-    /**
-     * Nobody dies inside: a hit that would kill is cancelled and the player leaves the run instead, with their
-     * survival inventory. This runs before anything that reacts to a death, so charms never see one.
-     */
-    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
-    public void onDamage(EntityDamageEvent event) {
+    /** Damage to a player inside: the reduction stats, then the modules' {@link DungeonModule#onHurt}. */
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onHurt(EntityDamageEvent event) {
         if (!(event.getEntity() instanceof Player player)) {
             return;
         }
-        DungeonRun run = byPlayer.get(player.getUniqueId());
+        DungeonRun run = run(player);
         if (run == null) {
             return;
         }
-        if (run.busy) {
+        PlayerState state = run.states.get(player.getUniqueId());
+        if (run.busy || state.down || now() < state.invulnerableUntil) {
             event.setCancelled(true);
             return;
         }
-        int guard = run.states.get(player.getUniqueId()).count(PowerUp.GUARD);
-        if (guard > 0) {
-            event.setDamage(event.getDamage() * (1 - Math.min(0.6, 0.1 * guard)));
+        LivingEntity attacker = null;
+        if (event instanceof EntityDamageByEntityEvent by) {
+            Entity source = by.getDamager() instanceof Projectile projectile && projectile.getShooter() instanceof Entity shooter
+                    ? shooter : by.getDamager();
+            attacker = source instanceof LivingEntity living ? living : null;
         }
-        if (event.getFinalDamage() >= player.getHealth()) {
-            event.setCancelled(true);
-            fail(player);
-        }
+        DungeonModule.Hurt hurt = new DungeonModule.Hurt(player, state, run, attacker, event,
+                event.getDamage() * state.stats.takenFactor());
+        each("onHurt", module -> module.onHurt(hurt));
+        event.setDamage(Math.max(0, hurt.damage));
     }
 
-    /** Dungeon mobs fight the players, not each other. */
+    /**
+     * Nobody dies inside: a hit that would kill is cancelled. A module may save the player
+     * ({@link DungeonModule#onLethal}); otherwise they go down or the entry ends. This runs before anything
+     * that reacts to a death, so charms never see one.
+     */
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onLethal(EntityDamageEvent event) {
+        if (!(event.getEntity() instanceof Player player)) {
+            return;
+        }
+        DungeonRun run = run(player);
+        if (run == null || event.getFinalDamage() < player.getHealth()) {
+            return;
+        }
+        event.setCancelled(true);
+        PlayerState state = run.states.get(player.getUniqueId());
+        if (state.down) {
+            return;
+        }
+        for (DungeonModule module : modules) {
+            try {
+                if (module.onLethal(run, player, state)) {
+                    return;
+                }
+            } catch (RuntimeException e) {
+                report(module, "onLethal", e);
+            }
+        }
+        fall(run, player, state);
+    }
+
+    /** Dungeon mobs fight the players and their allies, allies fight the mobs, and neither turns on its own side. */
     @EventHandler(ignoreCancelled = true)
     public void onTarget(EntityTargetLivingEntityEvent event) {
-        if (Mobs.isDungeonMob(event.getEntity()) && event.getTarget() != null && !(event.getTarget() instanceof Player)) {
+        LivingEntity target = event.getTarget();
+        if (target == null || !isDungeonCreature(event.getEntity())) {
+            return;
+        }
+        boolean allowed = isAlly(event.getEntity()) ? isDungeonMob(target)
+                : target instanceof Player || isAlly(target);
+        if (!allowed) {
             event.setCancelled(true);
         }
     }
 
+    /** Dungeon creatures leave nothing of the vanilla game behind; a kill by a player is passed to the modules. */
     @EventHandler
     public void onMobDeath(EntityDeathEvent event) {
         LivingEntity mob = event.getEntity();
-        if (!Mobs.isDungeonMob(mob)) {
+        if (!isDungeonCreature(mob)) {
             return;
         }
         event.getDrops().clear();
         event.setDroppedExp(0);
-        for (DungeonRun run : runs) {
-            for (Room room : run.rooms) {
-                if (!room.mobs.remove(mob)) {
-                    continue;
-                }
-                boolean boss = mob.equals(room.boss);
-                forMembers(run, player -> run.states.get(player.getUniqueId()).coins += boss ? 0 : 1);
-                Player killer = mob.getKiller();
-                if (killer != null && run.members.contains(killer.getUniqueId())) {
-                    onKill(killer, run.states.get(killer.getUniqueId()), mob, room);
-                }
-                if (boss) {
-                    bossDefeated(run, room);
-                }
-                return;
+        Player killer = mob.getKiller();
+        DungeonRun run = killer == null || isAlly(mob) ? null : run(killer);
+        if (run == null) {
+            return;
+        }
+        Room room = null;
+        for (Room candidate : run.rooms) {
+            if (candidate.mobs.contains(mob)) {
+                room = candidate;
             }
         }
+        if (room == null) {
+            room = run.roomAt(mob.getLocation());
+        }
+        DungeonModule.Kill kill = new DungeonModule.Kill(killer, run.states.get(killer.getUniqueId()), run, room, mob,
+                pluginDamage > 0);
+        each("onKill", module -> module.onKill(kill));
     }
 
-    private void onKill(Player killer, PlayerState state, LivingEntity mob, Room room) {
-        int lifesteal = state.count(PowerUp.LIFESTEAL);
-        if (lifesteal > 0 && !killer.isDead()) {
-            killer.setHealth(Math.min(maxHealth(killer), killer.getHealth() + 2.0 * lifesteal));
-        }
-        int blast = state.count(PowerUp.BLAST);
-        if (blast > 0 && !blasting) {
-            blasting = true;
-            try {
-                Location at = mob.getLocation().add(0, 0.5, 0);
-                world.spawnParticle(Particle.EXPLOSION, at, 1);
-                world.playSound(Sound.sound(Key.key("entity.generic.explode"), Sound.Source.PLAYER, 0.5f, 1.4f), at.getX(), at.getY(), at.getZ());
-                for (LivingEntity other : List.copyOf(room.mobs)) {
-                    if (other.isValid() && other.getLocation().distanceSquared(at) <= 9) {
-                        other.damage(4.0 * blast, killer);
-                    }
-                }
-            } finally {
-                blasting = false;
-            }
-        }
-    }
-
-    /** Reinforcements, jockeys and anything else the game would add on its own stay out of the dungeon. */
+    /**
+     * Reinforcements, jockeys and anything else the game would add on its own stay out of the dungeon; what the
+     * plugin spawns comes in, with the pieces of a split slime and the vexes of an evoker's spell.
+     */
     @EventHandler(ignoreCancelled = true)
     public void onSpawn(CreatureSpawnEvent event) {
-        if (Dungeons.isDungeonWorld(event.getLocation().getWorld())
-                && event.getSpawnReason() != CreatureSpawnEvent.SpawnReason.CUSTOM
-                && event.getSpawnReason() != CreatureSpawnEvent.SpawnReason.COMMAND) {
-            event.setCancelled(true);
+        if (!Dungeons.isDungeonWorld(event.getLocation().getWorld())) {
+            return;
+        }
+        switch (event.getSpawnReason()) {
+            case CUSTOM, COMMAND, SLIME_SPLIT, SPELL -> {
+            }
+            default -> event.setCancelled(true);
+        }
+    }
+
+    /** Explosions hurt in the dungeon but never break a block of it. */
+    @EventHandler(ignoreCancelled = true)
+    public void onExplode(EntityExplodeEvent event) {
+        if (Dungeons.isDungeonWorld(event.getLocation().getWorld())) {
+            event.blockList().clear();
+        }
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onBlockExplode(BlockExplodeEvent event) {
+        if (Dungeons.isDungeonWorld(event.getBlock().getWorld())) {
+            event.blockList().clear();
         }
     }
 
@@ -1037,14 +1761,14 @@ public final class DungeonManager implements Listener {
         }
         Bukkit.getScheduler().runTask(plugin, () -> {
             if (player.isOnline()) {
-                finish(player, state, false, "던전에서 쓰러졌어요. 진행 중이던 회차의 보상은 잃었어요.");
+                finish(player, state, false, FAIL_MESSAGE);
             }
         });
     }
 
     // ---- joining and quitting --------------------------------------------------------
 
-    /** Quitting mid-run forfeits the run in progress; confirmed rewards wait in the claim box. */
+    /** Quitting mid-run forfeits the run in progress; what was earned waits in the claim box. */
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         Player player = event.getPlayer();
@@ -1056,8 +1780,9 @@ public final class DungeonManager implements Listener {
         if (state == null) {
             state = detach(player);
         }
+        sidebar.forget(player.getUniqueId());
         if (state != null) {
-            removeModifiers(player);
+            strip(player);
             rewards(player, state).forEach(item -> store.addClaim(player.getUniqueId(), item));
         }
     }
@@ -1065,6 +1790,8 @@ public final class DungeonManager implements Listener {
     @EventHandler
     public void onJoin(PlayerJoinEvent event) {
         Player player = event.getPlayer();
+        // Modifiers written into the player's file by an entry that never ended properly.
+        strip(player);
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
             if (player.isOnline()) {
                 restoreLeftover(player);
@@ -1082,7 +1809,10 @@ public final class DungeonManager implements Listener {
         }
         boolean from = Dungeons.isDungeonWorld(event.getFrom().getWorld());
         boolean to = Dungeons.isDungeonWorld(event.getTo().getWorld());
-        if (inRun(player)) {
+        if (isDown(player)) {
+            // A spectator's own ways of getting about (the teleport menu, a click on a mob).
+            event.setCancelled(true);
+        } else if (inRun(player)) {
             // Pearls and chorus fruit would pass through walls; anything else would carry the dungeon inventory out.
             PlayerTeleportEvent.TeleportCause cause = event.getCause();
             if (!to || cause == PlayerTeleportEvent.TeleportCause.ENDER_PEARL
@@ -1103,58 +1833,25 @@ public final class DungeonManager implements Listener {
         }
     }
 
-    // ---- the dungeon inventory -------------------------------------------------------
+    // ---- interacting -----------------------------------------------------------------
 
+    /** The core's own right clicks: the way on after the boss, and the fixed items of the hotbar. */
     @EventHandler(priority = EventPriority.LOW)
     public void onInteract(PlayerInteractEvent event) {
         Player player = event.getPlayer();
-        DungeonRun run = byPlayer.get(player.getUniqueId());
-        if (run == null || event.getAction() == Action.PHYSICAL) {
-            return;
-        }
-        Block block = event.getClickedBlock();
-        if (block != null && !run.busy && block.getType() == RoomBuilder.hiddenDoor(run.floor)) {
-            Room room = run.roomAt(block.getLocation());
-            Dir dir = room == null ? null : RoomBuilder.doorAt(room, block);
-            if (dir != null && room.hidden.contains(dir) && room.state != Room.State.FIGHTING) {
-                room.hidden.remove(dir);
-                RoomBuilder.fillDoor(room, dir, Material.AIR);
-                world.playSound(Sound.sound(Key.key("block.stone.break"), Sound.Source.BLOCK, 1f, 0.6f),
-                        block.getX() + 0.5, block.getY() + 0.5, block.getZ() + 0.5);
-                forMembers(run, member -> info(member, "벽이 무너지며 비밀 방이 드러났어요!"));
-                event.setCancelled(true);
-                return;
-            }
-        }
-        if (event.getAction() != Action.RIGHT_CLICK_AIR && event.getAction() != Action.RIGHT_CLICK_BLOCK) {
-            return;
-        }
-        if (event.getHand() != EquipmentSlot.HAND) {
-            // The off-hand is always empty; its half of the click must not use a block either.
-            if (block != null && block.getType().isInteractable()) {
-                event.setCancelled(true);
-            }
+        DungeonRun run = run(player);
+        if (run == null || event.getHand() != EquipmentSlot.HAND
+                || (event.getAction() != Action.RIGHT_CLICK_AIR && event.getAction() != Action.RIGHT_CLICK_BLOCK)) {
             return;
         }
         PlayerState state = run.states.get(player.getUniqueId());
-        if (block != null && !run.busy) {
+        if (!state.admitted || state.down) {
+            return;
+        }
+        Block block = event.getClickedBlock();
+        if (block != null && !run.busy && block.getType() == RoomBuilder.EXIT_BLOCK) {
             Room room = run.roomAt(block.getLocation());
-            Material type = block.getType();
-            if (room != null && type == RoomBuilder.TREASURE_BLOCK && (room.type == RoomType.TREASURE || room.type == RoomType.SECRET)) {
-                event.setCancelled(true);
-                if (room.usedBy.contains(player.getUniqueId())) {
-                    error(player, "이 방의 보물은 이미 받았어요.");
-                } else {
-                    openPick(player, room);
-                }
-                return;
-            }
-            if (room != null && type == RoomBuilder.SHOP_BLOCK && room.type == RoomType.SHOP) {
-                event.setCancelled(true);
-                player.openInventory(DungeonMenus.shop(room, state));
-                return;
-            }
-            if (room != null && type == RoomBuilder.EXIT_BLOCK && room.type == RoomType.BOSS && room.state == Room.State.CLEARED) {
+            if (room != null && room.type == RoomType.BOSS && room.state == Room.State.CLEARED) {
                 event.setCancelled(true);
                 if (run.runCleared) {
                     player.openInventory(DungeonMenus.runClear(run));
@@ -1162,10 +1859,6 @@ public final class DungeonManager implements Listener {
                     nextFloor(run);
                 }
                 return;
-            }
-            if (type.isInteractable()) {
-                // Template rooms may hold chests, doors or levers; none of them work, ender chests included.
-                event.setCancelled(true);
             }
         }
         String kind = DungeonItems.kind(event.getItem());
@@ -1183,8 +1876,12 @@ public final class DungeonManager implements Listener {
             }
             case "indicator" -> {
                 event.setCancelled(true);
-                if (state.pendingPicks > 0) {
-                    openPick(player, null);
+                if (Services.powerUps != null) {
+                    try {
+                        Services.powerUps.showList(player);
+                    } catch (RuntimeException e) {
+                        report(Services.powerUps, "showList", e);
+                    }
                 }
             }
             default -> {
@@ -1192,291 +1889,22 @@ public final class DungeonManager implements Listener {
         }
     }
 
-    /** Only the dungeon's own windows open inside. */
-    @EventHandler(ignoreCancelled = true)
-    public void onOpen(InventoryOpenEvent event) {
-        if (event.getPlayer() instanceof Player player && inRun(player)
-                && !(event.getInventory().getHolder() instanceof DungeonMenus.Holder)) {
-            event.setCancelled(true);
-        }
-    }
-
-    @EventHandler(priority = EventPriority.LOW)
-    public void onClick(InventoryClickEvent event) {
-        if (!(event.getWhoClicked() instanceof Player player)) {
+    /**
+     * What the modules left alone: chests, doors, levers and the like in a room do nothing (ender chests
+     * included), and the off hand, which holds the relic, never uses its item by a right click. This runs
+     * after the modules, so the blocks they do want clicked reach them first.
+     */
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onInteractLast(PlayerInteractEvent event) {
+        if (!inRun(event.getPlayer())) {
             return;
         }
-        DungeonRun run = byPlayer.get(player.getUniqueId());
-        if (run == null) {
-            if (event.getInventory().getHolder() instanceof DungeonMenus.Holder) {
-                event.setCancelled(true);
-            }
-            return;
+        Block block = event.getClickedBlock();
+        if (event.getAction() == Action.RIGHT_CLICK_BLOCK && block != null && block.getType().isInteractable()) {
+            event.setUseInteractedBlock(Event.Result.DENY);
         }
-        if (event.getInventory().getHolder() instanceof DungeonMenus.Holder holder) {
-            event.setCancelled(true);
-            if (event.getClickedInventory() == event.getInventory()) {
-                menuClick(player, run, holder, event.getSlot());
-            }
-            return;
-        }
-        // The player's own inventory: only the five consumable slots can be rearranged, one plain click at a time.
-        boolean plain = event.getClick() == ClickType.LEFT || event.getClick() == ClickType.RIGHT;
-        int slot = event.getSlot();
-        if (!plain || event.getClickedInventory() != player.getInventory()
-                || slot < DungeonItems.FIRST_CONSUMABLE || slot > DungeonItems.LAST_CONSUMABLE) {
-            event.setCancelled(true);
-        }
-    }
-
-    @EventHandler(priority = EventPriority.LOW)
-    public void onDrag(InventoryDragEvent event) {
-        if (event.getWhoClicked() instanceof Player player
-                && (inRun(player) || event.getInventory().getHolder() instanceof DungeonMenus.Holder)) {
-            event.setCancelled(true);
-        }
-    }
-
-    /** An item left on the cursor lands anywhere when the window closes; put consumables back in their slots. */
-    @EventHandler
-    public void onClose(InventoryCloseEvent event) {
-        if (event.getPlayer() instanceof Player player && inRun(player)) {
-            Bukkit.getScheduler().runTask(plugin, () -> tidy(player));
-        }
-    }
-
-    private void tidy(Player player) {
-        if (!inRun(player) || !player.isOnline()) {
-            return;
-        }
-        PlayerInventory inventory = player.getInventory();
-        for (int slot = 0; slot < inventory.getSize(); slot++) {
-            ItemStack item = inventory.getItem(slot);
-            if (item == null || item.isEmpty() || !DungeonItems.isConsumable(item)
-                    || (slot >= DungeonItems.FIRST_CONSUMABLE && slot <= DungeonItems.LAST_CONSUMABLE)) {
-                continue;
-            }
-            inventory.setItem(slot, null);
-            int left = addConsumable(player, item);
-            if (left > 0) {
-                item.setAmount(left);
-                world.dropItem(player.getLocation(), item);
-            }
-        }
-    }
-
-    /** Adds a consumable to slots 2-6 (stacking with its kind first). Returns how many didn't fit. */
-    private static int addConsumable(Player player, ItemStack item) {
-        PlayerInventory inventory = player.getInventory();
-        int left = item.getAmount();
-        for (int pass = 0; pass < 2 && left > 0; pass++) {
-            for (int slot = DungeonItems.FIRST_CONSUMABLE; slot <= DungeonItems.LAST_CONSUMABLE && left > 0; slot++) {
-                ItemStack there = inventory.getItem(slot);
-                if (pass == 0 && there != null && there.isSimilar(item)) {
-                    int moved = Math.min(left, there.getMaxStackSize() - there.getAmount());
-                    there.setAmount(there.getAmount() + moved);
-                    inventory.setItem(slot, there);
-                    left -= moved;
-                } else if (pass == 1 && (there == null || there.isEmpty())) {
-                    ItemStack placed = item.clone();
-                    placed.setAmount(left);
-                    inventory.setItem(slot, placed);
-                    left = 0;
-                }
-            }
-        }
-        return left;
-    }
-
-    private void menuClick(Player player, DungeonRun run, DungeonMenus.Holder holder, int slot) {
-        PlayerState state = run.states.get(player.getUniqueId());
-        switch (holder.kind) {
-            case PICK -> {
-                PowerUp picked = option(holder, slot);
-                if (picked == null) {
-                    return;
-                }
-                if (holder.room != null) {
-                    if (!holder.room.usedBy.add(player.getUniqueId())) {
-                        return;
-                    }
-                    if (holder.room.type == RoomType.SECRET) {
-                        // The secret room's extra: coins and a consumable on top of the power-up.
-                        state.coins += 10;
-                        addOrDrop(player, DungeonItems.randomConsumable());
-                    }
-                } else {
-                    if (state.pendingPicks <= 0) {
-                        return;
-                    }
-                    state.pendingPicks--;
-                    blessingOptions.remove(player.getUniqueId());
-                }
-                player.closeInventory();
-                grant(player, state, picked);
-            }
-            case SHOP -> {
-                PowerUp bought = option(holder, slot);
-                if (bought != null) {
-                    if (pay(player, state, DungeonMenus.POWER_UP_PRICE)) {
-                        grant(player, state, bought);
-                        player.openInventory(DungeonMenus.shop(holder.room, state));
-                    }
-                } else if (slot == DungeonMenus.HEAL_SLOT || slot == DungeonMenus.APPLE_SLOT) {
-                    boolean heal = slot == DungeonMenus.HEAL_SLOT;
-                    if (pay(player, state, heal ? DungeonMenus.HEAL_PRICE : DungeonMenus.APPLE_PRICE)) {
-                        addOrDrop(player, DungeonItems.consumable(heal ? "heal" : "apple", 1));
-                        player.openInventory(DungeonMenus.shop(holder.room, state));
-                    }
-                }
-            }
-            case GIVE_UP -> {
-                player.closeInventory();
-                if (slot == DungeonMenus.YES_SLOT) {
-                    forMembers(run, member -> {
-                        if (!member.equals(player)) {
-                            info(member, player.getName() + "님이 던전을 포기했어요.");
-                        }
-                    });
-                    leave(player, "던전을 포기했어요. 진행 중이던 회차의 보상은 잃었어요.");
-                }
-            }
-            case RUN_CLEAR -> {
-                if (!run.runCleared) {
-                    player.closeInventory();
-                } else if (slot == DungeonMenus.YES_SLOT) {
-                    player.closeInventory();
-                    leave(player, "던전에서 귀환했어요.");
-                } else if (slot == DungeonMenus.NO_SLOT) {
-                    player.closeInventory();
-                    state.wantsContinue = true;
-                    forMembers(run, member -> info(member, player.getName() + "님이 다음 회차를 골랐어요. ("
-                            + run.members.stream().filter(id -> run.states.get(id).wantsContinue).count() + "/" + run.members.size() + ")"));
-                    checkContinue(run);
-                }
-            }
-            default -> {
-            }
-        }
-    }
-
-    private static @Nullable PowerUp option(DungeonMenus.Holder holder, int slot) {
-        for (int i = 0; i < holder.options.size() && i < DungeonMenus.OPTION_SLOTS.length; i++) {
-            if (DungeonMenus.OPTION_SLOTS[i] == slot) {
-                return holder.options.get(i);
-            }
-        }
-        return null;
-    }
-
-    private boolean pay(Player player, PlayerState state, int price) {
-        if (state.coins < price) {
-            error(player, "코인이 부족해요. (" + state.coins + "/" + price + ")");
-            return false;
-        }
-        state.coins -= price;
-        player.setLevel(state.coins);
-        return true;
-    }
-
-    private void addOrDrop(Player player, ItemStack item) {
-        int left = addConsumable(player, item);
-        if (left > 0) {
-            item.setAmount(left);
-            world.dropItem(player.getLocation(), item);
-            info(player, "소모품 칸이 가득 차서 발밑에 떨어뜨렸어요.");
-        }
-    }
-
-    /** The weapon, the indicator, the bag and the give-up item stay where they are. */
-    @EventHandler(ignoreCancelled = true)
-    public void onDrop(PlayerDropItemEvent event) {
-        if (inRun(event.getPlayer()) && !DungeonItems.isConsumable(event.getItemDrop().getItemStack())) {
-            event.setCancelled(true);
-        }
-    }
-
-    @EventHandler(ignoreCancelled = true)
-    public void onSwapHands(PlayerSwapHandItemsEvent event) {
-        if (inRun(event.getPlayer())) {
-            event.setCancelled(true);
-        }
-    }
-
-    /** Only dungeon consumables are picked up, and only into the consumable slots. */
-    @EventHandler(ignoreCancelled = true)
-    public void onPickup(EntityPickupItemEvent event) {
-        if (!(event.getEntity() instanceof Player player)) {
-            if (Dungeons.isDungeonWorld(event.getEntity().getWorld())) {
-                event.setCancelled(true);
-            }
-            return;
-        }
-        if (!inRun(player)) {
-            return;
-        }
-        event.setCancelled(true);
-        Item drop = event.getItem();
-        ItemStack stack = drop.getItemStack();
-        if (!DungeonItems.isConsumable(stack)) {
-            return;
-        }
-        int left = addConsumable(player, stack);
-        if (left == stack.getAmount()) {
-            return;
-        }
-        player.playSound(Sound.sound(Key.key("entity.item.pickup"), Sound.Source.PLAYER, 0.4f, 1.6f), Sound.Emitter.self());
-        if (left <= 0) {
-            drop.remove();
-        } else {
-            stack.setAmount(left);
-            drop.setItemStack(stack);
-        }
-    }
-
-    @EventHandler(ignoreCancelled = true)
-    public void onPickupArrow(PlayerPickupArrowEvent event) {
-        Player player = event.getPlayer();
-        if (!inRun(player)) {
-            return;
-        }
-        // A returning trident goes back to the weapon slot; if a replacement was handed out meanwhile, it vanishes.
-        ItemStack weapon = player.getInventory().getItem(DungeonItems.WEAPON_SLOT);
-        if (event.getArrow() instanceof org.bukkit.entity.Trident && (weapon == null || weapon.isEmpty())) {
-            return;
-        }
-        event.setCancelled(true);
-        if (event.getArrow() instanceof org.bukkit.entity.Trident) {
-            event.getArrow().remove();
-        }
-    }
-
-    /** Bows never use up the one arrow, and what they shoot can't be collected. */
-    @EventHandler(ignoreCancelled = true)
-    public void onShoot(EntityShootBowEvent event) {
-        if (event.getEntity() instanceof Player player && inRun(player)) {
-            event.setConsumeItem(false);
-            if (event.getProjectile() instanceof AbstractArrow arrow) {
-                arrow.setPickupStatus(AbstractArrow.PickupStatus.DISALLOWED);
-            }
-            Bukkit.getScheduler().runTask(plugin, player::updateInventory);
-        }
-    }
-
-    /** The Infinity enchantment doesn't work on crossbows, so loading one is kept from taking the arrow here. */
-    @EventHandler(ignoreCancelled = true)
-    public void onLoadCrossbow(EntityLoadCrossbowEvent event) {
-        if (event.getEntity() instanceof Player player && inRun(player)) {
-            event.setConsumeItem(false);
-            Bukkit.getScheduler().runTask(plugin, player::updateInventory);
-        }
-    }
-
-    /** A drunk potion leaves no bottle behind in the consumable slots. */
-    @EventHandler(ignoreCancelled = true)
-    public void onConsume(PlayerItemConsumeEvent event) {
-        if (inRun(event.getPlayer()) && event.getItem().getType() == Material.POTION) {
-            event.setReplacement(new ItemStack(Material.AIR));
+        if (event.getHand() == EquipmentSlot.OFF_HAND) {
+            event.setUseItemInHand(Event.Result.DENY);
         }
     }
 
@@ -1633,39 +2061,19 @@ public final class DungeonManager implements Listener {
         List<String> lines = new ArrayList<>();
         for (DungeonRun run : runs) {
             List<String> names = new ArrayList<>();
-            forMembers(run, player -> names.add(player.getName()));
-            lines.add("슬롯 " + run.slot + " · " + run.run + "회차 " + run.floor + "/" + run.floorsInRun + "층 · " + String.join(", ", names));
+            for (Player player : players(run)) {
+                names.add(player.getName() + (run.states.get(player.getUniqueId()).down ? "(쓰러짐)" : ""));
+            }
+            lines.add("슬롯 " + run.slot + " · " + run.run + "회차 " + run.floor + "/" + run.floorsInRun + "층 · 깊이 "
+                    + run.depth + " · " + String.join(", ", names));
         }
         return lines;
     }
 
     // ---- helpers ---------------------------------------------------------------------
 
-    private List<Player> players(DungeonRun run) {
-        List<Player> players = new ArrayList<>();
-        forMembers(run, players::add);
-        return players;
-    }
-
-    private void forMembers(DungeonRun run, java.util.function.Consumer<Player> action) {
-        for (UUID id : List.copyOf(run.members)) {
-            Player player = Bukkit.getPlayer(id);
-            if (player != null) {
-                action.accept(player);
-            }
-        }
-    }
-
     private static Title title(String main, String sub, int stayTicks) {
         return Title.title(Component.text(main, NamedTextColor.GOLD), Component.text(sub, NamedTextColor.GRAY),
                 Title.Times.times(Duration.ofMillis(250), Duration.ofMillis(stayTicks * 50L), Duration.ofMillis(500)));
-    }
-
-    private static void info(Player player, String text) {
-        player.sendMessage(Component.text("[던전] ", NamedTextColor.DARK_PURPLE).append(Component.text(text, NamedTextColor.GRAY)));
-    }
-
-    private static void error(Player player, String text) {
-        player.sendMessage(Component.text("[던전] ", NamedTextColor.DARK_PURPLE).append(Component.text(text, NamedTextColor.RED)));
     }
 }

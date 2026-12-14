@@ -50,10 +50,18 @@ final class Room {
     int waveStartTick;
     final Set<LivingEntity> mobs = new HashSet<>();
     LivingEntity boss;
-    /** Players who already took this room's treasure. */
+    /** Players who already used what this room offers. */
     final Set<UUID> usedBy = new HashSet<>();
-    /** What this shop room sells besides healing. */
-    final List<PowerUp> offers = new ArrayList<>();
+
+    /** Melee hits so far on each wall that hides a secret room, and the server tick of the last one counted. */
+    final java.util.Map<Dir, Integer> secretHits = new java.util.EnumMap<>(Dir.class);
+    int lastSecretHitTick;
+    /** Boss room: server tick at which the first player walked in, or -1 while nobody is inside. */
+    int enteredTick = -1;
+    /** Server tick at which the room's fight was won. */
+    int clearedTick;
+    /** The room's handler has been told it is going away and its entities are gone. */
+    boolean retired;
 
     Room(int gx, int gz) {
         this.gx = gx;

@@ -43,6 +43,19 @@ final class DungeonRun {
     boolean runCleared;
     BossBar bossBar;
 
+    /** Floor bosses beaten in the run in progress: one normal seal each for a player who fails or gives up. */
+    int bossesBeaten;
+    /** Counts players going down, to revive them in that order. */
+    int downCounter;
+    /** Batches of rooms of this entry still being emptied; the slot is free only when none is left. */
+    int clearing;
+    /** The rooms of the floor being built, until the party is moved to it. */
+    List<Room> building = List.of();
+    /** Chunks of the dungeon world this entry keeps loaded until its slot is free again (x and z packed). */
+    final java.util.Set<Long> tickets = new java.util.HashSet<>();
+    /** Base silver handed to the party on the current floor, by source, to check the income split. */
+    final Map<DungeonApi.SilverSource, Integer> income = new java.util.EnumMap<>(DungeonApi.SilverSource.class);
+
     DungeonRun(int slot, int partySize) {
         this.slot = slot;
         this.id = slot;
