@@ -26,6 +26,8 @@ import org.bukkit.event.world.EntitiesLoadEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.MenuType;
+import moe.mchdf.util.custom.Bound;
+import moe.mchdf.util.custom.CustomItem;
 import org.bukkit.inventory.Merchant;
 import org.bukkit.inventory.MerchantInventory;
 import org.bukkit.inventory.MerchantRecipe;
@@ -281,7 +283,7 @@ public final class ShopManager implements Listener {
         Map<UUID, Integer> used = usage.getOrDefault(player.getUniqueId(), Map.of());
         List<MerchantRecipe> recipes = new ArrayList<>();
         for (Trade trade : shop.trades()) {
-            recipes.add(recipe(trade, used.getOrDefault(trade.id(), 0)));
+            recipes.add(recipe(trade, used.getOrDefault(trade.id(), 0), player));
         }
         openWindow(player, shop.displayName(), recipes, new OpenShop(shop.trades(), null));
     }
@@ -293,7 +295,7 @@ public final class ShopManager implements Listener {
     public void openPreview(Player player, Component title, List<Trade> trades, Runnable onClose) {
         List<MerchantRecipe> recipes = new ArrayList<>();
         for (Trade trade : trades) {
-            recipes.add(recipe(trade, 0));
+            recipes.add(recipe(trade, 0, player));
         }
         openWindow(player, title.append(Component.text(" (미리 보기)", NamedTextColor.GRAY)), recipes, new OpenShop(trades, onClose));
     }
@@ -311,15 +313,34 @@ public final class ShopManager implements Listener {
         open.put(player.getUniqueId(), session);
     }
 
-    private static MerchantRecipe recipe(Trade trade, int used) {
+    /** Whether the player has one of this plugin's shop windows open (the item guards let custom items in there). */
+    public boolean isOpen(Player player) {
+        return open.containsKey(player.getUniqueId());
+    }
+
+    /**
+     * The trade as {@code viewer} sees it. Seals, shards and gacha items are bound to their owner, and the trade
+     * window only takes a cost item that matches exactly, so those costs are shown bound to the viewer;
+     * a custom item sold is bound to the buyer the same way.
+     */
+    private static MerchantRecipe recipe(Trade trade, int used, Player viewer) {
         int max = trade.limited() ? trade.weeklyLimit() : Integer.MAX_VALUE;
-        MerchantRecipe recipe = new MerchantRecipe(trade.result(), Math.min(used, max), max,
+        MerchantRecipe recipe = new MerchantRecipe(personal(trade.result(), viewer), Math.min(used, max), max,
                 false, 0, 0f, true);
-        recipe.addIngredient(trade.first());
+        recipe.addIngredient(personal(trade.first(), viewer));
         if (trade.second() != null) {
-            recipe.addIngredient(trade.second());
+            recipe.addIngredient(personal(trade.second(), viewer));
         }
         return recipe;
+    }
+
+    private static ItemStack personal(ItemStack item, Player viewer) {
+        if (CustomItem.of(item) == null) {
+            return item;
+        }
+        ItemStack bound = item.clone();
+        Bound.bind(bound, viewer.getUniqueId(), viewer.getName());
+        return bound;
     }
 
     @EventHandler(ignoreCancelled = true)
