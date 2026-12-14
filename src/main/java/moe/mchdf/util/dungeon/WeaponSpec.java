@@ -1,0 +1,258 @@
+package moe.mchdf.util.dungeon;
+
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextColor;
+import net.kyori.adventure.text.format.TextDecoration;
+import org.bukkit.NamespacedKey;
+import org.bukkit.attribute.Attribute;
+import org.bukkit.attribute.AttributeModifier;
+import org.bukkit.enchantments.Enchantment;
+import org.bukkit.inventory.EquipmentSlotGroup;
+import org.bukkit.inventory.ItemFlag;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.persistence.PersistentDataHolder;
+import org.bukkit.persistence.PersistentDataType;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Random;
+
+/**
+ * One weapon: a family, a tier (1 낡은 to 4 전승의) and its traits. It builds the item for hotbar slot 1, and its
+ * {@link #encode() short text form} travels on that item and on every projectile the weapon sends, so a hit
+ * can tell which weapon it came from.
+ */
+final class WeaponSpec implements Services.WeaponOffer {
+
+    /** On a weapon item and on its projectiles: {@link #encode()}. */
+    static final NamespacedKey KEY = new NamespacedKey("mcutil", "dungeon_weapon");
+    private static final NamespacedKey DAMAGE_MODIFIER = new NamespacedKey("mcutil", "dungeon_weapon_damage");
+    private static final NamespacedKey SPEED_MODIFIER = new NamespacedKey("mcutil", "dungeon_weapon_speed");
+
+    /** A player's attack damage and attack speed with an empty hand; the modifiers are added on top. */
+    private static final double BASE_ATTACK_DAMAGE = 1;
+    private static final double BASE_ATTACK_SPEED = 4;
+
+    private static final String[] TIER_NAMES = {"낡은", "벼린", "명장의", "전승의"};
+    private static final TextColor[] TIER_COLORS = {NamedTextColor.GRAY, NamedTextColor.BLUE, NamedTextColor.YELLOW,
+            NamedTextColor.GOLD};
+    /** Shop price before depth scaling; the starting tier is never sold. */
+    private static final int[] BASE_PRICE = {0, 100, 170, 280};
+    /** From this tier on a weapon carries traits (and glints). */
+    static final int TRAIT_TIER = 3;
+
+    /** Chance in percent of tier 2, 3, 4 and "tier 4 with two traits", per depth zone. */
+    private static final int[][] TIER_TABLE = {
+            {75, 25, 0, 0},
+            {25, 60, 15, 0},
+            {0, 55, 45, 0},
+            {0, 0, 70, 30}};
+
+    final WeaponFamily family;
+    final int tier;
+    final List<WeaponTrait> traits;
+
+    WeaponSpec(WeaponFamily family, int tier, List<WeaponTrait> traits) {
+        this.family = family;
+        this.tier = Math.clamp(tier, 1, WeaponFamily.TIERS);
+        this.traits = List.copyOf(traits);
+    }
+
+    /** Strength of this weapon's traits: I on tier 3, II on tier 4. */
+    int strength() {
+        return tier >= 4 ? 2 : 1;
+    }
+
+    boolean has(WeaponTrait trait) {
+        return traits.contains(trait);
+    }
+
+    /** Base damage of one hit: the table's number. */
+    double power() {
+        return family.power(tier);
+    }
+
+    double rangedFactor() {
+        return family.rangedFactor(tier);
+    }
+
+    // ---- rolling ------------------------------------------------------------------------
+
+    /**
+     * Rolls a weapon of the family for the shop pool of this depth. The tier is never below {@code current}'s;
+     * at the same tier the traits differ from the current weapon's, and a weapon that would be the very same
+     * one (same family and tier, no traits to tell them apart) comes one tier higher instead.
+     */
+    static WeaponSpec roll(Random random, int depth, WeaponFamily family, @Nullable WeaponSpec current) {
+        int[] row = TIER_TABLE[Depth.zone(depth).ordinal()];
+        int roll = random.nextInt(100);
+        int tier = 2;
+        boolean twoTraits = false;
+        if (roll >= row[0] + row[1] + row[2]) {
+            tier = 4;
+            twoTraits = true;
+        } else if (roll >= row[0] + row[1]) {
+            tier = 4;
+        } else if (roll >= row[0]) {
+            tier = 3;
+        }
+        int currentTier = current == null ? 1 : current.tier;
+        tier = Math.max(tier, currentTier);
+        if (current != null && tier == currentTier && tier < TRAIT_TIER && family == current.family) {
+            tier++;
+        }
+        List<WeaponTrait> pool = new ArrayList<>();
+        if (tier >= TRAIT_TIER) {
+            for (WeaponTrait trait : WeaponTrait.values()) {
+                if (trait.fits(family) && !(current != null && tier == currentTier && current.has(trait))) {
+                    pool.add(trait);
+                }
+            }
+        }
+        List<WeaponTrait> traits = new ArrayList<>();
+        int count = twoTraits ? 2 : 1;
+        while (traits.size() < count && !pool.isEmpty()) {
+            traits.add(pool.remove(random.nextInt(pool.size())));
+        }
+        return new WeaponSpec(family, tier, traits);
+    }
+
+    // ---- text form ----------------------------------------------------------------------
+
+    /** "family;tier;trait,trait". */
+    String encode() {
+        StringBuilder text = new StringBuilder(family.id).append(';').append(tier).append(';');
+        for (int i = 0; i < traits.size(); i++) {
+            text.append(i == 0 ? "" : ",").append(traits.get(i).id);
+        }
+        return text.toString();
+    }
+
+    static @Nullable WeaponSpec decode(@Nullable String text) {
+        if (text == null) {
+            return null;
+        }
+        String[] parts = text.split(";", -1);
+        WeaponFamily family = parts.length == 3 ? WeaponFamily.byId(parts[0]) : null;
+        if (family == null) {
+            return null;
+        }
+        int tier;
+        try {
+            tier = Integer.parseInt(parts[1]);
+        } catch (NumberFormatException e) {
+            return null;
+        }
+        List<WeaponTrait> traits = new ArrayList<>();
+        for (String id : parts[2].split(",")) {
+            WeaponTrait trait = WeaponTrait.byId(id);
+            if (trait != null) {
+                traits.add(trait);
+            }
+        }
+        return new WeaponSpec(family, tier, traits);
+    }
+
+    /** The weapon an item or a projectile carries, or null. */
+    static @Nullable WeaponSpec of(@Nullable PersistentDataHolder holder) {
+        return holder == null ? null : decode(holder.getPersistentDataContainer().get(KEY, PersistentDataType.STRING));
+    }
+
+    static @Nullable WeaponSpec of(@Nullable ItemStack item) {
+        return item == null || item.isEmpty() ? null
+                : decode(item.getPersistentDataContainer().get(KEY, PersistentDataType.STRING));
+    }
+
+    // ---- the offer ----------------------------------------------------------------------
+
+    @Override
+    public String family() {
+        return family.id;
+    }
+
+    @Override
+    public int tier() {
+        return tier;
+    }
+
+    @Override
+    public int price(int depth) {
+        int base = BASE_PRICE[tier - 1];
+        return base == 0 ? 0 : Depth.price(base, depth);
+    }
+
+    /** "명장의 도끼 · 출혈", "전승의 쇠뇌 · 관통 II". */
+    @Override
+    public String name() {
+        StringBuilder name = new StringBuilder(TIER_NAMES[tier - 1]).append(' ').append(family.label);
+        for (WeaponTrait trait : traits) {
+            name.append(" · ").append(trait.label).append(strength() >= 2 ? " II" : "");
+        }
+        return name.toString();
+    }
+
+    TextColor color() {
+        return TIER_COLORS[tier - 1];
+    }
+
+    /** The lines under the name: tier and family, the numbers, one line per trait. */
+    List<Component> lore() {
+        List<Component> lore = new ArrayList<>();
+        lore.add(line(tier + "단계 · " + family.label, NamedTextColor.GRAY));
+        String numbers = switch (family) {
+            case SWORD, AXE -> "피해 " + number(power()) + " · 공격 속도 " + number(family.attackSpeed);
+            case TRIDENT -> "근접 " + number(power()) + " · 던지기 ×" + number(rangedFactor()) + " · 공격 속도 "
+                    + number(family.attackSpeed) + " · 충성 III";
+            case BOW -> "화살 피해 ×" + number(rangedFactor()) + " (약 " + number(power()) + ")";
+            case CROSSBOW -> "화살 피해 ×" + number(rangedFactor()) + " (약 " + number(power()) + ")"
+                    + (family.quickCharge(tier) > 0 ? " · 빠른 장전 " + "I".repeat(family.quickCharge(tier)) : "");
+        };
+        lore.add(line(numbers, NamedTextColor.WHITE));
+        for (WeaponTrait trait : traits) {
+            lore.add(line(trait.describe(strength()), NamedTextColor.AQUA));
+        }
+        lore.add(line(family.usesArrows() ? "내구도가 닳지 않고 화살이 줄지 않아요." : "내구도가 닳지 않아요.",
+                NamedTextColor.DARK_GRAY));
+        return lore;
+    }
+
+    @Override
+    public ItemStack item() {
+        ItemStack item = new ItemStack(family.material(tier));
+        item.editMeta(meta -> {
+            meta.displayName(line(name(), color()));
+            meta.lore(lore());
+            meta.setUnbreakable(true);
+            if (family.melee()) {
+                meta.addAttributeModifier(Attribute.ATTACK_DAMAGE, new AttributeModifier(DAMAGE_MODIFIER,
+                        power() - BASE_ATTACK_DAMAGE, AttributeModifier.Operation.ADD_NUMBER, EquipmentSlotGroup.MAINHAND));
+                meta.addAttributeModifier(Attribute.ATTACK_SPEED, new AttributeModifier(SPEED_MODIFIER,
+                        family.attackSpeed - BASE_ATTACK_SPEED, AttributeModifier.Operation.ADD_NUMBER,
+                        EquipmentSlotGroup.MAINHAND));
+            }
+            if (family == WeaponFamily.TRIDENT) {
+                meta.addEnchant(Enchantment.LOYALTY, WeaponFamily.LOYALTY, true);
+            }
+            if (family.quickCharge(tier) > 0) {
+                meta.addEnchant(Enchantment.QUICK_CHARGE, family.quickCharge(tier), true);
+            }
+            // The glint tells the tiers of look-alike weapons apart, so the enchantments must not add their own.
+            meta.setEnchantmentGlintOverride(tier >= TRAIT_TIER);
+            meta.addItemFlags(ItemFlag.HIDE_ATTRIBUTES, ItemFlag.HIDE_ENCHANTS, ItemFlag.HIDE_UNBREAKABLE);
+            meta.getPersistentDataContainer().set(DungeonItems.TAG, PersistentDataType.STRING, "weapon");
+            meta.getPersistentDataContainer().set(KEY, PersistentDataType.STRING, encode());
+        });
+        return item;
+    }
+
+    static Component line(String text, TextColor color) {
+        return Component.text(text, color).decoration(TextDecoration.ITALIC, false);
+    }
+
+    /** 13.5 → "13.5", 8.0 → "8". */
+    static String number(double value) {
+        return value == Math.rint(value) ? String.valueOf((long) value) : String.valueOf(value);
+    }
+}
