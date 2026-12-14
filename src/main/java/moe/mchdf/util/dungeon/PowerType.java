@@ -1,0 +1,268 @@
+package moe.mchdf.util.dungeon;
+
+import net.kyori.adventure.text.format.NamedTextColor;
+import org.bukkit.Material;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * The power-ups of a dungeon entry: picked one at a time, stacked up to {@link #max}, kept until the player
+ * leaves. This is the table only (name, category, rarity, stack limit, texts and the numbers per stack); what
+ * each one does is in {@link PowerEffects} and {@link PowerModule}.
+ */
+enum PowerType {
+
+    // ---- attack ---------------------------------------------------------------------------
+    SHARP_BLADE("sharp_blade", "날카로운 칼날", Category.ATTACK, Rarity.COMMON, 5, null,
+            "모든 무기 피해 +8%"),
+    CRITICAL("critical", "급소 노리기", Category.ATTACK, Rarity.COMMON, 5, null,
+            "치명타 확률 +6%. 치명타는 피해 ×1.5"),
+    GIANT_HUNTER("giant_hunter", "거인 사냥꾼", Category.ATTACK, Rarity.COMMON, 3, null,
+            "엘리트 몹과 보스에게 피해 +12%"),
+    EXECUTIONER("executioner", "처형자", Category.ATTACK, Rarity.RARE, 2, null,
+            "체력 25% 이하인 적에게 피해 +30%. 보스에게는 절반"),
+    BERSERK("berserk", "광전사", Category.ATTACK, Rarity.RARE, 1, null,
+            "내 체력이 절반 이하면 피해 +25%, 공격 속도 +15%"),
+    ECHO("echo", "메아리", Category.ATTACK, Rarity.MYSTIC, 2, null,
+            "적중 시 20% 확률로 0.4초 뒤 같은 피해의 60%가 한 번 더 들어가요"),
+
+    // ---- defence and healing --------------------------------------------------------------
+    THICK_SKIN("thick_skin", "단단한 피부", Category.DEFENSE, Rarity.COMMON, 5, null,
+            "최대 체력 +2(하트 1칸). 고르는 순간 늘어난 만큼 회복해요"),
+    IRON_CLAD("iron_clad", "철갑", Category.DEFENSE, Rarity.COMMON, 4, null,
+            "받는 피해 -7%"),
+    THORNS("thorns", "가시", Category.DEFENSE, Rarity.COMMON, 3, null,
+            "근접 공격을 받으면 받은 피해의 40%를 되돌려요. 보스에게는 절반"),
+    LIFESTEAL("lifesteal", "흡혈", Category.DEFENSE, Rarity.COMMON, 5, null,
+            "준 피해의 3%만큼 체력 회복"),
+    SHIELD("shield", "보호막 발생기", Category.DEFENSE, Rarity.RARE, 2, null,
+            "전투 방에 들어가면 흡수 체력 4(하트 2칸)를 받아요. 방이 끝나면 사라져요"),
+    SECOND_WIND("second_wind", "두 번째 숨", Category.DEFENSE, Rarity.MYSTIC, 1, null,
+            "죽을 피해를 받으면 체력 6(하트 3칸)으로 버티고 1.5초 무적. 층마다 1번"),
+
+    // ---- movement -------------------------------------------------------------------------
+    LIGHT_FOOT("light_foot", "가벼운 발", Category.MOVE, Rarity.COMMON, 4, null,
+            "이동 속도 +7%"),
+    DASH("dash", "질주", Category.MOVE, Rarity.RARE, 2, null,
+            "웅크리기를 빠르게 두 번 누르면 보는 방향으로 돌진해요. 돌진 중 0.4초 무적. 쿨다운 6초(2개면 4초)"),
+
+    // ---- kill effects ---------------------------------------------------------------------
+    SOUL_HARVEST("soul_harvest", "영혼 수확", Category.KILL, Rarity.COMMON, 3, null,
+            "적을 처치하면 체력 1 회복"),
+    KILL_EXPLOSION("kill_explosion", "처치 폭발", Category.KILL, Rarity.RARE, 3, null,
+            "처치한 적 자리에서 폭발해요. 반경 3 안 적에게 무기 피해 50%(개수마다 +25%, 반경 +0.5)"),
+    POISON_CLOUD("poison_cloud", "독 구름", Category.KILL, Rarity.RARE, 2, null,
+            "처치한 자리에 3초간 독 구름이 남아요(2개면 5초). 안의 적은 초당 무기 피해 15%"),
+    CHAIN_LIGHTNING("chain_lightning", "연쇄 번개", Category.KILL, Rarity.MYSTIC, 2, null,
+            "처치 시 25% 확률로 가까운 적 최대 3마리에 번개, 무기 피해 60%"),
+
+    // ---- weapon-specific ------------------------------------------------------------------
+    SWORD_WAVE("sword_wave", "검기", Category.WEAPON, Rarity.RARE, 1, "sword",
+            "공격 게이지가 다 찬 채로 휘두르면 검기가 7블록 날아가 무기 피해 60%. 쿨다운 1.5초"),
+    AXE_SLAM("axe_slam", "내려찍기", Category.WEAPON, Rarity.RARE, 1, "axe",
+            "떨어지는 중에 공격하면 반경 3 충격파, 무기 피해 80%에 살짝 띄워요. 쿨다운 5초"),
+    SPLIT_ARROW("split_arrow", "분열 화살", Category.WEAPON, Rarity.RARE, 2, "bow",
+            "다 당긴 화살이 3갈래로 나가요(2개면 5갈래). 양옆 화살은 피해 50%"),
+    PIERCING_BOLT("piercing_bolt", "관통 볼트", Category.WEAPON, Rarity.RARE, 1, "crossbow",
+            "볼트가 적 3마리를 뚫고, 하나 뚫을 때마다 피해 +15%"),
+    TIDAL("tidal", "해일", Category.WEAPON, Rarity.RARE, 1, "trident",
+            "던진 삼지창이 닿은 자리에 반경 2.5 물보라. 무기 피해 50%에 구속 II 2초"),
+
+    // ---- party support --------------------------------------------------------------------
+    WAR_CRY("war_cry", "전투 함성", Category.PARTY, Rarity.RARE, 2, null,
+            "나와 12블록 안 파티원의 피해 +10%. 여러 명이 가지면 가장 높은 것 하나만"),
+    GUARDIAN_BOND("guardian_bond", "수호 결속", Category.PARTY, Rarity.RARE, 1, null,
+            "8블록 안 파티원이 받는 피해의 15%를 내가 대신 받아요. 대신 내가 받는 피해 -10%"),
+    REVIVE_OATH("revive_oath", "부활의 맹세", Category.PARTY, Rarity.MYSTIC, 1, null,
+            "파티원이 죽을 피해를 받으면 체력 4로 버티게 해요. 층마다 1번. 나에게는 안 돼요"),
+
+    // ---- trades ---------------------------------------------------------------------------
+    BLOOD_PACT("blood_pact", "피의 계약", Category.TRADE, Rarity.TRADE, 1, null,
+            "피해 +35%. 대신 최대 체력 -6(하트 3칸)"),
+    GLASS_CANNON("glass_cannon", "유리 대포", Category.TRADE, Rarity.TRADE, 1, null,
+            "피해 +50%. 대신 받는 피해 +35%"),
+    GREED("greed", "탐욕의 대가", Category.TRADE, Rarity.TRADE, 1, null,
+            "은화 획득 +40%(나만). 대신 회복 물약 회복량 -50%"),
+    SLOW_HEART("slow_heart", "느린 심장", Category.TRADE, Rarity.TRADE, 1, null,
+            "최대 체력 +8(하트 4칸). 대신 이동 속도 -15%");
+
+    /** The sections of the indicator's list; also decides the icon in the pick window. */
+    enum Category {
+        ATTACK("공격", Material.BLAZE_POWDER),
+        DEFENSE("방어·회복", Material.GLISTERING_MELON_SLICE),
+        MOVE("이동", Material.FEATHER),
+        KILL("처치 효과", Material.FIRE_CHARGE),
+        /** The icon is the weapon of the power-up's family. */
+        WEAPON("무기 전용", Material.IRON_SWORD),
+        PARTY("파티 지원", Material.BELL),
+        TRADE("거래", Material.FERMENTED_SPIDER_EYE);
+
+        final String label;
+        final Material icon;
+
+        Category(String label, Material icon) {
+            this.label = label;
+            this.icon = icon;
+        }
+    }
+
+    /** 보통 · 귀함 · 신비 roll by the depth table; 거래 only takes the offer's trade slot. */
+    enum Rarity {
+        COMMON("보통", NamedTextColor.WHITE),
+        RARE("귀함", NamedTextColor.BLUE),
+        MYSTIC("신비", NamedTextColor.GOLD),
+        TRADE("거래", NamedTextColor.RED);
+
+        final String label;
+        final NamedTextColor color;
+
+        Rarity(String label, NamedTextColor color) {
+            this.label = label;
+            this.color = color;
+        }
+    }
+
+    // ---- numbers per stack, as on the design board -----------------------------------------
+
+    static final double BLADE_DAMAGE = 0.08;
+    static final double CRIT_CHANCE = 0.06;
+    static final double CRIT_FACTOR = 1.5;
+    static final double GIANT_DAMAGE = 0.12;
+    static final double EXECUTE_THRESHOLD = 0.25;
+    static final double EXECUTE_DAMAGE = 0.30;
+    static final double BERSERK_DAMAGE = 0.25;
+    static final double BERSERK_ATTACK_SPEED = 0.15;
+    static final double ECHO_CHANCE = 0.20;
+    static final double ECHO_FRACTION = 0.60;
+    static final int ECHO_DELAY_TICKS = 8;
+    static final double SKIN_HEALTH = 2;
+    static final double IRON_REDUCTION = 0.07;
+    static final double THORNS_FRACTION = 0.40;
+    static final double LIFESTEAL_FRACTION = 0.03;
+    static final double SHIELD_ABSORPTION = 4;
+    static final double SECOND_WIND_HEALTH = 6;
+    static final int SECOND_WIND_INVULNERABLE_TICKS = 30;
+    static final double FOOT_SPEED = 0.07;
+    static final double SOUL_HEAL = 1;
+    static final double WAR_CRY_DAMAGE = 0.10;
+    static final double WAR_CRY_RANGE = 12;
+    static final double BOND_SHARE = 0.15;
+    static final double BOND_RANGE = 8;
+    static final double BOND_REDUCTION = 0.10;
+    static final double OATH_HEALTH = 4;
+    static final double PACT_DAMAGE = 0.35;
+    static final double PACT_HEALTH = -6;
+    static final double GLASS_DAMAGE = 0.50;
+    static final double GLASS_TAKEN = 1.35;
+    static final double GREED_SILVER = 0.40;
+    static final double GREED_HEAL = 0.50;
+    static final double HEART_HEALTH = 8;
+    static final double HEART_SPEED = -0.15;
+
+    final String id;
+    final String label;
+    final Category category;
+    final Rarity rarity;
+    /** Most stacks one player can hold; a maxed power-up is no longer offered. */
+    final int max;
+    /** The weapon family this one belongs to ("sword", "axe", ...), or null for any weapon. */
+    final @Nullable String family;
+    /** The full effect, as shown in the pick window and the chat list. */
+    final String text;
+
+    PowerType(String id, String label, Category category, Rarity rarity, int max, @Nullable String family,
+              String text) {
+        this.id = id;
+        this.label = label;
+        this.category = category;
+        this.rarity = rarity;
+        this.max = max;
+        this.family = family;
+        this.text = text;
+    }
+
+    /** Offered and active only with two or more players on their feet. */
+    boolean partyOnly() {
+        return category == Category.PARTY;
+    }
+
+    /** The {@link Stats} source id of this power-up's share. */
+    String source() {
+        return "power:" + id;
+    }
+
+    /** The short "what I have now" text for {@code stacks} of this power-up. */
+    String summary(int stacks) {
+        int n = Math.clamp(stacks, 1, max);
+        return switch (this) {
+            case SHARP_BLADE -> "피해 +" + percent(BLADE_DAMAGE * n);
+            case CRITICAL -> "치명타 확률 " + percent(CRIT_CHANCE * n);
+            case GIANT_HUNTER -> "엘리트·보스에게 피해 +" + percent(GIANT_DAMAGE * n);
+            case EXECUTIONER -> "체력 25% 이하인 적에게 피해 +" + percent(EXECUTE_DAMAGE * n);
+            case BERSERK -> "체력 절반 이하면 피해 +" + percent(BERSERK_DAMAGE);
+            case ECHO -> percent(ECHO_CHANCE * n) + " 확률로 한 번 더";
+            case THICK_SKIN -> "최대 체력 +" + number(SKIN_HEALTH * n);
+            case IRON_CLAD -> "받는 피해 -" + percent(IRON_REDUCTION * n);
+            case THORNS -> "받은 피해의 " + percent(THORNS_FRACTION * n) + " 반사";
+            case LIFESTEAL -> "준 피해의 " + percent(LIFESTEAL_FRACTION * n);
+            case SHIELD -> "전투 방마다 흡수 체력 " + number(SHIELD_ABSORPTION * n);
+            case SECOND_WIND -> "죽을 피해를 한 번 버텨요";
+            case LIGHT_FOOT -> "이동 속도 +" + percent(FOOT_SPEED * n);
+            case DASH -> "웅크리기 두 번으로 돌진, 쿨다운 " + (PowerEffects.dashCooldownTicks(n, false) / 20) + "초";
+            case SOUL_HARVEST -> "처치하면 체력 " + number(SOUL_HEAL * n) + " 회복";
+            case KILL_EXPLOSION -> "처치하면 폭발(무기 피해 " + percent(PowerEffects.explosionFraction(n)) + ")";
+            case POISON_CLOUD -> "처치한 자리에 " + PowerEffects.cloudSeconds(n) + "초 독 구름";
+            case CHAIN_LIGHTNING -> percent(PowerEffects.LIGHTNING_CHANCE * n) + " 확률로 연쇄 번개";
+            case SWORD_WAVE -> "휘두르면 검기";
+            case AXE_SLAM -> "떨어지며 치면 충격파";
+            case SPLIT_ARROW -> "화살이 " + (1 + 2 * n) + "갈래";
+            case PIERCING_BOLT -> "볼트가 3마리 관통";
+            case TIDAL -> "삼지창이 닿은 자리에 물보라";
+            case WAR_CRY -> "주변 파티의 피해 +" + percent(WAR_CRY_DAMAGE * n);
+            case GUARDIAN_BOND -> "파티원 피해의 15%를 대신 받기";
+            case REVIVE_OATH -> "파티원의 죽음을 한 번 막아요";
+            case BLOOD_PACT -> "피해 +35%, 체력 -6";
+            case GLASS_CANNON -> "피해 +50%, 받는 피해 +35%";
+            case GREED -> "은화 +40%, 회복 물약 -50%";
+            case SLOW_HEART -> "체력 +8, 이동 속도 -15%";
+        };
+    }
+
+    /** 0.24 → "24%". */
+    static String percent(double fraction) {
+        return Math.round(fraction * 100) + "%";
+    }
+
+    /** 2.0 → "2", 2.5 → "2.5". */
+    static String number(double value) {
+        return value == Math.rint(value) ? String.valueOf((long) value) : String.valueOf(Math.round(value * 10) / 10.0);
+    }
+
+    /** The Korean word for a weapon family id, or an empty string for an unknown one. */
+    static String familyLabel(@Nullable String family) {
+        if (family == null) {
+            return "";
+        }
+        return switch (family) {
+            case "sword" -> "검";
+            case "axe" -> "도끼";
+            case "bow" -> "활";
+            case "crossbow" -> "쇠뇌";
+            case "trident" -> "삼지창";
+            default -> "";
+        };
+    }
+
+    /** The pick-window icon: the category's item, or the weapon itself for a weapon-specific power-up. */
+    Material icon() {
+        if (family == null) {
+            return category.icon;
+        }
+        return switch (family) {
+            case "axe" -> Material.IRON_AXE;
+            case "bow" -> Material.BOW;
+            case "crossbow" -> Material.CROSSBOW;
+            case "trident" -> Material.TRIDENT;
+            default -> Material.IRON_SWORD;
+        };
+    }
+}
