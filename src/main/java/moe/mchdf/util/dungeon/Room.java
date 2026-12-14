@@ -1,0 +1,78 @@
+package moe.mchdf.util.dungeon;
+
+import org.bukkit.Location;
+import org.bukkit.entity.LivingEntity;
+
+import java.util.ArrayList;
+import java.util.EnumSet;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * One room of a floor: its place on the 7×7 grid, its doors and, once built, where it stands and how far its
+ * fight has come. A room is a 21×9×21 box (19×19 inside); neighbours' walls touch, so a doorway is two blocks deep.
+ */
+final class Room {
+
+    static final int SIZE = 21;
+    static final int HEIGHT = 9;
+
+    enum State { IDLE, FIGHTING, CLEARED }
+
+    final int gx;
+    final int gz;
+    RoomType type = RoomType.COMBAT;
+    /** Rooms between this one and the start room (BFS). */
+    int distance;
+    final EnumSet<Dir> doors = EnumSet.noneOf(Dir.class);
+    /** Doors on this room's side that look like wall until someone hits them (they lead to the secret room). */
+    final EnumSet<Dir> hidden = EnumSet.noneOf(Dir.class);
+
+    /** Minimum corner of the room's box. */
+    Location origin;
+    /** Mob spawn points: block centers one above the floor. */
+    final List<Location> markers = new ArrayList<>();
+    State state = State.IDLE;
+    int wave;
+    int waves = 1;
+    int waveStartTick;
+    final Set<LivingEntity> mobs = new HashSet<>();
+    LivingEntity boss;
+    /** Players who already took this room's treasure. */
+    final Set<UUID> usedBy = new HashSet<>();
+    /** What this shop room sells besides healing. */
+    final List<PowerUp> offers = new ArrayList<>();
+
+    Room(int gx, int gz) {
+        this.gx = gx;
+        this.gz = gz;
+    }
+
+    Location center() {
+        return origin.clone().add(SIZE / 2 + 0.5, 1, SIZE / 2 + 0.5);
+    }
+
+    /** Whether the location is inside the walls (doorways don't count). */
+    boolean contains(Location loc) {
+        if (origin == null || !origin.getWorld().equals(loc.getWorld())) {
+            return false;
+        }
+        double x = loc.getX() - origin.getX();
+        double y = loc.getY() - origin.getY();
+        double z = loc.getZ() - origin.getZ();
+        return x >= 1 && x < SIZE - 1 && z >= 1 && z < SIZE - 1 && y >= 0 && y < HEIGHT;
+    }
+
+    /** Whether the block position is anywhere in the room's box, walls included. */
+    boolean boxContains(Location loc) {
+        if (origin == null || !origin.getWorld().equals(loc.getWorld())) {
+            return false;
+        }
+        double x = loc.getX() - origin.getX();
+        double y = loc.getY() - origin.getY();
+        double z = loc.getZ() - origin.getZ();
+        return x >= 0 && x < SIZE && z >= 0 && z < SIZE && y >= 0 && y < HEIGHT;
+    }
+}

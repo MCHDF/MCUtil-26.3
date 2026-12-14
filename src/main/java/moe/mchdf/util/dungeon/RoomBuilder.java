@@ -1,0 +1,248 @@
+package moe.mchdf.util.dungeon;
+
+import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.World;
+import org.bukkit.block.Block;
+import org.bukkit.block.structure.Mirror;
+import org.bukkit.block.structure.StructureRotation;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.Player;
+import org.bukkit.structure.Structure;
+import org.bukkit.util.BoundingBox;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.Random;
+
+/**
+ * Puts rooms into the world and takes them out again. A room is either a hand-built template (saved with the
+ * structure API) or one of the built-in layouts; either way the doors are cut and the unused ones walled here,
+ * so one template serves every door arrangement.
+ */
+final class RoomBuilder {
+
+    /** Marks a mob spawn point in a template; read when the room is placed, then removed. */
+    static final Material MARKER = Material.MAGENTA_WOOL;
+    static final Material DOOR_LOCK = Material.IRON_BARS;
+    static final Material TREASURE_BLOCK = Material.CHEST;
+    static final Material SHOP_BLOCK = Material.BARREL;
+    static final Material EXIT_BLOCK = Material.LODESTONE;
+
+    /** Wall, floor, hidden-door and light blocks per floor of a run (the fourth and later floors share the last). */
+    private static final Material[][] THEMES = {
+            {Material.STONE_BRICKS, Material.POLISHED_ANDESITE, Material.CRACKED_STONE_BRICKS, Material.SEA_LANTERN},
+            {Material.DEEPSLATE_BRICKS, Material.POLISHED_DEEPSLATE, Material.CRACKED_DEEPSLATE_BRICKS, Material.OCHRE_FROGLIGHT},
+            {Material.POLISHED_BLACKSTONE_BRICKS, Material.POLISHED_BLACKSTONE, Material.CRACKED_POLISHED_BLACKSTONE_BRICKS,
+                    Material.PEARLESCENT_FROGLIGHT},
+            {Material.NETHER_BRICKS, Material.RED_NETHER_BRICKS, Material.CRACKED_NETHER_BRICKS, Material.SHROOMLIGHT}};
+
+    /** Spawn points of the built-in layouts (room coordinates); the layouts keep these spots free. */
+    private static final int[][] DEFAULT_MARKERS = {{3, 3}, {17, 3}, {3, 17}, {17, 17}, {10, 3}, {10, 17}, {3, 10}, {17, 10}};
+
+    private RoomBuilder() {
+    }
+
+    private static Material[] theme(int floor) {
+        return THEMES[Math.clamp(floor - 1, 0, THEMES.length - 1)];
+    }
+
+    static Material hiddenDoor(int floor) {
+        return theme(floor)[2];
+    }
+
+    /**
+     * Builds the room at {@code room.origin}, overwriting the whole box, and fills in its spawn markers.
+     * {@code floor} (1-based, within the run) picks the look.
+     */
+    static void build(Room room, int floor, @Nullable Structure template, Random random) {
+        Location origin = room.origin;
+        World world = origin.getWorld();
+        removeEntities(room);
+        room.markers.clear();
+        Material[] theme = theme(floor);
+        if (template != null) {
+            template.place(origin, false, StructureRotation.NONE, Mirror.NONE, 0, 1f, random);
+            for (int x = 1; x < Room.SIZE - 1; x++) {
+                for (int y = 1; y < Room.HEIGHT - 1; y++) {
+                    for (int z = 1; z < Room.SIZE - 1; z++) {
+                        Block block = world.getBlockAt(origin.getBlockX() + x, origin.getBlockY() + y, origin.getBlockZ() + z);
+                        if (block.getType() == MARKER) {
+                            block.setType(Material.AIR, false);
+                            room.markers.add(block.getLocation().add(0.5, 0, 0.5));
+                        }
+                    }
+                }
+            }
+        } else {
+            shell(origin, theme);
+            if (room.type == RoomType.COMBAT) {
+                obstacles(origin, theme[0], random.nextInt(4));
+            }
+        }
+        if (room.markers.isEmpty()) {
+            for (int[] marker : DEFAULT_MARKERS) {
+                room.markers.add(origin.clone().add(marker[0] + 0.5, 1, marker[1] + 0.5));
+            }
+        }
+        for (Dir dir : Dir.values()) {
+            Material fill = !room.doors.contains(dir) ? theme[0] : room.hidden.contains(dir) ? theme[2] : Material.AIR;
+            fillDoor(room, dir, fill);
+        }
+        Block center = world.getBlockAt(origin.getBlockX() + 10, origin.getBlockY() + 1, origin.getBlockZ() + 10);
+        switch (room.type) {
+            case TREASURE, SECRET -> center.setType(TREASURE_BLOCK, false);
+            case SHOP -> center.setType(SHOP_BLOCK, false);
+            default -> {
+            }
+        }
+    }
+
+    /** An empty lit room: floor, four walls, ceiling with a light every fourth block. */
+    static void shell(Location origin, Material[] theme) {
+        World world = origin.getWorld();
+        int ox = origin.getBlockX();
+        int oy = origin.getBlockY();
+        int oz = origin.getBlockZ();
+        for (int x = 0; x < Room.SIZE; x++) {
+            for (int z = 0; z < Room.SIZE; z++) {
+                boolean wall = x == 0 || z == 0 || x == Room.SIZE - 1 || z == Room.SIZE - 1;
+                for (int y = 0; y < Room.HEIGHT; y++) {
+                    Material type;
+                    if (y == 0) {
+                        type = wall ? theme[0] : theme[1];
+                    } else if (y == Room.HEIGHT - 1) {
+                        type = !wall && x % 4 == 2 && z % 4 == 2 ? theme[3] : theme[0];
+                    } else {
+                        type = wall ? theme[0] : Material.AIR;
+                    }
+                    world.getBlockAt(ox + x, oy + y, oz + z).setType(type, false);
+                }
+            }
+        }
+    }
+
+    /** The blank shell admins build templates in (first floor look, all four doors open). */
+    static void shell(Location origin) {
+        shell(origin, THEMES[0]);
+        Room room = new Room(0, 0);
+        room.origin = origin;
+        for (Dir dir : Dir.values()) {
+            fillDoor(room, dir, Material.AIR);
+        }
+    }
+
+    /** Cover inside a built-in combat room. Layout 0 is the empty room. */
+    private static void obstacles(Location origin, Material wall, int layout) {
+        World world = origin.getWorld();
+        int ox = origin.getBlockX();
+        int oy = origin.getBlockY();
+        int oz = origin.getBlockZ();
+        switch (layout) {
+            case 1 -> {
+                // Four pillars up to the ceiling.
+                for (int[] p : new int[][]{{6, 6}, {14, 6}, {6, 14}, {14, 14}}) {
+                    for (int y = 1; y < Room.HEIGHT - 1; y++) {
+                        world.getBlockAt(ox + p[0], oy + y, oz + p[1]).setType(wall, false);
+                    }
+                }
+            }
+            case 2 -> {
+                // A low block in the middle to circle around.
+                for (int x = 9; x <= 11; x++) {
+                    for (int z = 9; z <= 11; z++) {
+                        for (int y = 1; y <= 2; y++) {
+                            world.getBlockAt(ox + x, oy + y, oz + z).setType(wall, false);
+                        }
+                    }
+                }
+            }
+            case 3 -> {
+                // Four short walls, two blocks high, as cover from archers.
+                for (int i = 5; i <= 8; i++) {
+                    for (int y = 1; y <= 2; y++) {
+                        world.getBlockAt(ox + i, oy + y, oz + 7).setType(wall, false);
+                        world.getBlockAt(ox + 20 - i, oy + y, oz + 13).setType(wall, false);
+                        world.getBlockAt(ox + 13, oy + y, oz + i).setType(wall, false);
+                        world.getBlockAt(ox + 7, oy + y, oz + 20 - i).setType(wall, false);
+                    }
+                }
+            }
+            default -> {
+            }
+        }
+    }
+
+    /** Sets the 3×3 doorway on one side of the room to {@code type}. */
+    static void fillDoor(Room room, Dir dir, Material type) {
+        for (int i = 9; i <= 11; i++) {
+            for (int y = 1; y <= 3; y++) {
+                doorBlock(room, dir, i, y).setType(type, false);
+            }
+        }
+    }
+
+    private static Block doorBlock(Room room, Dir dir, int along, int y) {
+        int x = switch (dir) {
+            case WEST -> 0;
+            case EAST -> Room.SIZE - 1;
+            default -> along;
+        };
+        int z = switch (dir) {
+            case NORTH -> 0;
+            case SOUTH -> Room.SIZE - 1;
+            default -> along;
+        };
+        return room.origin.getWorld().getBlockAt(room.origin.getBlockX() + x, room.origin.getBlockY() + y,
+                room.origin.getBlockZ() + z);
+    }
+
+    /** The side whose doorway holds {@code block}, or null when the block is in no doorway of this room. */
+    static @Nullable Dir doorAt(Room room, Block block) {
+        for (Dir dir : Dir.values()) {
+            for (int i = 9; i <= 11; i++) {
+                for (int y = 1; y <= 3; y++) {
+                    if (doorBlock(room, dir, i, y).equals(block)) {
+                        return dir;
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    /** Closes (iron bars) or opens the room's doors. Doors still disguised as wall are left alone. */
+    static void setLocked(Room room, boolean locked) {
+        for (Dir dir : room.doors) {
+            if (!room.hidden.contains(dir)) {
+                fillDoor(room, dir, locked ? DOOR_LOCK : Material.AIR);
+            }
+        }
+    }
+
+    /** Empties the room's box and removes everything in it but players. */
+    static void clear(Room room) {
+        World world = room.origin.getWorld();
+        int ox = room.origin.getBlockX();
+        int oy = room.origin.getBlockY();
+        int oz = room.origin.getBlockZ();
+        for (int x = 0; x < Room.SIZE; x++) {
+            for (int y = 0; y < Room.HEIGHT; y++) {
+                for (int z = 0; z < Room.SIZE; z++) {
+                    world.getBlockAt(ox + x, oy + y, oz + z).setType(Material.AIR, false);
+                }
+            }
+        }
+        removeEntities(room);
+    }
+
+    static void removeEntities(Room room) {
+        Location o = room.origin;
+        BoundingBox box = new BoundingBox(o.getX() - 1, o.getY() - 1, o.getZ() - 1,
+                o.getX() + Room.SIZE + 1, o.getY() + Room.HEIGHT + 1, o.getZ() + Room.SIZE + 1);
+        for (Entity entity : o.getWorld().getNearbyEntities(box)) {
+            if (!(entity instanceof Player)) {
+                entity.remove();
+            }
+        }
+    }
+}

@@ -11,6 +11,7 @@ import moe.mchdf.util.command.VanishCommand;
 import moe.mchdf.util.command.GachaCommand;
 import moe.mchdf.util.command.CharmCommand;
 import moe.mchdf.util.command.ClaimCommand;
+import moe.mchdf.util.command.DungeonCommand;
 import moe.mchdf.util.command.ShardCommand;
 import moe.mchdf.util.custom.BackpackListener;
 import moe.mchdf.util.custom.BindingListener;
@@ -19,6 +20,7 @@ import moe.mchdf.util.custom.GuardianSpirit;
 import moe.mchdf.util.custom.ItemGuardListener;
 import moe.mchdf.util.custom.ToolListener;
 import moe.mchdf.util.custom.UsableItemListener;
+import moe.mchdf.util.dungeon.DungeonManager;
 import moe.mchdf.util.store.PlayerStore;
 import moe.mchdf.util.gacha.GachaManager;
 import moe.mchdf.util.listener.CommandHideListener;
@@ -53,6 +55,7 @@ public final class Util extends JavaPlugin {
     private CharmListener charms;
     private BackpackListener backpacks;
     private GuardianSpirit guardians;
+    private DungeonManager dungeons;
 
     @Override
     public void onEnable() {
@@ -131,6 +134,10 @@ public final class Util extends JavaPlugin {
         GachaManager gacha = new GachaManager(this, store);
         registerEvents(gacha);
         registerCommand("gacha", new GachaCommand(gacha, store));
+
+        dungeons = new DungeonManager(this, store);
+        registerEvents(dungeons);
+        registerCommand("dungeon", new DungeonCommand(dungeons));
     }
 
     /** Shops depend on shops.db; if it can't be opened, the rest of the plugin still runs. */
@@ -164,6 +171,9 @@ public final class Util extends JavaPlugin {
         }
         if (offlineInventories != null) {
             offlineInventories.closeAll();
+        }
+        if (dungeons != null) {
+            dungeons.shutdown();
         }
         if (guardians != null) {
             guardians.shutdown();

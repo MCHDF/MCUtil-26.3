@@ -16,12 +16,13 @@
 - `Util` – onEnable에서 모든 명령·리스너·주기 작업 등록. 상점은 shops.db를 못 열면 상점만 끄고 나머지는 동작.
 - `Stealth`, `listener/OpStealthListener`, `command/VanishCommand` – OP는 기본적으로 비OP에게 숨김(엔티티, 탭, 입퇴장/사망/발전과제 메시지, 서버 목록, /list, 탭완성). `/vanish`로 드러냄(PDC `mcutil:revealed`).
 - `listener/` – `CommandHideListener`(권한 없는 명령은 목록에서 숨기고 "알 수 없는 명령"으로 응답), `OpSleepListener`(OP는 수면 인원 제외), `OreAlertListener`(다이아·고대 잔해 광맥 발견 알림), `EnchantAnnounceListener`(강한 인챈트/모루 결과 알림), `SidebarListener`(날씨·시간·좌표, 5틱마다), `MotdListener`, `ServerIconListener`(번들된 server-icon.png), `InvSeeGuardListener`.
-- `command/` – `/isee` `/esee`(온라인은 실제 인벤토리, 오프라인은 .dat 편집), `/nick`(MiniMessage 색 가능), `/tpa` `/tpaccept` `/tpdeny`(닉네임으로도 지정, 60초 만료), `/sethome` `/home`(1개, 이동마다 귀환의 깃털 1개), `/restart`(보스바 카운트다운, "1h30m"/"10분"), `/stop [메시지]`(바닐라 /stop 대체, 재시작 플래그 안 남김), `/shop`, `/gacha`, `/조각`(`/shard`), `/수령함`(`/claim`), `/부적`(`/charm`).
+- `command/` – `/isee` `/esee`(온라인은 실제 인벤토리, 오프라인은 .dat 편집), `/nick`(MiniMessage 색 가능), `/tpa` `/tpaccept` `/tpdeny`(닉네임으로도 지정, 60초 만료), `/sethome` `/home`(1개, 이동마다 귀환의 깃털 1개), `/restart`(보스바 카운트다운, "1h30m"/"10분"), `/stop [메시지]`(바닐라 /stop 대체, 재시작 플래그 안 남김), `/shop`, `/gacha`, `/조각`(`/shard`), `/수령함`(`/claim`), `/부적`(`/charm`), `/던전`(`/dungeon`).
 - `offline/` + `nbt/Nbt` – 오프라인 플레이어 .dat를 직접 읽고 씀(자체 NBT 리더/라이터). 현재 서버 버전으로 저장된 파일만 편집, 원자적 쓰기 + `.dat_mcutil_bak` 백업.
 - `shop/` – 상점. NPC는 만든 관리자 스킨을 입은 마네킹. 우클릭=거래창, 관리자 Shift+우클릭=편집기. `ShopStore`가 SQLite(`shops.db`, HikariCP)에 저장: 시작 시 한 번 읽고 이후 메모리가 원본, 쓰기는 단일 백그라운드 스레드. 아이템은 Paper item bytes로 저장. 거래별 주간 제한(ISO 주, 월요일 00:00 시작). `ShopMenus`는 열(column) 방식 거래 편집기, `ChatPrompt`는 다음 채팅을 입력으로 받음. 상점 이름은 MiniMessage 허용.
 - `custom/` – 플러그인 아이템 32종(가챠 경품 29종 + 일반 인장·상위 인장·조각). 리소스팩 없음, PDC `mcutil:custom_item` 태그로 판별. `CustomItem`(정의·로어), `Keys`(공용 PDC 키), `Bound`(귀속), `Durability`(망치·도끼 자체 내구도), `Backpacks`(배낭 서버 저장). 리스너는 역할별: `BindingListener`(귀속), `ItemGuardListener`(제작·모루·양조 등 바닐라 용도 차단), `UsableItemListener`(우클릭·소모 아이템), `CharmListener`(자석·수선·영혼 보존·불멸 부적, 사망 처리, 이펙트), `ToolListener`(망치·도끼·낫), `BackpackListener`, `GuardianSpirit`(수호 정령).
 - `store/PlayerStore` – 오프라인에서도 접근해야 하는 플레이어별 데이터(`plugins/util/players/<uuid>.yml`): 수령함, 계속형 아이템 보유 기록(중복 판정), 뽑기 기록, 배낭 내용물.
 - `gacha/` – 금고(vault) 가챠. 아래 참고.
+- `dungeon/` – 절차적 생성 던전(`/던전`). 아래 참고.
 
 ## 가챠 (`gacha/`, `/gacha` `/가챠`)
 
@@ -34,6 +35,15 @@
 - 모든 뽑기는 서버 로그, `plugins/util/gacha-pulls.log`, 플레이어 기록(`/가챠 기록`)에 남는다. `/가챠 지급 <닉네임|전원> <일반|상위> <개수>`는 이벤트 열쇠(기록에 "이벤트").
 - 가챠 아이템·인장·조각은 받은 사람에게 귀속(열쇠는 아님). 상점 거래창은 보는 사람에게 귀속된 모습으로 재료·상품을 보여 준다(`ShopManager.personal`). 열쇠는 상점에서 인장 + 재료로 판다(관리자가 상점 편집기에서 구성).
 - 등급: 일반·희귀·영웅·전설·신화(`Tier`). 알림 방식은 `GachaAnnouncer` 상단 표(전설·신화는 전체 채팅, 신화는 전원 타이틀·사운드, 폭죽).
+
+## 던전 (`dungeon/`, `/dungeon` `/던전`)
+
+- 설계 원본은 Claude 문서 "절차적 생성 던전 설계". 전용 공허 월드 `mcutil_dungeon` 하나를 재사용하고, 판(파티 1~3명의 한 번 입장)마다 2,000블록 간격의 슬롯을 하나 쓴다. 슬롯은 방을 다 지운 뒤에야 반납한다. 진행 상태(`DungeonRun`: 방·몹·강화·코인·보스바)는 판별로 따로라 여러 파티가 동시에 돌 수 있다.
+- 층: 7×7 격자에 방 8~12개(랜덤 워크 → BFS → 가장 먼 막다른 방이 보스, 나머지 막다른 방에 보물·상점·비밀). 방은 21×9×21(내부 19×19), 틱당 1개씩 짓고 지운다. 층은 두 Y 높이를 번갈아 써서 다음 층을 먼저 짓고 이전 층을 지운다.
+- 방 모양: 템플릿이 없으면 `RoomBuilder`가 코드로 짓는다. 관리자가 `/던전 템플릿 틀` → 꾸미기 → `/던전 템플릿 저장 <종류> <이름>` 하면 `plugins/util/dungeon/templates/<종류>/<이름>.nbt`를 그 종류의 방에 무작위로 쓴다. 자홍색 양털 = 몹 스폰 지점(읽고 지움). 문은 코드가 뚫고 막는다.
+- 전용 인벤토리: 입장 때 야생 인벤토리·경험치·체력·위치를 `plugins/util/dungeon/saved/<uuid>.yml`에 저장하고 비운다. 퇴장·사망·포기 때 복원하고, 접속 시 파일이 남아 있으면(접속 종료·서버 중단) 그때 복원한다. 치명타는 죽기 전에 가로채 실패 처리한다.
+- 보상: 회차(3~4층) 클리어마다 일반 인장 6, 2회차부터 상위 인장 2, 귀환의 깃털 2(개인별). 사망·포기는 진행 중 회차 보상만 잃는다. 귀환할 때 `PlayerStore.give`로 지급.
+- 수치(몹 체력·코인·강화·상점 가격)는 문서의 출발점과 임의 값이라 테스트하며 조정한다.
 
 ## 규칙·주의점
 
