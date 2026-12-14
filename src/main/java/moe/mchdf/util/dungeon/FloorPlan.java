@@ -9,32 +9,42 @@ import java.util.Random;
 
 /**
  * Lays out one floor on a 7×7 grid: the start room in the middle, 8 to 12 rooms attached by a random walk,
- * the farthest dead end as the boss room, other dead ends as treasure, shop and (if one is left) secret room,
- * everything else combat rooms whose wave count grows with the distance from the start.
+ * the farthest dead end as the boss room, a shop two or more rooms from the start, one or two treasure rooms,
+ * everything else combat rooms graded by their distance from the start. Secret rooms are extra rooms put into
+ * empty cells afterwards, behind a wall of one neighbour.
  */
 final class FloorPlan {
 
     static final int GRID = 7;
     private static final int ATTEMPTS = 200;
+    private static final int MIN_ROOMS = 8;
+    private static final int MAX_ROOMS = 12;
+    /** From this many rooms on a floor has two treasure rooms and may have two secret rooms. */
+    private static final int LARGE_FLOOR = 10;
+    private static final int SHOP_MIN_DISTANCE = 2;
+    /** Percent chances of 0 and of 1 secret room per depth zone; the rest is 2. */
+    private static final int[][] SECRET_CHANCES = {{35, 60}, {25, 65}, {15, 65}, {10, 60}};
 
     private FloorPlan() {
     }
 
-    static List<Room> generate(Random random) {
+    /** The rooms of a floor at this depth; the first one is the start room, secret rooms come last. */
+    static List<Room> generate(Random random, int depth) {
         List<Room> best = null;
         int bestDeadEnds = -1;
         for (int attempt = 0; attempt < ATTEMPTS; attempt++) {
-            List<Room> rooms = walk(random, 8 + random.nextInt(5));
+            List<Room> rooms = walk(random, MIN_ROOMS + random.nextInt(MAX_ROOMS - MIN_ROOMS + 1));
             int deadEnds = (int) rooms.stream().skip(1).filter(r -> r.doors.size() == 1).count();
             if (deadEnds > bestDeadEnds) {
                 best = rooms;
                 bestDeadEnds = deadEnds;
             }
-            if (deadEnds >= 3) {
+            if (deadEnds >= 4) {
                 break;
             }
         }
         assign(best, random);
+        addSecrets(best, random, depth);
         return best;
     }
 
@@ -88,31 +98,112 @@ final class FloorPlan {
                 }
             }
         }
-        int farthest = rooms.stream().mapToInt(r -> r.distance).max().orElse(1);
         List<Room> deadEnds = new ArrayList<>(rooms.stream().skip(1).filter(r -> r.doors.size() == 1).toList());
         Room boss = deadEnds.stream().max(Comparator.comparingInt(r -> r.distance))
                 .orElse(rooms.stream().max(Comparator.comparingInt(r -> r.distance)).orElseThrow());
         boss.type = RoomType.BOSS;
         deadEnds.remove(boss);
         Collections.shuffle(deadEnds, random);
-        RoomType[] specials = {RoomType.TREASURE, RoomType.SHOP, RoomType.SECRET};
-        for (int i = 0; i < specials.length && i < deadEnds.size(); i++) {
-            Room room = deadEnds.get(i);
-            room.type = specials[i];
-            if (room.type == RoomType.SECRET) {
-                Dir toSecret = room.doors.iterator().next().opposite();
-                Room neighbour = at(rooms, room.gx - toSecret.dx, room.gz - toSecret.dz);
-                if (neighbour != null) {
-                    neighbour.hidden.add(toSecret);
+
+        // The shop first, because it is the one with a distance rule; a dead end if one is far enough.
+        Room shop = deadEnds.stream().filter(r -> r.distance >= SHOP_MIN_DISTANCE).findFirst().orElse(null);
+        if (shop == null) {
+            List<Room> far = new ArrayList<>(rooms.stream()
+                    .filter(r -> r.type == RoomType.COMBAT && r.distance >= SHOP_MIN_DISTANCE).toList());
+            // A tree of eight or more rooms always has one: the start room has four sides at most.
+            shop = far.isEmpty() ? null : far.get(random.nextInt(far.size()));
+        }
+        if (shop != null) {
+            shop.type = RoomType.SHOP;
+            deadEnds.remove(shop);
+        }
+
+        int treasures = rooms.size() >= LARGE_FLOOR ? 2 : 1;
+        for (int i = 0; i < treasures; i++) {
+            Room room;
+            if (!deadEnds.isEmpty()) {
+                room = deadEnds.removeFirst();
+            } else {
+                List<Room> left = rooms.stream().filter(r -> r.type == RoomType.COMBAT).toList();
+                if (left.size() <= 1) {
+                    break;
+                }
+                room = left.get(random.nextInt(left.size()));
+            }
+            room.type = RoomType.TREASURE;
+        }
+
+        // Combat rooms in order of distance: the nearest third easy, the farthest third hard.
+        List<Room> combat = new ArrayList<>(rooms.stream().filter(r -> r.type == RoomType.COMBAT).toList());
+        combat.sort(Comparator.comparingInt(r -> r.distance));
+        Room.Grade[] grades = Room.Grade.values();
+        for (int i = 0; i < combat.size(); i++) {
+            Room room = combat.get(i);
+            room.grade = grades[i * grades.length / combat.size()];
+            room.waves = room.grade.ordinal() + 1;
+        }
+    }
+
+    /**
+     * Adds 0 to 2 secret rooms by the depth zone's table (one at most on a small floor). Each goes into an
+     * empty cell that touches neither the start nor the boss room, one with two or more neighbouring rooms if
+     * there is any, and opens to one of those neighbours only, through a doorway that neighbour shows as wall.
+     */
+    private static void addSecrets(List<Room> rooms, Random random, int depth) {
+        int[] chances = SECRET_CHANCES[Depth.zone(depth).ordinal()];
+        int roll = random.nextInt(100);
+        int count = roll < chances[0] ? 0 : roll < chances[0] + chances[1] ? 1 : 2;
+        if (rooms.size() < LARGE_FLOOR) {
+            count = Math.min(count, 1);
+        }
+        List<Room> floor = List.copyOf(rooms);
+        for (int i = 0; i < count; i++) {
+            List<int[]> good = new ArrayList<>();
+            List<int[]> fallback = new ArrayList<>();
+            for (int gx = 0; gx < GRID; gx++) {
+                for (int gz = 0; gz < GRID; gz++) {
+                    if (at(rooms, gx, gz) != null) {
+                        continue;
+                    }
+                    List<Room> neighbours = neighbours(floor, gx, gz);
+                    if (neighbours.isEmpty()
+                            || neighbours.stream().anyMatch(r -> r.type == RoomType.START || r.type == RoomType.BOSS)) {
+                        continue;
+                    }
+                    (neighbours.size() >= 2 ? good : fallback).add(new int[]{gx, gz});
                 }
             }
+            List<int[]> cells = good.isEmpty() ? fallback : good;
+            if (cells.isEmpty()) {
+                return;
+            }
+            int[] cell = cells.get(random.nextInt(cells.size()));
+            List<Room> neighbours = neighbours(floor, cell[0], cell[1]);
+            Room neighbour = neighbours.get(random.nextInt(neighbours.size()));
+            Room secret = new Room(cell[0], cell[1]);
+            secret.type = RoomType.SECRET;
+            secret.distance = neighbour.distance + 1;
+            for (Dir dir : Dir.values()) {
+                if (neighbour.gx + dir.dx == secret.gx && neighbour.gz + dir.dz == secret.gz) {
+                    neighbour.doors.add(dir);
+                    neighbour.hidden.add(dir);
+                    secret.doors.add(dir.opposite());
+                }
+            }
+            rooms.add(secret);
         }
-        for (Room room : rooms) {
-            if (room.type == RoomType.COMBAT) {
-                // Near third of the floor: 1 wave, middle: 2, far: 3.
-                room.waves = Math.clamp(1 + (room.distance * 3 - 1) / Math.max(1, farthest), 1, 3);
+    }
+
+    /** The rooms of {@code rooms} on the four sides of a cell. */
+    private static List<Room> neighbours(List<Room> rooms, int gx, int gz) {
+        List<Room> found = new ArrayList<>();
+        for (Dir dir : Dir.values()) {
+            Room room = at(rooms, gx + dir.dx, gz + dir.dz);
+            if (room != null) {
+                found.add(room);
             }
         }
+        return found;
     }
 
     static Room at(List<Room> rooms, int gx, int gz) {

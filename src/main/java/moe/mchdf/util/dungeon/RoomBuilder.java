@@ -24,8 +24,6 @@ final class RoomBuilder {
     /** Marks a mob spawn point in a template; read when the room is placed, then removed. */
     static final Material MARKER = Material.MAGENTA_WOOL;
     static final Material DOOR_LOCK = Material.IRON_BARS;
-    static final Material TREASURE_BLOCK = Material.CHEST;
-    static final Material SHOP_BLOCK = Material.BARREL;
     static final Material EXIT_BLOCK = Material.LODESTONE;
 
     /** Wall, floor, hidden-door and light blocks per floor of a run (the fourth and later floors share the last). */
@@ -52,7 +50,8 @@ final class RoomBuilder {
 
     /**
      * Builds the room at {@code room.origin}, overwriting the whole box, and fills in its spawn markers.
-     * {@code floor} (1-based, within the run) picks the look.
+     * {@code floor} (1-based, within the run) picks the look. What stands inside beyond the template is up to
+     * the room type's {@link RoomHandler}.
      */
     static void build(Room room, int floor, @Nullable Structure template, Random random) {
         Location origin = room.origin;
@@ -88,13 +87,19 @@ final class RoomBuilder {
             Material fill = !room.doors.contains(dir) ? theme[0] : room.hidden.contains(dir) ? theme[2] : Material.AIR;
             fillDoor(room, dir, fill);
         }
-        Block center = world.getBlockAt(origin.getBlockX() + 10, origin.getBlockY() + 1, origin.getBlockZ() + 10);
-        switch (room.type) {
-            case TREASURE, SECRET -> center.setType(TREASURE_BLOCK, false);
-            case SHOP -> center.setType(SHOP_BLOCK, false);
-            default -> {
-            }
-        }
+    }
+
+    /** The middle of the 3×3 doorway on one side of the room (the centre of its middle block). */
+    static Location doorCenter(Room room, Dir dir) {
+        return doorBlock(room, dir, Room.SIZE / 2, 2).getLocation().add(0.5, 0.5, 0.5);
+    }
+
+    /** A spot on the floor {@code steps} blocks into the room from the doorway on that side, facing the room. */
+    static Location insideDoor(Room room, Dir dir, int steps) {
+        Location at = doorBlock(room, dir, Room.SIZE / 2, 1).getLocation().add(0.5, 0, 0.5);
+        at.add(-dir.dx * steps, 0, -dir.dz * steps);
+        at.setDirection(new org.bukkit.util.Vector(-dir.dx, 0, -dir.dz));
+        return at;
     }
 
     /** An empty lit room: floor, four walls, ceiling with a light every fourth block. */

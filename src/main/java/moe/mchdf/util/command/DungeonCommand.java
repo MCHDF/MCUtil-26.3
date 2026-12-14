@@ -58,7 +58,14 @@ public final class DungeonCommand implements TabExecutor {
             case "거절", "deny" -> dungeons.deny(player);
             case "탈퇴", "leave" -> dungeons.leaveParty(player);
             case "파티", "party" -> dungeons.partyInfo(player);
-            case "포기", "giveup" -> dungeons.openGiveUp(player);
+            case "포기", "giveup" -> {
+                // "확인" is what the chat question of a downed player (who can't click in a window) runs.
+                if (args.length > 1 && args[1].equals("확인")) {
+                    dungeons.giveUp(player);
+                } else {
+                    dungeons.openGiveUp(player);
+                }
+            }
             case "템플릿", "template" -> {
                 if (admin) {
                     template(player, label, args);
