@@ -96,12 +96,9 @@ final class PowerModule implements DungeonModule, Listener, Services.PowerUps {
                 + (ps.has(PowerType.SLOW_HEART) ? PowerType.HEART_HEALTH : 0));
     }
 
-    /** A heal of this module: 탐욕의 대가 halves potions, not these. */
+    /** A heal of this module. */
     double heal(Player player, PowerState ps, double amount) {
-        if (amount <= 0) {
-            return 0;
-        }
-        return api.heal(player, ps.has(PowerType.GREED) ? amount / PowerType.GREED_HEAL : amount);
+        return amount <= 0 ? 0 : api.heal(player, amount);
     }
 
     /** A heal from lifesteal or soul harvest: together at most {@link PowerEffects#HEAL_PER_SECOND} a second. */
@@ -131,7 +128,7 @@ final class PowerModule implements DungeonModule, Listener, Services.PowerUps {
         stats.set(PowerType.GLASS_CANNON.source(), Stat.DAMAGE, ps.has(PowerType.GLASS_CANNON) ? PowerType.GLASS_DAMAGE : 0);
         stats.set(PowerType.GLASS_CANNON.source(), Stat.TAKEN_MULT, ps.has(PowerType.GLASS_CANNON) ? PowerType.GLASS_TAKEN : 1);
         stats.set(PowerType.GREED.source(), Stat.SILVER, ps.has(PowerType.GREED) ? PowerType.GREED_SILVER : 0);
-        stats.set(PowerType.GREED.source(), Stat.HEAL, ps.has(PowerType.GREED) ? PowerType.GREED_HEAL : 1);
+        stats.set(PowerType.GREED.source(), Stat.POTION_HEAL, ps.has(PowerType.GREED) ? PowerType.GREED_HEAL : 1);
         stats.set(PowerType.SLOW_HEART.source(), Stat.SPEED, ps.has(PowerType.SLOW_HEART) ? PowerType.HEART_SPEED : 0);
         stats.set(SOURCE_MAX_HEALTH, Stat.MAX_HEALTH, healthBonus(ps));
         updateConditional(run, player, ps, state, partyActive(run));

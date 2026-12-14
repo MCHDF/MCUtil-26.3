@@ -115,13 +115,14 @@ final class ConsumableUse {
     /** The effect of a finished drink. */
     void drink(Player player, PlayerState state, TreasurePlayer profile, ConsumableType type, int now) {
         double max = api.maxHealth(player);
+        double potion = Math.max(0, state.stats.raw(Stats.Stat.POTION_HEAL));
         switch (type) {
             case HEAL -> {
-                api.heal(player, max * HEAL_FRACTION);
+                api.heal(player, max * HEAL_FRACTION * potion);
                 hearts(player);
             }
             case BIG_HEAL -> {
-                api.heal(player, max * BIG_HEAL_FRACTION);
+                api.heal(player, max * BIG_HEAL_FRACTION * potion);
                 profile.regenPulses = BIG_HEAL_PULSES;
                 profile.nextRegen = now + BIG_HEAL_PULSE_TICKS;
                 hearts(player);

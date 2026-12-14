@@ -36,6 +36,8 @@ final class Stats {
         MOB_SILVER(true),
         /** A factor on healing received through {@link DungeonApi#heal} (0.5 = half). */
         HEAL(true),
+        /** A factor on what healing potions restore, on top of {@link #HEAL}. The potions' owner applies it. */
+        POTION_HEAL(true),
         /** Added chance, in fractions of 1, that a mob drops a consumable (0.05 = +5 percentage points). */
         DROP_BONUS(false),
         /** A factor on the chance that a mob drops a consumable. */
