@@ -288,6 +288,11 @@ final class WeaponArsenal implements Services.Weapons {
         if (record == null || !trident.equals(record.thrown)) {
             return;
         }
+        if (target instanceof org.bukkit.entity.Enderman) {
+            // An enderman shrugs off trident damage; the mob module turns the throw into a hit of its own,
+            // which it can only do when this event is left alone.
+            return;
+        }
         if (record.pierced.contains(target.getUniqueId())) {
             event.setCancelled(true);
             return;
