@@ -472,20 +472,21 @@ final class MobModule implements DungeonModule, Listener, Services.MobSpawns {
     }
 
     /**
-     * What a mob's defences take off a hit, after the core has worked out the player's damage: the shield
-     * bearer's frontal block and the guardian knight's aura.
+     * What a mob's defences take off a player's weapon hit: the shield bearer's frontal block and the
+     * guardian knight's aura. Done as a hit hook, so effects that react to the damage dealt (lifesteal, echo)
+     * see what really landed. Plugin damage (a bomb, a bleed) has no direction and is not blocked.
      */
-    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
-    public void onMobHurt(EntityDamageByEntityEvent event) {
-        MobData data = data(event.getEntity());
-        if (data == null || !(event.getEntity() instanceof LivingEntity mob)) {
+    @Override
+    public void onHit(Hit hit) {
+        MobData data = data(hit.victim);
+        if (data == null) {
             return;
         }
-        Entity source = source(event.getDamager());
+        LivingEntity mob = hit.victim;
+        Player player = hit.attacker;
         int now = Bukkit.getCurrentTick();
-        if (data.has(MobKind.Trait.FRONT_SHIELD) && source instanceof Player player && data.shieldDownUntil == 0) {
-            boolean melee = event.getDamager() == player;
-            if (melee && Tag.ITEMS_AXES.isTagged(player.getInventory().getItemInMainHand().getType())) {
+        if (data.has(MobKind.Trait.FRONT_SHIELD) && data.shieldDownUntil == 0) {
+            if (hit.melee() && Tag.ITEMS_AXES.isTagged(player.getInventory().getItemInMainHand().getType())) {
                 // An axe knocks the shield down: this hit and the next 3 seconds land in full.
                 data.shieldDownUntil = now + SHIELD_DOWN_TICKS;
                 if (mob.getEquipment() != null) {
@@ -493,12 +494,12 @@ final class MobModule implements DungeonModule, Listener, Services.MobSpawns {
                 }
                 mob.getWorld().playSound(mob.getLocation(), Sound.ITEM_SHIELD_BREAK, 1f, 1f);
             } else if (fromFront(mob, player)) {
-                event.setDamage(event.getDamage() * SHIELD_BLOCK);
+                hit.damage *= SHIELD_BLOCK;
                 mob.getWorld().playSound(mob.getLocation(), Sound.ITEM_SHIELD_BLOCK, 1f, 1f);
             }
         }
         if (guarded(data, mob)) {
-            event.setDamage(event.getDamage() * AURA_FACTOR);
+            hit.damage *= AURA_FACTOR;
         }
     }
 
@@ -550,7 +551,7 @@ final class MobModule implements DungeonModule, Listener, Services.MobSpawns {
         if (!(source instanceof Player attacker) || dealt <= 0) {
             return;
         }
-        boolean melee = event.getDamager() == attacker && (event.getCause() == EntityDamageEvent.DamageCause.ENTITY_ATTACK
+        boolean melee = !api.pluginDamage() && event.getDamager() == attacker && (event.getCause() == EntityDamageEvent.DamageCause.ENTITY_ATTACK
                 || event.getCause() == EntityDamageEvent.DamageCause.ENTITY_SWEEP_ATTACK);
         if (melee && data.affixes.contains(MobAffix.THORNS) && !reflecting) {
             reflecting = true;
@@ -648,6 +649,10 @@ final class MobModule implements DungeonModule, Listener, Services.MobSpawns {
         MobData data = data(event.getEntity());
         LivingEntity target = event.getTarget();
         if (data == null || target == null) {
+            return;
+        }
+        if (target.getPersistentDataContainer().has(DungeonKeys.ALLY) && !data.has(MobKind.Trait.HEALER)) {
+            // Wolves and other helpers of the players may be fought back.
             return;
         }
         if (data.has(MobKind.Trait.HEALER) || !(target instanceof Player player) || api.run(player) != data.run

@@ -100,6 +100,13 @@ interface DungeonApi {
      */
     void damage(Player source, LivingEntity target, double amount);
 
+    /**
+     * Whether the damage event being handled right now comes from {@link #damage}. Such an event names the
+     * player as the damager like a melee hit does; whoever reacts to melee hits (thorns, a frontal block)
+     * asks here first.
+     */
+    boolean pluginDamage();
+
     /** Makes the player take no damage for this many ticks (a dash, a revive). */
     void invulnerable(Player player, int ticks);
 

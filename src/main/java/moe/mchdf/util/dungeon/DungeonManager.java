@@ -469,8 +469,10 @@ public final class DungeonManager implements Listener, DungeonApi {
         if (amount <= 0 || !target.isValid() || target.isDead()) {
             return;
         }
-        // Plugin damage is not held back by the half second of grace a weapon hit leaves on the mob.
+        // Plugin damage is not held back by the half second of grace a weapon hit leaves on the mob, and
+        // leaves that grace as it found it: both the ticks and the damage a follow-up hit is measured against.
         int grace = target.getNoDamageTicks();
+        double last = target.getLastDamage();
         pluginDamage++;
         try {
             target.setNoDamageTicks(0);
@@ -479,8 +481,45 @@ public final class DungeonManager implements Listener, DungeonApi {
             pluginDamage--;
             if (target.isValid() && !target.isDead()) {
                 target.setNoDamageTicks(grace);
+                target.setLastDamage(last);
             }
         }
+    }
+
+    @Override
+    public boolean pluginDamage() {
+        return pluginDamage > 0;
+    }
+
+    /**
+     * The exit takes the whole party down at once and the boss's reward altar goes with the floor. The first
+     * click while someone on their feet has not taken the boss's power-up only names them; a second click
+     * within ten seconds goes anyway, so nobody can hold the party forever.
+     */
+    private boolean holdForPicks(DungeonRun run, Room room, Player clicker) {
+        if (Services.powerUps == null) {
+            return false;
+        }
+        int now = Bukkit.getCurrentTick();
+        Object warned = room.data.get("core:exit_warned");
+        if (warned instanceof Integer tick && now - tick <= 200) {
+            return false;
+        }
+        List<String> waiting = new ArrayList<>();
+        for (Player member : alive(run)) {
+            if (!Services.powerUps.picked(member, "boss:" + run.depth)) {
+                waiting.add(member.getName());
+            }
+        }
+        if (waiting.isEmpty()) {
+            return false;
+        }
+        room.data.put("core:exit_warned", now);
+        for (Player member : players(run)) {
+            info(member, String.join(", ", waiting)
+                    + "님이 아직 보스 파워업을 고르지 않았어요. 그래도 가려면 자석석을 한 번 더 우클릭하세요.");
+        }
+        return true;
     }
 
     @Override
@@ -1226,10 +1265,10 @@ public final class DungeonManager implements Listener, DungeonApi {
         player.setFireTicks(0);
         player.setGameMode(GameMode.SPECTATOR);
         player.playSound(Sound.sound(Key.key("entity.wither.death"), Sound.Source.MASTER, 0.4f, 1.4f), Sound.Emitter.self());
-        info(player, "쓰러졌어요. 파티원 시점으로 관전해요(좌클릭: 다음 파티원). 되살림을 받거나 이 층 보스를 잡으면 되살아나요.");
+        info(player, "쓰러졌어요. 파티원 시점으로 관전해요(좌클릭: 다음 파티원). 되살림을 받거나 이 층 보스를 잡고 다음 층으로 가면 되살아나요.");
         for (Player member : players(run)) {
             if (!member.equals(player)) {
-                info(member, player.getName() + "님이 쓰러졌어요. 이 층 보스를 잡으면 되살아나요.");
+                info(member, player.getName() + "님이 쓰러졌어요. 이 층 보스를 잡고 다음 층으로 가면 되살아나요.");
             }
         }
         each("onDown", module -> module.onDown(run, player, state));
@@ -1447,6 +1486,12 @@ public final class DungeonManager implements Listener, DungeonApi {
      * watches; otherwise the entry ends in failure for everyone left in it.
      */
     private void fall(DungeonRun run, Player player, PlayerState state) {
+        if (run.runCleared) {
+            // The run is won and its rewards are fixed. A leftover fire or wither tick must not put someone
+            // down now: a spectator can't answer "return or go on", and the party would wait on them.
+            player.setHealth(Math.min(1, maxHealth(player)));
+            return;
+        }
         List<Player> others = alive(run);
         others.remove(player);
         if (!others.isEmpty()) {
@@ -1855,7 +1900,7 @@ public final class DungeonManager implements Listener, DungeonApi {
                 event.setCancelled(true);
                 if (run.runCleared) {
                     player.openInventory(DungeonMenus.runClear(run));
-                } else {
+                } else if (!holdForPicks(run, room, player)) {
                     nextFloor(run);
                 }
                 return;
