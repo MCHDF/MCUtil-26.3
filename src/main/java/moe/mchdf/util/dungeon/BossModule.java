@@ -86,6 +86,10 @@ final class BossModule implements DungeonModule, Listener {
     BossModule(DungeonApi api) {
         this.api = api;
         Services.handlers.put(RoomType.BOSS, new Handler());
+        Services.bosses = body -> {
+            BossFight fight = bodies.get(body.getUniqueId());
+            return fight == null || fight.maxHealth <= 0 ? -1 : Math.clamp(fight.health / fight.maxHealth, 0, 1);
+        };
         timer = Bukkit.getScheduler().runTaskTimer(api.plugin(), this::step, BossFight.STEP, BossFight.STEP);
     }
 

@@ -333,8 +333,7 @@ final class WeaponArsenal implements Services.Weapons {
         }
         int level = spec.strength() - 1;
         if (spec.has(WeaponTrait.EXECUTE)) {
-            double max = api.maxHealth(hit.victim);
-            if (max > 0 && hit.victim.getHealth() <= max * WeaponTrait.EXECUTE_BELOW) {
+            if (Services.healthFraction(hit.victim) <= WeaponTrait.EXECUTE_BELOW) {
                 hit.damage *= 1 + WeaponTrait.EXECUTE_BONUS[level];
             }
         }

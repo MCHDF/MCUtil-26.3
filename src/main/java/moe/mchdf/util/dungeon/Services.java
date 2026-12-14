@@ -29,10 +29,33 @@ final class Services {
     static Weapons weapons;
     /** Set by the mob module. */
     static MobSpawns mobs;
+    /** Set by the boss module. */
+    static BossHealth bosses;
     /** One handler per room type; a type without one is an empty room. */
     static final Map<RoomType, RoomHandler> handlers = new EnumMap<>(RoomType.class);
 
     private Services() {
+    }
+
+    // ---- health -------------------------------------------------------------------------
+
+    /** A boss keeps its health in a pool of the boss module's, not on the entity. */
+    interface BossHealth {
+        /** The share of its health the boss this body belongs to has left (0 to 1), or -1 if it is no boss body. */
+        double fraction(LivingEntity body);
+    }
+
+    /**
+     * The share of its health a mob has left (0 to 1), read from the boss's pool for a boss. Effects that
+     * depend on a low-health target ask here.
+     */
+    static double healthFraction(LivingEntity mob) {
+        double pooled = bosses == null ? -1 : bosses.fraction(mob);
+        if (pooled >= 0) {
+            return pooled;
+        }
+        org.bukkit.attribute.AttributeInstance max = mob.getAttribute(org.bukkit.attribute.Attribute.MAX_HEALTH);
+        return max == null || max.getValue() <= 0 ? 1 : Math.clamp(mob.getHealth() / max.getValue(), 0, 1);
     }
 
     // ---- power-ups ----------------------------------------------------------------------

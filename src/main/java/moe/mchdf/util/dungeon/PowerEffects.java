@@ -148,8 +148,7 @@ final class PowerEffects {
         }
         int executioner = ps.count(PowerType.EXECUTIONER);
         if (executioner > 0) {
-            double max = api.maxHealth(victim);
-            if (max > 0 && victim.getHealth() / max <= PowerType.EXECUTE_THRESHOLD) {
+            if (Services.healthFraction(victim) <= PowerType.EXECUTE_THRESHOLD) {
                 hit.damage *= 1 + PowerType.EXECUTE_DAMAGE * executioner * (boss ? 0.5 : 1);
             }
         }
