@@ -24,6 +24,8 @@ import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
 import org.bukkit.attribute.AttributeModifier;
 import org.bukkit.block.Block;
+import org.bukkit.block.structure.Mirror;
+import org.bukkit.block.structure.StructureRotation;
 import org.bukkit.entity.AbstractArrow;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Item;
@@ -130,6 +132,14 @@ public final class DungeonManager implements Listener {
     /** Players who really died inside (a kill command, the void) and are restored when they respawn. */
     private final Map<UUID, PlayerState> respawning = new HashMap<>();
     private final Map<RoomType, List<Structure>> templates = new HashMap<>();
+    /**
+     * What stood where an admin built a shell or preview, newest last, so it can be put back. Memory only: gone
+     * after a restart.
+     */
+    private final Map<UUID, List<Snapshot>> previews = new HashMap<>();
+
+    private record Snapshot(Location origin, Structure before) {
+    }
 
     // Parties: leader -> members (leader first), member -> leader, invited -> inviting leader.
     private final Map<UUID, List<UUID>> parties = new HashMap<>();
@@ -1508,8 +1518,40 @@ public final class DungeonManager implements Listener {
         return new Location(feet.getWorld(), feet.getBlockX() - 10, feet.getBlockY() - 1, feet.getBlockZ() - 10);
     }
 
+    /** Remembers the box at {@code origin} before a shell or preview overwrites it. */
+    private void remember(Player player, Location origin) {
+        Structure before = Bukkit.getStructureManager().createStructure();
+        before.fill(origin, new BlockVector(Room.SIZE, Room.HEIGHT, Room.SIZE), false);
+        previews.computeIfAbsent(player.getUniqueId(), id -> new ArrayList<>()).add(new Snapshot(origin, before));
+    }
+
+    /**
+     * Takes away the admin's latest shell or preview by putting back the blocks that were there before it.
+     * Several are undone newest first, which is also right when they overlap.
+     */
+    public void clearPreview(Player player, boolean all) {
+        List<Snapshot> list = previews.get(player.getUniqueId());
+        if (list == null || list.isEmpty()) {
+            error(player, "치울 틀이나 미리보기가 없어요. 서버를 다시 켜면 이전 기록은 사라져요.");
+            return;
+        }
+        int count = 0;
+        do {
+            Snapshot snapshot = list.removeLast();
+            snapshot.before().place(snapshot.origin(), false, StructureRotation.NONE, Mirror.NONE, 0, 1f, random);
+            count++;
+        } while (all && !list.isEmpty());
+        info(player, (count == 1 ? "가장 최근에 지은 방을" : "지은 방 " + count + "개를") + " 치우고 원래 블록으로 되돌렸어요."
+                + (list.isEmpty() ? "" : " 남은 방 " + list.size() + "개 · /던전 템플릿 치우기 전부"));
+    }
+
     /** Builds a blank room shell around the admin, to decorate and save as a template. */
     public void buildShell(Player player) {
+        if (inRun(player) || Dungeons.inDungeon(player)) {
+            error(player, "던전 안에서는 틀을 지을 수 없어요.");
+            return;
+        }
+        remember(player, templateOrigin(player));
         RoomBuilder.shell(templateOrigin(player));
         info(player, "빈 방 틀(21×9×21)을 만들었어요. 안을 꾸미고, 몹이 나올 자리에 자홍색 양털을 놓은 뒤 "
                 + "방 가운데 바닥에 서서 /던전 템플릿 저장 <종류> <이름>을 입력하세요. 문은 생성할 때 자동으로 뚫려요.");
@@ -1544,11 +1586,12 @@ public final class DungeonManager implements Listener {
                 return;
             }
         }
+        remember(player, templateOrigin(player));
         RoomBuilder.preview(templateOrigin(player), type, floor, template, random);
         String what = name == null ? type.word + " 방의 기본 모양(" + floor + "층)" : type.word + " 방 템플릿 '" + name + "'";
         info(player, what + "을 지었어요. 자홍색 양털이 몹이 나오는 자리예요. 고친 뒤 방 가운데 바닥에 서서 "
                 + "/던전 템플릿 저장 " + type.word + " " + (name == null ? "<이름>" : name) + "을 입력하면 "
-                + (name == null ? "새 템플릿으로 저장돼요." : "이 템플릿을 덮어써요."));
+                + (name == null ? "새 템플릿으로 저장돼요." : "이 템플릿을 덮어써요.") + " 치우려면 /던전 템플릿 치우기");
     }
 
     /** Saves the 21×9×21 box around the admin as a template of the given room type. */
