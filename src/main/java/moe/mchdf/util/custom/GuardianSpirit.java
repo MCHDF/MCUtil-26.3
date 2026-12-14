@@ -22,7 +22,6 @@ import org.bukkit.entity.EnderDragon;
 import org.bukkit.entity.Enderman;
 import org.bukkit.entity.Enemy;
 import org.bukkit.entity.Entity;
-import org.bukkit.entity.ItemDisplay;
 import org.bukkit.entity.Mob;
 import org.bukkit.entity.PigZombie;
 import org.bukkit.entity.Piglin;
@@ -61,12 +60,14 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * The guardian spirit: a glowing orb that circles its owner and shoots a laser at hostile mobs that are after
+ * The guardian spirit: a glowing crystal that circles its owner and shoots a laser at hostile mobs that are after
  * them. One per player, summoned and sent away by right-clicking the item.
  *
- * The orb is an {@link ItemDisplay} moved every 4 ticks (the client smooths it over those 4 ticks); it is not a
- * passenger, so it never gets in the way of teleports. It only ever damages the one mob it picked. Its displays
- * are not saved with the world and carry a tag, so one left behind by a crash is removed when its chunk loads.
+ * The crystal is three nested cubes ({@link BlockDisplay}s) standing on a corner and spinning against each other,
+ * like an end crystal. They are moved and turned every 4 ticks (the client smooths both over those 4 ticks); they
+ * are not passengers, so they never get in the way of teleports. The spirit only ever damages the one mob it
+ * picked. Its displays are not saved with the world and carry a tag, so one left behind by a crash is removed when
+ * its chunk loads.
  */
 public final class GuardianSpirit implements Listener {
 
@@ -89,12 +90,31 @@ public final class GuardianSpirit implements Listener {
     private static final Sound DISMISS_SOUND = Sound.sound(Key.key("block.beacon.deactivate"), Sound.Source.PLAYER, 0.7f, 1.6f);
     private static final Sound LASER_SOUND = Sound.sound(Key.key("entity.guardian.attack"), Sound.Source.PLAYER, 0.5f, 1.8f);
 
+    /** One cube of the crystal: its block, edge length and how fast it spins relative to the others. */
+    private record Layer(Material block, float size, float spin) {
+    }
+
+    /** Outermost first. The first one is the crystal's outline and the direct entity of its damage. */
+    private static final Layer[] LAYERS = {
+            new Layer(Material.PINK_STAINED_GLASS, 0.34f, 1f),
+            new Layer(Material.MAGENTA_STAINED_GLASS, 0.23f, -1.5f),
+            new Layer(Material.AMETHYST_BLOCK, 0.12f, 2.2f),
+    };
+    /** Stands a cube on one corner: its (1,1,1) diagonal becomes the vertical axis. */
+    private static final Quaternionf TILT = new Quaternionf()
+            .rotationTo(new Vector3f(1, 1, 1).normalize(), new Vector3f(0, 1, 0));
+    /** Radians the outer cube turns per step. */
+    private static final double SPIN = 0.35;
+    private static final double RESTING_SPIN = 0.08;
+
     private static @Nullable GuardianSpirit instance;
 
     /** One summoned spirit. */
     private static final class Spirit {
-        ItemDisplay orb;
+        /** The crystal's cubes, in the order of {@link #LAYERS}. */
+        BlockDisplay[] orb;
         double angle;
+        double spin;
         int lastActive;
         int lastToggle;
         Location lastSeen;
@@ -119,7 +139,7 @@ public final class GuardianSpirit implements Listener {
 
     /** Removes every orb (plugin shutdown). */
     public void shutdown() {
-        spirits.values().forEach(spirit -> spirit.orb.remove());
+        spirits.values().forEach(GuardianSpirit::removeOrb);
         spirits.clear();
         instance = null;
     }
@@ -134,9 +154,15 @@ public final class GuardianSpirit implements Listener {
     private void remove(UUID owner) {
         Spirit spirit = spirits.remove(owner);
         if (spirit != null) {
-            spirit.orb.remove();
+            removeOrb(spirit);
         }
         provoked.remove(owner);
+    }
+
+    private static void removeOrb(Spirit spirit) {
+        for (BlockDisplay part : spirit.orb) {
+            part.remove();
+        }
     }
 
     // ---- summoning --------------------------------------------------------------------
@@ -179,31 +205,52 @@ public final class GuardianSpirit implements Listener {
         Spirit spirit = new Spirit();
         spirit.lastActive = now;
         spirit.lastSeen = player.getLocation();
-        spirit.orb = spawnOrb(orbit(player, spirit));
+        spirit.orb = spawnOrb(orbit(player, spirit), spirit);
         spirits.put(player.getUniqueId(), spirit);
         player.playSound(SUMMON_SOUND, Sound.Emitter.self());
         player.sendActionBar(Component.text("수호 정령을 불러냈어요.", NamedTextColor.LIGHT_PURPLE));
     }
 
-    private ItemDisplay spawnOrb(Location at) {
-        return at.getWorld().spawn(at, ItemDisplay.class, orb -> {
-            orb.setItemStack(new ItemStack(Material.END_CRYSTAL));
-            orb.setTransformation(new Transformation(new Vector3f(), new Quaternionf(), new Vector3f(0.45f),
-                    new Quaternionf()));
-            orb.setBillboard(Display.Billboard.CENTER);
-            orb.setBrightness(new Display.Brightness(15, 15));
-            orb.setGlowing(true);
-            orb.setGlowColorOverride(Color.fromRGB(0xFF7A7A));
-            orb.setTeleportDuration(STEP_TICKS);
-            orb.setPersistent(false);
-            orb.getPersistentDataContainer().set(ORB_TAG, PersistentDataType.BOOLEAN, true);
-        });
+    private static BlockDisplay[] spawnOrb(Location at, Spirit spirit) {
+        BlockDisplay[] parts = new BlockDisplay[LAYERS.length];
+        for (int i = 0; i < LAYERS.length; i++) {
+            Layer layer = LAYERS[i];
+            boolean outline = i == 0;
+            parts[i] = at.getWorld().spawn(at, BlockDisplay.class, part -> {
+                part.setBlock(layer.block().createBlockData());
+                part.setTransformation(pose(layer, spirit.spin));
+                part.setBrightness(new Display.Brightness(15, 15));
+                part.setGlowing(outline);
+                part.setGlowColorOverride(Color.fromRGB(0xFF7AD9));
+                part.setTeleportDuration(STEP_TICKS);
+                part.setInterpolationDuration(STEP_TICKS);
+                part.setPersistent(false);
+                part.getPersistentDataContainer().set(ORB_TAG, PersistentDataType.BOOLEAN, true);
+            });
+        }
+        return parts;
     }
 
-    /** Where the orb should be now: on a circle at head height, or low by the feet while resting. */
+    /**
+     * A cube standing on a corner, turned about the vertical axis and centred on the display's position (a block
+     * display's own origin is the block's corner, so the translation undoes the rotated half-size).
+     */
+    private static Transformation pose(Layer layer, double spin) {
+        Quaternionf rotation = new Quaternionf().rotateY((float) (spin * layer.spin())).mul(TILT);
+        Vector3f offset = rotation.transform(new Vector3f(layer.size() / 2)).negate();
+        return new Transformation(offset, rotation, new Vector3f(layer.size()), new Quaternionf());
+    }
+
+    /**
+     * Where the crystal should be now: bobbing on a circle at head height, or low by the feet while resting. The
+     * location faces nowhere, so the owner's look direction doesn't turn the displays.
+     */
     private static Location orbit(Player owner, Spirit spirit) {
-        return owner.getLocation().add(Math.cos(spirit.angle) * ORBIT_RADIUS, spirit.resting ? 0.5 : 1.7,
-                Math.sin(spirit.angle) * ORBIT_RADIUS);
+        Location at = owner.getLocation().add(Math.cos(spirit.angle) * ORBIT_RADIUS,
+                spirit.resting ? 0.5 : 1.7 + Math.sin(spirit.angle * 0.6) * 0.12, Math.sin(spirit.angle) * ORBIT_RADIUS);
+        at.setYaw(0);
+        at.setPitch(0);
+        return at;
     }
 
     // ---- every 4 ticks ----------------------------------------------------------------
@@ -231,15 +278,21 @@ public final class GuardianSpirit implements Listener {
             setResting(spirit, now - spirit.lastActive >= REST_AFTER_TICKS);
 
             spirit.angle += spirit.resting ? 0.12 : 0.4;
+            spirit.spin += spirit.resting ? RESTING_SPIN : SPIN;
             Location target = orbit(owner, spirit);
-            if (!spirit.orb.isValid() || spirit.orb.getWorld() != target.getWorld()
-                    || spirit.orb.getLocation().distanceSquared(target) > 32 * 32) {
-                // Lost to a world change, a long teleport or an unloaded chunk: a fresh orb at the owner.
-                spirit.orb.remove();
-                spirit.orb = spawnOrb(target);
+            if (lost(spirit, target)) {
+                // Lost to a world change, a long teleport or an unloaded chunk: a fresh crystal at the owner.
+                removeOrb(spirit);
+                spirit.orb = spawnOrb(target, spirit);
                 applyResting(spirit);
             } else {
-                spirit.orb.teleport(target);
+                for (int i = 0; i < LAYERS.length; i++) {
+                    BlockDisplay part = spirit.orb[i];
+                    part.teleport(target);
+                    // Setting the delay again is what restarts the client's interpolation toward the new pose.
+                    part.setInterpolationDelay(0);
+                    part.setTransformation(pose(LAYERS[i], spirit.spin));
+                }
             }
             if (shotStep && !spirit.resting) {
                 shoot(owner, spirit, now);
@@ -263,10 +316,23 @@ public final class GuardianSpirit implements Listener {
         }
     }
 
-    /** A resting orb is dim and doesn't glow. */
+    private static boolean lost(Spirit spirit, Location target) {
+        for (BlockDisplay part : spirit.orb) {
+            if (!part.isValid() || part.getWorld() != target.getWorld()
+                    || part.getLocation().distanceSquared(target) > 32 * 32) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** A resting crystal is dim and doesn't glow. */
     private static void applyResting(Spirit spirit) {
-        spirit.orb.setGlowing(!spirit.resting);
-        spirit.orb.setBrightness(spirit.resting ? new Display.Brightness(3, 3) : new Display.Brightness(15, 15));
+        Display.Brightness brightness = spirit.resting ? new Display.Brightness(3, 3) : new Display.Brightness(15, 15);
+        for (BlockDisplay part : spirit.orb) {
+            part.setBrightness(brightness);
+        }
+        spirit.orb[0].setGlowing(!spirit.resting);
     }
 
     // ---- shooting ---------------------------------------------------------------------
@@ -278,7 +344,7 @@ public final class GuardianSpirit implements Listener {
         if (spirit.kills.size() >= KILL_LIMIT) {
             return;
         }
-        Location from = spirit.orb.getLocation();
+        Location from = spirit.orb[0].getLocation();
         Mob target = null;
         double nearest = RANGE * RANGE;
         for (Entity entity : owner.getNearbyEntities(RANGE, RANGE, RANGE)) {
@@ -302,7 +368,7 @@ public final class GuardianSpirit implements Listener {
         // The orb is the direct cause, so the owner's weapon (Looting, Fire Aspect) plays no part; the owner is
         // the causing entity, so the kill and its experience are theirs.
         target.damage(DAMAGE, DamageSource.builder(DamageType.INDIRECT_MAGIC)
-                .withDirectEntity(spirit.orb).withCausingEntity(owner).build());
+                .withDirectEntity(spirit.orb[0]).withCausingEntity(owner).build());
     }
 
     private static Location aimPoint(Mob mob) {
@@ -423,7 +489,7 @@ public final class GuardianSpirit implements Listener {
     public void onEntitiesLoad(EntitiesLoadEvent event) {
         for (Entity entity : event.getEntities()) {
             if (entity instanceof Display && entity.getPersistentDataContainer().has(ORB_TAG)
-                    && spirits.values().stream().noneMatch(spirit -> spirit.orb.equals(entity))) {
+                    && spirits.values().stream().noneMatch(spirit -> List.of(spirit.orb).contains(entity))) {
                 entity.remove();
             }
         }

@@ -134,7 +134,7 @@ public enum CustomItem {
             "/부적으로 남은 횟수를 볼 수 있어요."),
     GUARDIAN_SPIRIT("guardian_spirit", "수호 정령", Material.END_CRYSTAL, Tier.MYTHIC, true, 1, null,
             "우클릭으로 불러내거나 돌려보내요.",
-            "빛나는 구슬이 주위를 돌며 나를 노리는 적대 몹에게 2초마다 레이저를 쏴요.",
+            "빛나는 수정이 주위를 돌며 나를 노리는 적대 몹에게 2초마다 레이저를 쏴요.",
             "60초 동안 자리를 비우면 쉬고, 던전에서는 사라져요."),
 
     // ---- not prizes: dungeon rewards and shards ---------------------------------------
