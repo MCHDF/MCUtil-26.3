@@ -15,6 +15,14 @@ final class DungeonModules {
     /** Called once by {@link DungeonManager} when the dungeon starts. */
     static List<DungeonModule> create(DungeonApi api) {
         List<DungeonModule> modules = new ArrayList<>();
+        // The order matters for onLethal (the first to save the player wins): a power-up's free second wind
+        // goes before a fate card's, and both before the revive lantern, which is used up.
+        modules.add(new PowerModule(api));
+        modules.add(new SecretModule(api));
+        modules.add(new TreasureModule(api));
+        modules.add(new ShopModule(api));
+        modules.add(new MobModule(api));
+        modules.add(new BossModule(api));
         return modules;
     }
 }
