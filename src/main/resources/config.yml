@@ -1,0 +1,4 @@
+# 불멸의 영혼 부적이 하루에 발동하는 횟수 (1~5). 매일 06:00(KST)에 돌아옵니다.
+immortal-uses-per-day: 3
+# false로 바꾸면 PvP로 죽었을 때는 영혼 보존 부적과 불멸의 영혼 부적이 발동하지 않습니다.
+charms-in-pvp: true
