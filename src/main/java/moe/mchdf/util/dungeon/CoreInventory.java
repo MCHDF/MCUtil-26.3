@@ -67,6 +67,18 @@ final class CoreInventory implements Listener {
         PlayerInventory inventory = player.getInventory();
         int limit = Math.max(1, item.getMaxStackSize());
         int left = item.getAmount();
+        if (limit == 1) {
+            // A consumable that doesn't stack is one per player (the revive lantern): a second never fits,
+            // whichever module hands it out.
+            for (int slot = DungeonItems.FIRST_CONSUMABLE; slot <= DungeonItems.LAST_CONSUMABLE; slot++) {
+                ItemStack there = inventory.getItem(slot);
+                if (there != null && !there.isEmpty() && sameKind(there, item)) {
+                    return left;
+                }
+            }
+            left = 1;
+        }
+        int refused = item.getAmount() - left;
         for (int slot = DungeonItems.FIRST_CONSUMABLE; slot <= DungeonItems.LAST_CONSUMABLE && left > 0; slot++) {
             ItemStack there = inventory.getItem(slot);
             if (there == null || there.isEmpty() || !sameKind(there, item) || there.getAmount() >= limit) {
@@ -92,7 +104,7 @@ final class CoreInventory implements Listener {
                 inventory.setItem(slot, placed);
             }
         }
-        return left;
+        return left + refused;
     }
 
     boolean canFit(Player player, ItemStack consumable) {
