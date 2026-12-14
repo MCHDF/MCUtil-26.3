@@ -23,10 +23,17 @@ final class DungeonRun {
     final int partySize;
     final Map<UUID, PlayerState> states = new HashMap<>();
 
+    /** Tells this entry's mobs and silver from another party's ({@link DungeonKeys#RUN}); the slot, for now. */
+    final int id;
+    /** Seeds everything that must not change when it is looked at again (offers, shop stock). */
+    final long seed = java.util.concurrent.ThreadLocalRandom.current().nextLong();
+
     /** 1-based run (회차) and the floor within it. */
     int run = 1;
     int floor = 0;
     int floorsInRun;
+    /** Depth D: floors entered in this entry, counted across runs. 1 on the first floor. See {@link Depth}. */
+    int depth;
     /** Floors built so far in this entry; its parity picks the Y level, so two floors never overlap. */
     int floorsBuilt;
     List<Room> rooms = new ArrayList<>();
@@ -38,6 +45,7 @@ final class DungeonRun {
 
     DungeonRun(int slot, int partySize) {
         this.slot = slot;
+        this.id = slot;
         this.partySize = partySize;
     }
 

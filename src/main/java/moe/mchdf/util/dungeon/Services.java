@@ -1,0 +1,216 @@
+package moe.mchdf.util.dungeon;
+
+import org.bukkit.Location;
+import org.bukkit.entity.EntityType;
+import org.bukkit.entity.LivingEntity;
+import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemStack;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+
+/**
+ * What the dungeon's modules offer each other. Each interface is implemented by exactly one module and set
+ * here when the dungeon starts ({@link DungeonManager}); everyone else calls through these fields and never
+ * names another module's classes.
+ */
+final class Services {
+
+    /** Set by the power-up module. */
+    static PowerUps powerUps;
+    /** Set by the treasure module (it owns the consumable list). */
+    static Consumables consumables;
+    /** Set by the treasure module. */
+    static Treasures treasures;
+    /** Set by the shop module (it owns the weapon pool). */
+    static Weapons weapons;
+    /** Set by the mob module. */
+    static MobSpawns mobs;
+    /** One handler per room type; a type without one is an empty room. */
+    static final Map<RoomType, RoomHandler> handlers = new EnumMap<>(RoomType.class);
+
+    private Services() {
+    }
+
+    // ---- power-ups ----------------------------------------------------------------------
+
+    /**
+     * One "pick n of these" offer.
+     *
+     * @param key        identifies the offer: the options are rolled once per (player, key) and stay the same
+     *                   when the window is reopened, and a key that has been picked can't be opened again.
+     *                   Keys start with the owning module's name, e.g. {@code "treasure:<room>"},
+     *                   {@code "boss:<depth>"}, {@code "altar:<room>"}.
+     * @param options    how many options are shown (3, or 4 after a strong boss)
+     * @param picks      how many of them the player takes (1, or 2 for a contract's "피의 몫")
+     * @param zoneShift  0 rolls rarities by the current depth zone, 1 by the zone one deeper (boss rewards)
+     * @param minRarity  0 any, 1 at least 귀함 on every slot (rolled 70% 귀함 / 30% 신비), 2 신비 only
+     * @param highSlot   one slot is forced one rarity above what it rolled
+     * @param reroll     the window offers one paid reroll (30 × 1.15^(D-1) silver)
+     * @param allowTrade 거래 power-ups may take a slot
+     * @param onDone     run once when the player has taken their picks, or null
+     */
+    record PickSpec(String key, int options, int picks, int zoneShift, int minRarity, boolean highSlot, boolean reroll,
+                    boolean allowTrade, @Nullable Runnable onDone) {
+
+        /** The ordinary treasure-room offer: 3 options, pick 1, current zone, a reroll, trades allowed. */
+        static PickSpec standard(String key) {
+            return new PickSpec(key, 3, 1, 0, 0, false, true, true, null);
+        }
+    }
+
+    /** A power-up for sale. */
+    interface PowerOffer {
+        /** How it shows in a shop window (name coloured by rarity, effect and count in the lore). */
+        ItemStack icon(Player player);
+
+        String name();
+
+        /** 0 보통, 1 귀함, 2 신비: the shop multiplies the price by 1.5 per step. */
+        int rarityStep();
+    }
+
+    interface PowerUps {
+        /** Opens the pick window, or tells the player why not (already picked). */
+        void openPick(Player player, PickSpec spec);
+
+        /** Whether the player has already taken the picks of this key. */
+        boolean picked(Player player, String key);
+
+        /** Rolls one power-up the player can still take, by the depth's rarity table, or null if none is left. */
+        @Nullable PowerOffer rollOffer(Player player, Random random, int depth);
+
+        /** Gives the offered power-up (stacking it), with the pick sound and action bar. False if it is maxed by now. */
+        boolean grant(Player player, PowerOffer offer);
+
+        /** The hotbar-7 indicator item: count, list, totals, then every module's {@link DungeonModule#indicatorLore}. */
+        ItemStack indicator(Player player);
+
+        /** Right-click on the indicator: the full list in chat. */
+        void showList(Player player);
+    }
+
+    // ---- consumables --------------------------------------------------------------------
+
+    interface Consumables {
+        /** 흔함 · 드묾 · 희귀, in this order. */
+        enum Rarity { COMMON, UNCOMMON, RARE }
+
+        /** Id of the plain 회복 물약. */
+        String HEAL = "heal";
+        /** Id of the 녹슨 열쇠. */
+        String RUSTY_KEY = "rusty_key";
+        /** Id of the 폭탄. */
+        String BOMB = "bomb";
+
+        List<String> ids();
+
+        String name(String id);
+
+        Rarity rarity(String id);
+
+        /** The item for hotbar slots 2-6, tagged and with its stack limit set. */
+        ItemStack item(String id, int amount);
+
+        /** A random consumable open at this depth, between the two rarities (inclusive), commoner ones likelier. */
+        String random(Random random, int depth, Rarity min, Rarity max);
+
+        /** How many of the id the player carries. */
+        int count(Player player, String id);
+
+        /** Takes one of the id from the player's slots; false if they have none. */
+        boolean take(Player player, String id);
+    }
+
+    // ---- treasure-room state other modules read -----------------------------------------
+
+    interface Treasures {
+        /** Discount tokens the player holds (0 to 2). */
+        int discountTokens(Player player);
+
+        /** Uses one token (the shop applies 30% off one item); false if the player has none. */
+        boolean useDiscountToken(Player player);
+    }
+
+    // ---- weapons ------------------------------------------------------------------------
+
+    /** A weapon that can be bought or taken: family, tier and traits fixed. */
+    interface WeaponOffer {
+        /** The weapon as it will sit in hotbar slot 1 (name, lore, attributes). */
+        ItemStack item();
+
+        /** "sword", "axe", "bow", "crossbow" or "trident". */
+        String family();
+
+        /** 1 낡은, 2 벼린, 3 명장의, 4 전승의. */
+        int tier();
+
+        /** The shop price at this depth, before discounts and trade-in. */
+        int price(int depth);
+
+        String name();
+    }
+
+    interface Weapons {
+        /** Entry: a random family at tier 1 into hotbar slot 1 (with what a bow or crossbow needs to fire). */
+        void giveStarting(Player player);
+
+        /** Puts the player's current weapon back into slot 1 if it is missing (a trident that never returned). */
+        void reissue(Player player);
+
+        /** Base damage of one hit of the current weapon, before the player's damage stats. */
+        double power(Player player);
+
+        /** The current weapon's family. */
+        String family(Player player);
+
+        /** The current weapon, for showing and for swapping back. */
+        WeaponOffer current(Player player);
+
+        /**
+         * Rolls a weapon from the shop pool of this depth (tier by the zone's table, never below the player's
+         * current tier, traits from tier 3).
+         *
+         * @param family the family to roll, or null for any
+         */
+        WeaponOffer roll(Player player, Random random, int depth, @Nullable String family);
+
+        /** All five families. */
+        List<String> families();
+
+        /**
+         * Replaces the weapon in slot 1 with the offer. {@code paid} is remembered for the 25% trade-in of a
+         * later purchase (0 for a weapon that was not bought).
+         */
+        void equip(Player player, WeaponOffer offer, int paid);
+    }
+
+    // ---- mobs ---------------------------------------------------------------------------
+
+    interface MobSpawns {
+        /**
+         * Spawns one ordinary mob from the depth's pool with the run's and party's multipliers, targeting the
+         * nearest player, and adds it to {@link Room#mobs} when {@code counted}.
+         *
+         * @param reward  false for summons and guards: no silver, no drops ({@link DungeonKeys#NO_REWARD})
+         * @param counted whether the room's fight waits for this mob to die
+         */
+        LivingEntity spawnRegular(DungeonRun run, Room room, Location at, boolean reward, boolean counted);
+
+        /**
+         * Spawns a mob of the given vanilla type as an elite of this depth (elite health, scale, one or more
+         * affixes), with no silver and no drops of its own: the caller rewards the kill. For the mimic, the
+         * thing in the pond, the angry merchant.
+         */
+        LivingEntity spawnElite(DungeonRun run, Room room, Location at, EntityType type, String name);
+
+        /** Health of a plain melee mob of this depth, run and party size: the yardstick for allies and guards. */
+        double referenceHealth(DungeonRun run);
+
+        /** Damage of a plain melee mob's hit at this depth and run. */
+        double referenceDamage(DungeonRun run);
+    }
+}

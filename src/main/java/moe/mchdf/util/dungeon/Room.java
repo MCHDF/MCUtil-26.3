@@ -21,9 +21,19 @@ final class Room {
 
     enum State { IDLE, FIGHTING, CLEARED }
 
+    /** How hard a combat room is, by its distance from the start room: decides waves, budget and silver share. */
+    enum Grade { EASY, NORMAL, HARD }
+
     final int gx;
     final int gz;
     RoomType type = RoomType.COMBAT;
+    Grade grade = Grade.NORMAL;
+    /** Which variant of its type the room is (a treasure or secret room's kind id), chosen by its {@link RoomHandler}. */
+    String kind;
+    /** The handler's own records for this room. Keys start with the module's name. */
+    final java.util.Map<String, Object> data = new java.util.HashMap<>();
+    /** Entities that belong to the room and go when it does ({@link DungeonApi#track}). */
+    final Set<org.bukkit.entity.Entity> entities = new HashSet<>();
     /** Rooms between this one and the start room (BFS). */
     int distance;
     final EnumSet<Dir> doors = EnumSet.noneOf(Dir.class);

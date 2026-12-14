@@ -8,6 +8,11 @@ import java.util.Map;
 /** One player's progress inside a dungeon entry. None of it outlives the entry except the confirmed rewards. */
 final class PlayerState {
 
+    /** Every numeric change the modules have put on this player. See {@link Stats}. */
+    final Stats stats = new Stats();
+    /** Down in a party: spectating until revived or until the floor's boss dies. */
+    boolean down;
+
     final Map<PowerUp, Integer> powerUps = new EnumMap<>(PowerUp.class);
     Material weapon;
     /** In-run currency from kills, spent in shop rooms. Shown as the experience level. */
