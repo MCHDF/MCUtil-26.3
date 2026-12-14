@@ -9,7 +9,17 @@ import moe.mchdf.util.command.StopCommand;
 import moe.mchdf.util.command.TpaCommand;
 import moe.mchdf.util.command.VanishCommand;
 import moe.mchdf.util.command.GachaCommand;
-import moe.mchdf.util.custom.CustomItemListener;
+import moe.mchdf.util.command.CharmCommand;
+import moe.mchdf.util.command.ClaimCommand;
+import moe.mchdf.util.command.ShardCommand;
+import moe.mchdf.util.custom.BackpackListener;
+import moe.mchdf.util.custom.BindingListener;
+import moe.mchdf.util.custom.CharmListener;
+import moe.mchdf.util.custom.GuardianSpirit;
+import moe.mchdf.util.custom.ItemGuardListener;
+import moe.mchdf.util.custom.ToolListener;
+import moe.mchdf.util.custom.UsableItemListener;
+import moe.mchdf.util.store.PlayerStore;
 import moe.mchdf.util.gacha.GachaManager;
 import moe.mchdf.util.listener.CommandHideListener;
 import moe.mchdf.util.listener.EnchantAnnounceListener;
@@ -40,6 +50,9 @@ public final class Util extends JavaPlugin {
     private OpSleepListener opSleep;
     private RestartCommand restart;
     private ShopManager shops;
+    private CharmListener charms;
+    private BackpackListener backpacks;
+    private GuardianSpirit guardians;
 
     @Override
     public void onEnable() {
@@ -82,7 +95,7 @@ public final class Util extends JavaPlugin {
         registerCommand("tpdeny", tpa);
         registerEvents(tpa);
 
-        HomeCommand home = new HomeCommand();
+        HomeCommand home = new HomeCommand();  // costs a return feather; see HomeCommand
         registerCommand("sethome", home);
         registerCommand("home", home);
 
@@ -93,14 +106,31 @@ public final class Util extends JavaPlugin {
 
         enableShops();
 
-        CustomItemListener customItems = new CustomItemListener(this);
-        registerEvents(customItems);
-        // Every 4 ticks (0.2s) so pulled items glide rather than jump.
-        getServer().getScheduler().runTaskTimer(this, customItems::tickMagnets, 4L, 4L);
+        saveDefaultConfig();
+        PlayerStore store = new PlayerStore(this);
 
-        GachaManager gacha = new GachaManager(this);
+        // Gacha items: binding and guards first, then what each item does.
+        registerEvents(new BindingListener(this, store));
+        registerEvents(new ItemGuardListener(this, shops));
+        registerEvents(new UsableItemListener(this, store));
+        charms = new CharmListener(this, store);
+        registerEvents(charms);
+        registerCommand("charm", new CharmCommand(charms));
+        registerEvents(new ToolListener(this));
+        backpacks = new BackpackListener(this, store);
+        registerEvents(backpacks);
+        guardians = new GuardianSpirit(this);
+        registerEvents(guardians);
+        ShardCommand shard = new ShardCommand(this, store);
+        registerEvents(shard);
+        registerCommand("shard", shard);
+        ClaimCommand claim = new ClaimCommand(this, store);
+        registerEvents(claim);
+        registerCommand("claim", claim);
+
+        GachaManager gacha = new GachaManager(this, store);
         registerEvents(gacha);
-        registerCommand("gacha", new GachaCommand(gacha));
+        registerCommand("gacha", new GachaCommand(gacha, store));
     }
 
     /** Shops depend on shops.db; if it can't be opened, the rest of the plugin still runs. */
@@ -134,6 +164,15 @@ public final class Util extends JavaPlugin {
         }
         if (offlineInventories != null) {
             offlineInventories.closeAll();
+        }
+        if (guardians != null) {
+            guardians.shutdown();
+        }
+        if (backpacks != null) {
+            backpacks.shutdown();
+        }
+        if (charms != null) {
+            charms.shutdown();
         }
         if (shops != null) {
             shops.close();

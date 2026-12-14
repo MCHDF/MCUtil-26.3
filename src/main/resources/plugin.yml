@@ -71,10 +71,25 @@ commands:
     aliases: [상점]
     permission: mcutil.shop
   gacha:
-    description: 금고 가챠 확률표를 봅니다. 관리자는 금고를 등록하고 열쇠를 받습니다.
-    usage: /<command> [info [일반|고급]|register <일반|고급>|unregister|key <일반|고급> [수량]|item <아이템> [수량]]
+    description: 금고 가챠 확률표와 내 천장, 뽑기 기록을 봅니다. 관리자는 금고를 등록하고 열쇠를 지급합니다.
+    usage: /<command> [info [일반|상위]|기록|register <일반|상위>|unregister|key <일반|상위> [수량]|item <아이템> [수량]|지급 <닉네임|전원> <일반|상위> <개수>|simulate <일반|상위> [횟수]]
     aliases: [가챠]
     permission: mcutil.gacha
+  shard:
+    description: 가챠 아이템을 조각으로 분해하고, 조각 240개로 신화 아이템을 골라 받습니다.
+    usage: /<command>
+    aliases: [조각]
+    permission: mcutil.shard
+  claim:
+    description: 인벤토리가 가득 차서 받지 못한 아이템을 수령함에서 꺼냅니다.
+    usage: /<command>
+    aliases: [수령함]
+    permission: mcutil.claim
+  charm:
+    description: 불멸의 영혼 부적의 오늘 남은 횟수를 보거나, 부적 이펙트를 내 화면에서 켜고 끕니다.
+    usage: /<command> [이펙트]
+    aliases: [부적]
+    permission: mcutil.charm
 
 permissions:
   mcutil.isee:
@@ -103,6 +118,15 @@ permissions:
     default: op
   mcutil.shop:
     description: /shop 으로 상점을 열고 상점 NPC와 거래하는 권한
+    default: true
+  mcutil.shard:
+    description: /조각 으로 가챠 아이템을 분해하는 권한
+    default: true
+  mcutil.claim:
+    description: /수령함 을 여는 권한
+    default: true
+  mcutil.charm:
+    description: /부적 으로 부적 상태를 보는 권한
     default: true
   mcutil.gacha:
     description: /gacha info 로 확률표를 보는 권한

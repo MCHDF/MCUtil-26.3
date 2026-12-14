@@ -8,7 +8,7 @@
 - Java 25 toolchain, Gradle 9.8 (wrapper), Paper API `26.3.build.+` (compileOnly).
 - `./gradlew build` → shadowJar까지 만든다. `./gradlew runServer` → `run/`에 테스트 서버(26.3, 2G)를 띄운다.
 - HikariCP·sqlite-jdbc는 `plugin.yml`의 `libraries`로 Paper가 받는다. **버전을 바꾸면 `build.gradle`과 `plugin.yml` 둘 다** 고칠 것.
-- 테스트 코드는 없다. 확률 확인은 게임/콘솔의 `/gacha simulate <일반|고급> [횟수]`로 한다.
+- 테스트 코드는 없다. 확률 확인은 게임/콘솔의 `/gacha simulate <일반|상위> [횟수]`로 한다.
 - 운영 서버는 `start.sh`로 돈다: `/restart`가 서버 작업 폴더에 `.restart` 파일을 남기면 start.sh가 다시 켠다.
 
 ## 구조 (`src/main/java/moe/mchdf/util`)
@@ -16,19 +16,23 @@
 - `Util` – onEnable에서 모든 명령·리스너·주기 작업 등록. 상점은 shops.db를 못 열면 상점만 끄고 나머지는 동작.
 - `Stealth`, `listener/OpStealthListener`, `command/VanishCommand` – OP는 기본적으로 비OP에게 숨김(엔티티, 탭, 입퇴장/사망/발전과제 메시지, 서버 목록, /list, 탭완성). `/vanish`로 드러냄(PDC `mcutil:revealed`).
 - `listener/` – `CommandHideListener`(권한 없는 명령은 목록에서 숨기고 "알 수 없는 명령"으로 응답), `OpSleepListener`(OP는 수면 인원 제외), `OreAlertListener`(다이아·고대 잔해 광맥 발견 알림), `EnchantAnnounceListener`(강한 인챈트/모루 결과 알림), `SidebarListener`(날씨·시간·좌표, 5틱마다), `MotdListener`, `ServerIconListener`(번들된 server-icon.png), `InvSeeGuardListener`.
-- `command/` – `/isee` `/esee`(온라인은 실제 인벤토리, 오프라인은 .dat 편집), `/nick`(MiniMessage 색 가능), `/tpa` `/tpaccept` `/tpdeny`(닉네임으로도 지정, 60초 만료), `/sethome` `/home`(1개), `/restart`(보스바 카운트다운, "1h30m"/"10분"), `/stop [메시지]`(바닐라 /stop 대체, 재시작 플래그 안 남김), `/shop`, `/gacha`.
+- `command/` – `/isee` `/esee`(온라인은 실제 인벤토리, 오프라인은 .dat 편집), `/nick`(MiniMessage 색 가능), `/tpa` `/tpaccept` `/tpdeny`(닉네임으로도 지정, 60초 만료), `/sethome` `/home`(1개, 이동마다 귀환의 깃털 1개), `/restart`(보스바 카운트다운, "1h30m"/"10분"), `/stop [메시지]`(바닐라 /stop 대체, 재시작 플래그 안 남김), `/shop`, `/gacha`, `/조각`(`/shard`), `/수령함`(`/claim`), `/부적`(`/charm`).
 - `offline/` + `nbt/Nbt` – 오프라인 플레이어 .dat를 직접 읽고 씀(자체 NBT 리더/라이터). 현재 서버 버전으로 저장된 파일만 편집, 원자적 쓰기 + `.dat_mcutil_bak` 백업.
 - `shop/` – 상점. NPC는 만든 관리자 스킨을 입은 마네킹. 우클릭=거래창, 관리자 Shift+우클릭=편집기. `ShopStore`가 SQLite(`shops.db`, HikariCP)에 저장: 시작 시 한 번 읽고 이후 메모리가 원본, 쓰기는 단일 백그라운드 스레드. 아이템은 Paper item bytes로 저장. 거래별 주간 제한(ISO 주, 월요일 00:00 시작). `ShopMenus`는 열(column) 방식 거래 편집기, `ChatPrompt`는 다음 채팅을 입력으로 받음. 상점 이름은 MiniMessage 허용.
-- `custom/` – 가챠 전용 커스텀 아이템(리소스팩 없음, PDC `mcutil:custom_item` 태그로 판별): 수리 키트, 자석 부적, 경험치 보관 병, 광부의 망치(3×3), 벌목 도끼(최대 64), 영혼 보존 부적. `CustomItemListener`가 효과와 제작·인챈트·복제 방지 규칙을 담당.
+- `custom/` – 플러그인 아이템 32종(가챠 경품 29종 + 일반 인장·상위 인장·조각). 리소스팩 없음, PDC `mcutil:custom_item` 태그로 판별. `CustomItem`(정의·로어), `Keys`(공용 PDC 키), `Bound`(귀속), `Durability`(망치·도끼 자체 내구도), `Backpacks`(배낭 서버 저장). 리스너는 역할별: `BindingListener`(귀속), `ItemGuardListener`(제작·모루·양조 등 바닐라 용도 차단), `UsableItemListener`(우클릭·소모 아이템), `CharmListener`(자석·수선·영혼 보존·불멸 부적, 사망 처리, 이펙트), `ToolListener`(망치·도끼·낫), `BackpackListener`, `GuardianSpirit`(수호 정령).
+- `store/PlayerStore` – 오프라인에서도 접근해야 하는 플레이어별 데이터(`plugins/util/players/<uuid>.yml`): 수령함, 계속형 아이템 보유 기록(중복 판정), 뽑기 기록, 배낭 내용물.
 - `gacha/` – 금고(vault) 가챠. 아래 참고.
 
 ## 가챠 (`gacha/`, `/gacha` `/가챠`)
 
-- 바닐라 금고 블록을 관리자가 `/gacha register <일반|고급>`으로 등록. 해당 풀의 전용 열쇠만 받는다. 우클릭은 플러그인이 직접 처리해 즉시 재사용 가능(플레이어당 0.5초 쿨다운).
-- 경품은 바로 연 사람 인벤토리로. 금고 위로 튀는 아이템은 줍지 못하는 1초짜리 모형. 인벤토리가 차면 본인만 주울 수 있게 발밑에 떨굼.
-- 풀(`GachaPool` enum): `NORMAL`("일반", 가챠 열쇠=TRIAL_KEY) / `OMINOUS`("고급", 불길한 가챠 열쇠). 가중치 합은 **풀마다 정확히 100,000**이어야 하며(1 = 0.001%), 아니면 시작 시 예외.
-- 확률표 원본은 Notion "금고 가챠 확률표" 페이지, 플레이어용 공개 페이지는 https://mchdf.notion.site/gacha-pool (`/gacha info`에서 링크). 표를 바꾸면 코드와 Notion을 함께 맞춘다.
-- 천장(pity): 전설 50회(일반)/30회(고급), 신화 1000회/300회. 두 카운터는 따로 세고 플레이어 PDC에 풀별로 저장. 같은 뽑기에 둘 다 닿으면 신화가 먼저, 전설 천장은 다음 뽑기로 넘어감. 모든 뽑기는 서버 로그에 기록.
+- 바닐라 금고 블록을 관리자가 `/gacha register <일반|상위>`로 등록. 해당 풀의 전용 열쇠만 받는다. 우클릭은 플러그인이 직접 처리해 즉시 재사용 가능(플레이어당 0.5초 쿨다운).
+- 열쇠 차감 → 천장 갱신 → 결과 확정 → 지급을 연출 전에 끝낸다. 경품은 연 사람에게 귀속되어 인벤토리로, 가득 차면 수령함(`/수령함`)으로. 금고 위로 튀는 아이템은 줍지 못하는 1초짜리 모형.
+- 풀(`GachaPool` enum): `NORMAL`("일반", 일반 가챠 열쇠=TRIAL_KEY) / `UPPER`("상위", 상위 가챠 열쇠=OMINOUS_TRIAL_KEY, id는 예전 그대로 `ominous`). 뽑기는 등급 → 등급 안 경품 순서. **등급 가중치 합은 풀마다 정확히 100,000**(1 = 0.001%), **등급 안 비율 합은 등급마다 정확히 100**(두 풀 공통)이어야 하며 아니면 시작 시 예외.
+- 확률표 원본은 Notion "금고 가챠 확률표" 페이지(B안), 플레이어용 공개 페이지는 https://mchdf.notion.site/gacha-pool (`/gacha info`에서 링크). 표를 바꾸면 코드와 Notion을 함께 맞추고 `GachaPool.TABLE_VERSION`을 올린다(기록에 남는다).
+- 천장(pity): 전설 120회(일반)/30회(상위), 신화 2,000회/400회. 일반 뽑기 전설은 소프트 천장: 1.33%, 101회째부터 매번 +5%p(늘어난 만큼 일반·희귀·영웅이 같은 비율로 줄고 신화는 그대로). 두 카운터는 따로 세고 플레이어 PDC에 풀별로 저장. 같은 뽑기에 둘 다 닿으면 신화가 먼저, 전설 천장은 다음 뽑기로 넘어감.
+- 계속형 아이템 중복(보유 기록 기준, 배낭은 3번째부터)은 뽑는 순간 같은 값의 조각으로. `/조각`에서 분해(희귀 1·영웅 4·전설 16·신화 64), 조각 240개로 신화 선택.
+- 모든 뽑기는 서버 로그, `plugins/util/gacha-pulls.log`, 플레이어 기록(`/가챠 기록`)에 남는다. `/가챠 지급 <닉네임|전원> <일반|상위> <개수>`는 이벤트 열쇠(기록에 "이벤트").
+- 가챠 아이템·인장·조각은 받은 사람에게 귀속(열쇠는 아님). 상점 거래창은 보는 사람에게 귀속된 모습으로 재료·상품을 보여 준다(`ShopManager.personal`). 열쇠는 상점에서 인장 + 재료로 판다(관리자가 상점 편집기에서 구성).
 - 등급: 일반·희귀·영웅·전설·신화(`Tier`). 알림 방식은 `GachaAnnouncer` 상단 표(전설·신화는 전체 채팅, 신화는 전원 타이틀·사운드, 폭죽).
 
 ## 규칙·주의점
@@ -37,7 +41,9 @@
 - 채팅 서식은 Adventure/MiniMessage. **MiniMessage는 다른 태그의 인자 안에 있는 `<placeholder>`를 해석하지 않는다** → 태그 인자에 들어갈 값은 파싱 전에 문자열로 치환(예: 신화 타이틀의 `{phase}`).
 - `<sprite>`(아이템 그림)과 `<head>`(플레이어 얼굴)은 26.3 클라이언트에서 리소스팩 없이 렌더링된다. 바닐라 아이템 이름은 번역 키로 보낸다.
 - 조사(을/를)는 받침으로 직접 고른다(`GachaAnnouncer.josa`, `OreAlertListener`).
-- 영구 데이터는 대부분 PDC(`mcutil:` 네임스페이스)에 저장. 상점만 SQLite.
+- 영구 데이터는 대부분 PDC(`mcutil:` 네임스페이스)에 저장. 상점은 SQLite, 오프라인에서도 써야 하는 플레이어 데이터는 `PlayerStore`(YAML).
+- 던전 안(`Dungeons.inDungeon`)에서는 부적·/home·마지막 발자국·수호 정령이 동작하지 않는다. 새 아이템도 이를 따를 것.
+- 아이템 상태(내구도, 담긴 경험치, 귀속)를 바꾼 뒤에는 `CustomItem.refreshLore`로 로어를 다시 만든다.
 - 숨김 상태 관리자는 광맥·인챈트 알림 등 공지 대상에서 빠진다. 새 공지 기능도 이를 따를 것.
 - 새 명령은 `plugin.yml`(설명·사용법은 한국어, 한국어 별칭, 권한 `mcutil.*`)과 `Util.onEnable` 양쪽에 등록.
 - 커밋: `main`에 바로, 영어 명령형 제목 한 줄 + 무엇이 왜 바뀌었는지 설명하는 본문.
