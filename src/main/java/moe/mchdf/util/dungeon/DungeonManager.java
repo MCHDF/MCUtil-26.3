@@ -126,6 +126,11 @@ public final class DungeonManager implements Listener, DungeonApi {
     private static final double SEAL_CLEARANCE = 2.5;
     /** How close to a shut doorway a player is told why it is shut. */
     private static final double SEAL_HINT_RANGE = 4;
+    /** The exit vote of a beaten floor boss: who said yes, from when, and how long it runs (60 seconds). */
+    private static final String EXIT_VOTES = "core:exit_votes";
+    private static final String EXIT_VOTE_START = "core:exit_vote_start";
+    private static final String EXIT_WARNED = "core:exit_warned";
+    private static final int EXIT_VOTE_TICKS = 1200;
     /** A melee hit counts once this share of the attack gauge has refilled since the player's last one. */
     private static final double MELEE_SPAM_GAUGE = 0.5;
     /** Every how many core ticks a downed player is shown whom they watch and how to switch. */
@@ -531,34 +536,97 @@ public final class DungeonManager implements Listener, DungeonApi {
     }
 
     /**
-     * The exit takes the whole party down at once and the boss's reward altar goes with the floor. The first
-     * click while someone on their feet has not taken the boss's power-up only names them; a second click
-     * within ten seconds goes anyway, so nobody can hold the party forever.
+     * The exit takes the whole party down at once and the boss's reward altar goes with the floor, so going on
+     * is a vote: a click on the exit is a yes, and the party goes as soon as everyone on their feet said yes.
+     * So that nobody can hold the party forever, {@link #EXIT_VOTE_TICKS} after the first yes it goes if at
+     * least half said yes ({@link #tickExitVote}). Alone, the click goes at once, asking once more first when
+     * the boss's power-up has not been taken.
      */
-    private boolean holdForPicks(DungeonRun run, Room room, Player clicker) {
-        if (Services.powerUps == null) {
-            return false;
+    private void voteExit(DungeonRun run, Room room, Player clicker) {
+        List<Player> alive = alive(run);
+        List<String> unpicked = unpicked(run, alive);
+        if (alive.size() <= 1) {
+            int now = now();
+            Object warned = room.data.get(EXIT_WARNED);
+            if (!unpicked.isEmpty() && !(warned instanceof Integer tick && now - tick <= 200)) {
+                room.data.put(EXIT_WARNED, now);
+                info(clicker, "아직 보스 파워업을 고르지 않았어요. 그래도 가려면 자석석을 한 번 더 우클릭하세요.");
+                return;
+            }
+            nextFloor(run);
+            return;
         }
-        int now = Bukkit.getCurrentTick();
-        Object warned = room.data.get("core:exit_warned");
-        if (warned instanceof Integer tick && now - tick <= 200) {
-            return false;
+        @SuppressWarnings("unchecked")
+        Set<UUID> votes = (Set<UUID>) room.data.computeIfAbsent(EXIT_VOTES, key -> new HashSet<UUID>());
+        if (!votes.add(clicker.getUniqueId())) {
+            info(clicker, "이미 찬성했어요. 다른 파티원을 기다리는 중이에요 (" + agreed(votes, alive) + "/" + alive.size() + ").");
+            return;
         }
-        List<String> waiting = new ArrayList<>();
-        for (Player member : alive(run)) {
-            if (!Services.powerUps.picked(member, "boss:" + run.depth)) {
-                waiting.add(member.getName());
+        room.data.putIfAbsent(EXIT_VOTE_START, now());
+        long agreed = agreed(votes, alive);
+        if (agreed >= alive.size()) {
+            nextFloor(run);
+            return;
+        }
+        for (Player member : players(run)) {
+            info(member, clicker.getName() + "님이 다음 층으로 가는 데 찬성했어요 (" + agreed + "/" + alive.size()
+                    + "). 자석석을 우클릭하면 찬성해요. 모두 찬성하면 바로, 아니면 " + EXIT_VOTE_TICKS / 20
+                    + "초 뒤 절반 이상이 찬성했을 때 출발해요."
+                    + (unpicked.isEmpty() ? "" : " 보스 파워업을 아직 안 고른 사람: " + String.join(", ", unpicked)));
+        }
+    }
+
+    /**
+     * A running exit vote: who has not said yes sees how it stands; when its time is up the party goes if at
+     * least half said yes, and otherwise the vote ends.
+     */
+    private void tickExitVote(DungeonRun run, Room room, int now) {
+        Object start = room.data.get(EXIT_VOTE_START);
+        if (!(start instanceof Integer started) || run.runCleared) {
+            return;
+        }
+        @SuppressWarnings("unchecked")
+        Set<UUID> votes = (Set<UUID>) room.data.get(EXIT_VOTES);
+        List<Player> alive = alive(run);
+        long agreed = votes == null ? 0 : agreed(votes, alive);
+        int left = EXIT_VOTE_TICKS - (now - started);
+        if (agreed >= alive.size() || (left <= 0 && agreed * 2 >= alive.size())) {
+            nextFloor(run);
+            return;
+        }
+        if (left <= 0) {
+            room.data.remove(EXIT_VOTES);
+            room.data.remove(EXIT_VOTE_START);
+            for (Player member : players(run)) {
+                info(member, "다음 층 투표가 찬성 부족으로 끝났어요. 다시 가려면 자석석을 우클릭하세요.");
+            }
+            return;
+        }
+        Component bar = Component.text("다음 층 투표 " + agreed + "/" + alive.size() + " · 자석석 우클릭으로 찬성 · "
+                + Math.max(1, left / 20) + "초", NamedTextColor.YELLOW);
+        for (Player member : alive) {
+            if (votes == null || !votes.contains(member.getUniqueId())) {
+                member.sendActionBar(bar);
             }
         }
-        if (waiting.isEmpty()) {
-            return false;
+    }
+
+    private static long agreed(Set<UUID> votes, List<Player> alive) {
+        return alive.stream().filter(player -> votes.contains(player.getUniqueId())).count();
+    }
+
+    /** Names of the members on their feet who have not taken this floor's boss power-up. */
+    private static List<String> unpicked(DungeonRun run, List<Player> alive) {
+        List<String> names = new ArrayList<>();
+        if (Services.powerUps == null) {
+            return names;
         }
-        room.data.put("core:exit_warned", now);
-        for (Player member : players(run)) {
-            info(member, String.join(", ", waiting)
-                    + "님이 아직 보스 파워업을 고르지 않았어요. 그래도 가려면 자석석을 한 번 더 우클릭하세요.");
+        for (Player member : alive) {
+            if (!Services.powerUps.picked(member, "boss:" + run.depth)) {
+                names.add(member.getName());
+            }
         }
-        return true;
+        return names;
     }
 
     @Override
@@ -1156,6 +1224,12 @@ public final class DungeonManager implements Listener, DungeonApi {
         if (room.state == Room.State.FIGHTING) {
             tickFight(run, room, alive, now);
             return;
+        }
+        if (room.type == RoomType.BOSS && room.state == Room.State.CLEARED) {
+            tickExitVote(run, room, now);
+            if (!active(run) || run.busy) {
+                return;
+            }
         }
         boolean fightRoom = room.type == RoomType.COMBAT || room.type == RoomType.BOSS;
         if (fightRoom && room.state == Room.State.IDLE && partyIsIn(room, alive, now)) {
@@ -2126,8 +2200,8 @@ public final class DungeonManager implements Listener, DungeonApi {
                 event.setCancelled(true);
                 if (run.runCleared) {
                     player.openInventory(DungeonMenus.runClear(run));
-                } else if (!holdForPicks(run, room, player)) {
-                    nextFloor(run);
+                } else {
+                    voteExit(run, room, player);
                 }
                 return;
             }
