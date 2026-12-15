@@ -39,8 +39,8 @@ import java.util.UUID;
  */
 final class PowerModule implements DungeonModule, Listener, Services.PowerUps {
 
-    /** Whether a new run (회차) starts with a 귀함-or-better pick. Off by decision; the path is kept. */
-    static final boolean RUN_BONUS_PICK = false;
+    /** Whether a new run (회차) starts with a 귀함-or-better pick. */
+    static final boolean RUN_BONUS_PICK = true;
     private static final int RUN_BONUS_DELAY_TICKS = 40;
     /** The reroll costs this much silver × 1.15^(D-1). */
     static final double REROLL_BASE = 30;

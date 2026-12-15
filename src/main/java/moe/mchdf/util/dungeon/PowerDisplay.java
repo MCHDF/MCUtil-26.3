@@ -154,7 +154,12 @@ final class PowerDisplay {
                 + (ps.has(PowerType.BLOOD_PACT) ? PowerType.PACT_DAMAGE : 0)
                 + (ps.has(PowerType.GLASS_CANNON) ? PowerType.GLASS_DAMAGE : 0);
         if (damage > 0) {
-            parts.add("공격력 +" + PowerType.percent(Math.min(Stats.DAMAGE_CAP, damage)));
+            double cap = Stats.DAMAGE_CAP + (run == null ? 0 : CoreRunBlessing.damageCapBonus(run.run));
+            parts.add("공격력 +" + PowerType.percent(Math.min(cap, damage)));
+        }
+        if (run != null && CoreRunBlessing.level(run.run) > 0) {
+            parts.add("회차 가호 " + CoreRunBlessing.level(run.run) + "단계(피해 +"
+                    + PowerType.percent(CoreRunBlessing.DAMAGE * CoreRunBlessing.level(run.run)) + ")");
         }
         double reduction = PowerType.IRON_REDUCTION * ps.count(PowerType.IRON_CLAD)
                 + (ps.has(PowerType.GUARDIAN_BOND) && run != null && module.partyActive(run) ? PowerType.BOND_REDUCTION : 0);

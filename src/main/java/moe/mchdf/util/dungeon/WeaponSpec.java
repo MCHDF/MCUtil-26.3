@@ -48,7 +48,7 @@ final class WeaponSpec implements Services.WeaponOffer {
             {75, 25, 0, 0},
             {25, 60, 15, 0},
             {0, 55, 45, 0},
-            {0, 0, 70, 30}};
+            {0, 0, 40, 60}};
 
     final WeaponFamily family;
     final int tier;

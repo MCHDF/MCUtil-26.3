@@ -45,7 +45,9 @@ final class Stats {
         /** A factor on the chance that a mob drops a consumable. */
         DROP_MULT(true),
         /** Extra waves in combat rooms while any player in the room carries it. */
-        EXTRA_WAVES(false);
+        EXTRA_WAVES(false),
+        /** Raises the cap on {@link #DAMAGE} (0.3 = +30 percentage points over {@link #DAMAGE_CAP}). */
+        DAMAGE_CAP_BONUS(false);
 
         /** Multiplicative stats combine by product and default to 1; the others by sum, defaulting to 0. */
         final boolean factor;
@@ -108,9 +110,14 @@ final class Stats {
         return total;
     }
 
+    /** The cap on the {@link Stat#DAMAGE} sum: {@link #DAMAGE_CAP}, raised by {@link Stat#DAMAGE_CAP_BONUS}. */
+    double damageCap() {
+        return DAMAGE_CAP + Math.max(0, raw(Stat.DAMAGE_CAP_BONUS));
+    }
+
     /** Outgoing damage factor: (1 + capped sum) × the separate factors. */
     double damageFactor() {
-        return (1 + Math.min(DAMAGE_CAP, raw(Stat.DAMAGE))) * raw(Stat.DAMAGE_MULT);
+        return (1 + Math.min(damageCap(), raw(Stat.DAMAGE))) * raw(Stat.DAMAGE_MULT);
     }
 
     /** Incoming damage factor: (1 - capped reduction) × the separate factors. */

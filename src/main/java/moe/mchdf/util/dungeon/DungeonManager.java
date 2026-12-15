@@ -967,6 +967,7 @@ public final class DungeonManager implements Listener, DungeonApi {
             return;
         }
         if (run.floor == 1) {
+            bless(run);
             each("onRunStart", module -> module.onRunStart(run));
         }
         each("onFloorStart", module -> module.onFloorStart(run));
@@ -977,6 +978,26 @@ public final class DungeonManager implements Listener, DungeonApi {
             player.showTitle(title(run.run + "회차 · " + run.floor + "/" + run.floorsInRun + "층", sub, 60));
             player.playSound(Sound.sound(Key.key("block.portal.travel"), Sound.Source.MASTER, 0.3f, 1.4f), Sound.Emitter.self());
             refreshIndicator(player);
+        }
+    }
+
+    /** A run starts: everyone's 회차 가호 grows to the run's step, and what it adds to max health is healed. */
+    private void bless(DungeonRun run) {
+        for (Player player : players(run)) {
+            PlayerState state = run.states.get(player.getUniqueId());
+            if (state == null) {
+                continue;
+            }
+            double before = maxHealth(player);
+            CoreRunBlessing.apply(state.stats, run.run);
+            refreshStats(player);
+            if (CoreRunBlessing.level(run.run) > 0) {
+                double gained = maxHealth(player) - before;
+                if (gained > 0 && !state.down) {
+                    heal(player, gained);
+                }
+                info(player, CoreRunBlessing.describe(run.run));
+            }
         }
     }
 
