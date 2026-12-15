@@ -31,6 +31,8 @@ final class PlayerState {
     UUID watching;
     /** Server tick of the last left click that moved a downed player's view on. */
     int lastCycleTick;
+    /** Server tick of the player's last melee hit that counted, for the spam gate of {@link DungeonManager}. */
+    int lastMeleeTick = -1000;
     /** Server tick until which the player takes no damage ({@link DungeonApi#invulnerable}). */
     int invulnerableUntil;
     /** The scoreboard the player had before the dungeon's sidebar replaced it. */

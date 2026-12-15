@@ -126,6 +126,8 @@ public final class DungeonManager implements Listener, DungeonApi {
     private static final double SEAL_CLEARANCE = 2.5;
     /** How close to a shut doorway a player is told why it is shut. */
     private static final double SEAL_HINT_RANGE = 4;
+    /** A melee hit counts once this share of the attack gauge has refilled since the player's last one. */
+    private static final double MELEE_SPAM_GAUGE = 0.5;
     /** Every how many core ticks a downed player is shown whom they watch and how to switch. */
     private static final int WATCH_HINT_EVERY = 4;
     /** Beyond this distance a downed player is moved next to the member they will watch before the view locks on. */
@@ -1795,6 +1797,10 @@ public final class DungeonManager implements Listener, DungeonApi {
             if (pluginDamage > 0 || !isDungeonMob(victim) || !(victim instanceof LivingEntity living)) {
                 return;
             }
+            if (direct == attacker && event.getCause() == EntityDamageEvent.DamageCause.ENTITY_ATTACK && spammed(attacker, state)) {
+                event.setCancelled(true);
+                return;
+            }
             DungeonModule.Hit hit = new DungeonModule.Hit(attacker, state, run, living,
                     direct instanceof Projectile projectile ? projectile : null,
                     event.getDamage() * state.stats.damageFactor());
@@ -1807,6 +1813,38 @@ public final class DungeonManager implements Listener, DungeonApi {
         if (isDungeonCreature(source) && isDungeonCreature(victim) && isAlly(source) == isAlly(victim)) {
             event.setCancelled(true);
         }
+    }
+
+    /**
+     * Dungeon mobs and bosses (not the players' allies) have no grace period after a hit: every hit lands, whoever and whatever it comes
+     * from. Set on the first damage a creature takes (the grace check comes before the event, so from then on).
+     */
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onCreatureDamaged(EntityDamageEvent event) {
+        if (event.getEntity() instanceof LivingEntity living && !(living instanceof Player) && isDungeonMob(living)
+                && living.getMaximumNoDamageTicks() != 0) {
+            living.setMaximumNoDamageTicks(0);
+            living.setNoDamageTicks(0);
+        }
+    }
+
+    /**
+     * Without a grace period a spammed melee weapon would out-damage full swings, so a player's melee hit that
+     * comes before half of their attack gauge has refilled since their last one does nothing. Hits in the same
+     * tick (a sweep) all count.
+     */
+    private boolean spammed(Player attacker, PlayerState state) {
+        int now = now();
+        if (now == state.lastMeleeTick) {
+            return false;
+        }
+        org.bukkit.attribute.AttributeInstance speed = attacker.getAttribute(Attribute.ATTACK_SPEED);
+        double full = 20 / Math.max(0.1, speed == null ? 4 : speed.getValue());
+        if (now - state.lastMeleeTick < full * MELEE_SPAM_GAUGE) {
+            return true;
+        }
+        state.lastMeleeTick = now;
+        return false;
     }
 
     /** Damage to a player inside: the reduction stats, then the modules' {@link DungeonModule#onHurt}. */

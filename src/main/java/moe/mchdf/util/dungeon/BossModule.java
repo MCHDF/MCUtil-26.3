@@ -389,13 +389,8 @@ final class BossModule implements DungeonModule, Listener {
         }
         event.setCancelled(true);
         if (open) {
+            // No grace period: dungeon creatures take every hit, and the core holds back spammed melee clicks.
             fight.hurtFeedback(victim);
-            if (!api.pluginDamage()) {
-                // A cancelled hit leaves no grace period on the body, so every click of a spammed weapon
-                // would count in full. Give the body the half second an ordinary mob gets.
-                victim.setNoDamageTicks(victim.getMaximumNoDamageTicks());
-                victim.setLastDamage(event.getDamage());
-            }
         }
     }
 
