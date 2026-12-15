@@ -68,6 +68,13 @@ final class MobBrains {
 
     private static final NamespacedKey FREEZE = new NamespacedKey("mcutil", "dungeon_mob_freeze");
     private static final NamespacedKey RETREAT = new NamespacedKey("mcutil", "dungeon_mob_retreat");
+    private static final NamespacedKey RECOVER = new NamespacedKey("mcutil", "dungeon_mob_recover");
+    /**
+     * The pause after a mob's attack. Vanilla melee mobs hit once a second; with the pause they hit about every
+     * 1.4 seconds. Ranged mobs wait this much longer between shots. Bosses keep their own pace.
+     */
+    static final int MELEE_RECOVER_TICKS = 28;
+    static final int RANGED_RECOVER_TICKS = 12;
     private static final Particle.DustOptions PURPLE = new Particle.DustOptions(Color.fromRGB(0xA040E0), 1.1f);
 
     private final MobModule module;
@@ -92,11 +99,16 @@ final class MobBrains {
         return data.has(MobKind.Trait.RISE) ? RISE_PERIOD : Integer.MAX_VALUE / 2;
     }
 
-    /** Gives a freshly spawned mob the goals of its kind. */
+    /** Gives a freshly spawned mob the goals of its kind, and every one the pause after its attacks. */
     void attach(MobData data) {
-        if (data.entity instanceof Mob mob && (data.has(MobKind.Trait.KEEP_DISTANCE)
-                || data.has(MobKind.Trait.REPOSITION) || data.has(MobKind.Trait.HEALER))) {
+        if (!(data.entity instanceof Mob mob)) {
+            return;
+        }
+        if (data.has(MobKind.Trait.KEEP_DISTANCE) || data.has(MobKind.Trait.REPOSITION) || data.has(MobKind.Trait.HEALER)) {
             Bukkit.getMobGoals().addGoal(mob, 1, new Retreat(mob, data));
+        }
+        if (!mob.getPersistentDataContainer().has(DungeonKeys.BOSS)) {
+            Bukkit.getMobGoals().addGoal(mob, 0, new Recover(mob, data));
         }
     }
 
@@ -410,6 +422,48 @@ final class MobBrains {
      * after every second arrow. While it runs the vanilla attack goals have no legs, so the mob does not
      * shoot on the way.
      */
+    /**
+     * The pause after an attack, which slows the mobs' vanilla attacks down: while {@link MobData#recoverUntil}
+     * has not passed this goal holds the mob's legs (it still looks at its target), so its melee or ranged attack goal stops. A melee
+     * goal attacks at once when it starts again, so a pause of {@link #MELEE_RECOVER_TICKS} after a hit sets
+     * the time between hits; a ranged one draws again after it, so the pause adds to its interval.
+     */
+    private static final class Recover implements Goal<Mob> {
+        private final GoalKey<Mob> key = GoalKey.of(Mob.class, RECOVER);
+        private final Mob mob;
+        private final MobData data;
+
+        Recover(Mob mob, MobData data) {
+            this.mob = mob;
+            this.data = data;
+        }
+
+        @Override
+        public boolean shouldActivate() {
+            return data.alive() && Bukkit.getCurrentTick() < data.recoverUntil;
+        }
+
+        @Override
+        public boolean shouldStayActive() {
+            return shouldActivate();
+        }
+
+        @Override
+        public void start() {
+            mob.getPathfinder().stopPathfinding();
+        }
+
+        @Override
+        public GoalKey<Mob> getKey() {
+            return key;
+        }
+
+        @Override
+        public EnumSet<GoalType> getTypes() {
+            return EnumSet.of(GoalType.MOVE);
+        }
+    }
+
     private final class Retreat implements Goal<Mob> {
         private final GoalKey<Mob> key = GoalKey.of(Mob.class, RETREAT);
         private final Mob mob;

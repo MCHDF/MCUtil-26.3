@@ -738,6 +738,31 @@ final class MobModule implements DungeonModule, Listener, Services.MobSpawns {
         }
     }
 
+    /** A mob that just hit a player catches its breath before it can attack again ({@link MobBrains}). */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onMobStrike(EntityDamageByEntityEvent event) {
+        if (!(event.getEntity() instanceof Player) || event.getDamager().getPersistentDataContainer().has(DungeonKeys.BOSS)) {
+            return;
+        }
+        MobData data = data(event.getDamager());
+        if (data != null) {
+            data.recoverUntil = Bukkit.getCurrentTick() + MobBrains.MELEE_RECOVER_TICKS;
+        }
+    }
+
+    /** So does one that just fired an arrow, a fireball, a potion or a wind charge. */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onMobShot(org.bukkit.event.entity.ProjectileLaunchEvent event) {
+        if (!(event.getEntity().getShooter() instanceof LivingEntity shooter)
+                || shooter.getPersistentDataContainer().has(DungeonKeys.BOSS)) {
+            return;
+        }
+        MobData data = data(shooter);
+        if (data != null) {
+            data.recoverUntil = Bukkit.getCurrentTick() + MobBrains.RANGED_RECOVER_TICKS;
+        }
+    }
+
     // ---- pieces and summons -------------------------------------------------------------
 
     /** A slime or magma cube of ours splits: within the room's head count, and a magma cube leaves fire. */

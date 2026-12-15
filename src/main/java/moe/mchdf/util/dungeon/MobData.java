@@ -73,6 +73,8 @@ final class MobData {
     int shieldDownUntil;
     /** Arrows shot since the last reposition. */
     int shots;
+    /** Server tick until which the mob catches its breath after an attack: its vanilla attack goals wait. */
+    int recoverUntil;
     /** Vexes of a summoner. */
     final List<LivingEntity> vexes = new ArrayList<>();
     int vexTotal;
