@@ -64,6 +64,11 @@ final class Room {
     boolean retired;
     /** A standing member of the party has been inside; the minimap shows what the room is from then on. */
     boolean visited;
+    /**
+     * Doorways of an unfought combat room that lead on to rooms nobody has been in, kept shut until the room
+     * is won: one member waiting outside must not let the others walk through it unfought.
+     */
+    final EnumSet<Dir> sealed = EnumSet.noneOf(Dir.class);
     /** A secret room someone found with 탐지의 종: the minimap shows it before its wall is broken. */
     boolean revealed;
     /** The glowing copies of a revealed cracked wall, by side; they go when the wall opens. */

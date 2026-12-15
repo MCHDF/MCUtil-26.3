@@ -122,6 +122,10 @@ public final class DungeonManager implements Listener, DungeonApi {
     private static final int REVIVE_GRACE_TICKS = 40;
     /** Ticks between two left clicks that both move a downed player's view on. */
     private static final int CYCLE_GAP_TICKS = 6;
+    /** A doorway is not shut while a player is this close to its middle (it would close on them). */
+    private static final double SEAL_CLEARANCE = 2.5;
+    /** How close to a shut doorway a player is told why it is shut. */
+    private static final double SEAL_HINT_RANGE = 4;
     /** Every how many core ticks a downed player is shown whom they watch and how to switch. */
     private static final int WATCH_HINT_EVERY = 4;
     /** Beyond this distance a downed player is moved next to the member they will watch before the view locks on. */
@@ -1125,6 +1129,7 @@ public final class DungeonManager implements Listener, DungeonApi {
                 keepWeapon(player, run.states.get(player.getUniqueId()));
             }
             watch(run);
+            sealPaths(run);
             for (Room room : List.copyOf(run.rooms)) {
                 // A hook may have ended the entry or sent the party to the next floor.
                 if (!active(run) || run.busy || room.retired) {
@@ -1208,6 +1213,72 @@ public final class DungeonManager implements Listener, DungeonApi {
         return room.center();
     }
 
+    /**
+     * An unfought combat room only lets the party back the way it came: its doorways to rooms nobody has been
+     * in stay shut until it is won ({@link Room#sealed}). A fight starts only with everyone inside, so without
+     * this one member waiting outside let the others walk through combat rooms to the shop and the treasure.
+     * A doorway opens as soon as the room beyond is visited by another way; one is never shut on a player
+     * standing in it, and the start room is never shut out.
+     */
+    private void sealPaths(DungeonRun run) {
+        List<Player> alive = alive(run);
+        for (Room room : run.rooms) {
+            if (room.type != RoomType.COMBAT || room.state != Room.State.IDLE || room.origin == null) {
+                continue;
+            }
+            for (Dir dir : room.doors) {
+                if (room.hidden.contains(dir)) {
+                    continue;
+                }
+                Room beyond = neighbour(run, room, dir);
+                boolean shut = beyond != null && !beyond.visited && beyond.type != RoomType.START;
+                if (shut == room.sealed.contains(dir)) {
+                    continue;
+                }
+                Location door = RoomBuilder.doorCenter(room, dir);
+                if (shut && someoneNear(alive, door, SEAL_CLEARANCE)) {
+                    continue;
+                }
+                RoomBuilder.fillDoor(room, dir, shut ? RoomBuilder.DOOR_LOCK : org.bukkit.Material.AIR);
+                if (shut) {
+                    room.sealed.add(dir);
+                } else {
+                    room.sealed.remove(dir);
+                }
+            }
+            if (room.sealed.isEmpty()) {
+                continue;
+            }
+            for (Player player : alive) {
+                for (Dir dir : room.sealed) {
+                    if (player.getLocation().distanceSquared(RoomBuilder.doorCenter(room, dir)) <= SEAL_HINT_RANGE * SEAL_HINT_RANGE) {
+                        player.sendActionBar(Component.text("파티 전원이 이 방에 모여 전투를 끝내야 지나갈 수 있어요",
+                                NamedTextColor.GRAY));
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    private static @Nullable Room neighbour(DungeonRun run, Room room, Dir dir) {
+        for (Room other : run.rooms) {
+            if (other.gx == room.gx + dir.dx && other.gz == room.gz + dir.dz) {
+                return other;
+            }
+        }
+        return null;
+    }
+
+    private static boolean someoneNear(List<Player> players, Location at, double range) {
+        for (Player player : players) {
+            if (player.getWorld().equals(at.getWorld()) && player.getLocation().distanceSquared(at) <= range * range) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private void startFight(DungeonRun run, Room room, List<Player> players, int now) {
         if (Services.handlers.get(room.type) == null) {
             // Nothing to fight in a room nobody furnished.
@@ -1217,6 +1288,7 @@ public final class DungeonManager implements Listener, DungeonApi {
         room.state = Room.State.FIGHTING;
         room.waveStartTick = now;
         RoomBuilder.setLocked(room, true);
+        room.sealed.clear();
         Sound slam = Sound.sound(Key.key("block.iron_door.close"), Sound.Source.BLOCK, 1f, 0.7f);
         players.forEach(player -> player.playSound(slam, Sound.Emitter.self()));
         handle("fightStart", room, handler -> handler.fightStart(run, room, players));
@@ -1247,6 +1319,7 @@ public final class DungeonManager implements Listener, DungeonApi {
         room.mobs.forEach(Entity::remove);
         room.mobs.clear();
         RoomBuilder.setLocked(room, false);
+        room.sealed.clear();
         boolean boss = room.type == RoomType.BOSS;
         boolean lastFloor = run.floor >= run.floorsInRun;
         if (boss) {
