@@ -28,6 +28,8 @@ enum PowerType {
             "근접 무기 공격 속도 +10%. 활·쇠뇌에는 효과가 없어요"),
     LONG_REACH("long_reach", "긴 팔", Category.ATTACK, Rarity.COMMON, 3, null,
             "근접 공격 사거리 +0.5블록. 활·쇠뇌에는 효과가 없어요"),
+    ARCANE_SHOT("arcane_shot", "마력 사격", Category.ATTACK, Rarity.RARE, 2, null,
+            "활·쇠뇌·던진 삼지창이 맞히면 25% 확률로 폭발·빙결·번개·출혈·약점 표식 중 하나가 터져요"),
 
     // ---- defence and healing --------------------------------------------------------------
     THICK_SKIN("thick_skin", "단단한 피부", Category.DEFENSE, Rarity.COMMON, 5, null,
@@ -137,6 +139,7 @@ enum PowerType {
     static final double BERSERK_ATTACK_SPEED = 0.15;
     static final double QUICK_ATTACK_SPEED = 0.10;
     static final double REACH_BLOCKS = 0.5;
+    static final double ARCANE_CHANCE = 0.25;
     static final double ECHO_CHANCE = 0.20;
     static final double ECHO_FRACTION = 0.60;
     static final int ECHO_DELAY_TICKS = 8;
@@ -196,6 +199,11 @@ enum PowerType {
         return this == QUICK_HANDS || this == LONG_REACH;
     }
 
+    /** Works only on projectile hits, so offered only to someone holding a bow, a crossbow or a trident. */
+    boolean rangedOnly() {
+        return this == ARCANE_SHOT;
+    }
+
     /** The {@link Stats} source id of this power-up's share. */
     String source() {
         return "power:" + id;
@@ -213,6 +221,7 @@ enum PowerType {
             case ECHO -> percent(ECHO_CHANCE * n) + " 확률로 한 번 더";
             case QUICK_HANDS -> "공격 속도 +" + percent(QUICK_ATTACK_SPEED * n);
             case LONG_REACH -> "근접 사거리 +" + number(REACH_BLOCKS * n) + "블록";
+            case ARCANE_SHOT -> "원거리 적중 시 " + percent(ARCANE_CHANCE * n) + " 확률로 마력 효과";
             case THICK_SKIN -> "최대 체력 +" + number(SKIN_HEALTH * n);
             case IRON_CLAD -> "받는 피해 -" + percent(IRON_REDUCTION * n);
             case THORNS -> "받은 피해의 " + percent(THORNS_FRACTION * n) + " 반사";
@@ -251,6 +260,7 @@ enum PowerType {
             case ECHO -> "적중하면 0.4초 뒤 같은 피해의 60%가 한 번 더 들어가요";
             case QUICK_HANDS -> "근접 무기를 더 빨리 휘둘러요. 활·쇠뇌에는 효과가 없어요";
             case LONG_REACH -> "근접 공격이 더 멀리 닿아요. 활·쇠뇌에는 효과가 없어요";
+            case ARCANE_SHOT -> "원거리 무기가 맞히면 폭발·빙결·번개·출혈·약점 표식 중 하나가 터져요";
             case THICK_SKIN -> "고르는 순간 늘어난 만큼 회복해요";
             case IRON_CLAD -> "받는 피해가 줄어요";
             case THORNS -> "근접 공격을 받으면 피해를 되돌려요";
@@ -282,7 +292,7 @@ enum PowerType {
             case CRITICAL -> "치명타 확률";
             case QUICK_HANDS -> "공격 속도";
             case LONG_REACH -> "사거리";
-            case ECHO, CHAIN_LIGHTNING -> "확률";
+            case ECHO, CHAIN_LIGHTNING, ARCANE_SHOT -> "확률";
             case THICK_SKIN -> "최대 체력";
             case IRON_CLAD -> "받는 피해";
             case THORNS -> "반사";
@@ -309,6 +319,7 @@ enum PowerType {
             case CRITICAL -> percent(CRIT_CHANCE * n);
             case QUICK_HANDS -> "+" + percent(QUICK_ATTACK_SPEED * n);
             case LONG_REACH -> "+" + number(REACH_BLOCKS * n) + "블록";
+            case ARCANE_SHOT -> percent(ARCANE_CHANCE * n);
             case ECHO -> percent(ECHO_CHANCE * n);
             case CHAIN_LIGHTNING -> percent(PowerEffects.LIGHTNING_CHANCE * n);
             case THICK_SKIN -> "+" + number(SKIN_HEALTH * n);

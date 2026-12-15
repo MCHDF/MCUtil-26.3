@@ -151,6 +151,9 @@ final class PowerRoller {
             if (type.meleeOnly() && (family.equals("bow") || family.equals("crossbow"))) {
                 continue;
             }
+            if (type.rangedOnly() && !(family.equals("bow") || family.equals("crossbow") || family.equals("trident"))) {
+                continue;
+            }
             if (type.partyOnly() && !party) {
                 continue;
             }

@@ -5,6 +5,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.Color;
 import org.bukkit.FluidCollisionMode;
 import org.bukkit.Location;
+import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Particle;
 import org.bukkit.Sound;
@@ -29,8 +30,10 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -94,6 +97,23 @@ final class PowerEffects {
     static final double TIDAL_DAMAGE = 0.50;
     static final int TIDAL_SLOW_TICKS = 40;
     static final double THORN_ARMOR_BONUS = 0.40;
+
+    // ---- 마력 사격 ------------------------------------------------------------------------------
+    static final double ARCANE_BLAST_RADIUS = 2.5;
+    static final double ARCANE_BLAST_DAMAGE = 0.40;
+    static final double ARCANE_FROST_DAMAGE = 0.20;
+    static final int ARCANE_FROST_TICKS = 60;
+    static final int ARCANE_FROST_AMPLIFIER = 2;
+    static final double ARCANE_SPARK_RANGE = 6;
+    static final int ARCANE_SPARK_TARGETS = 2;
+    static final double ARCANE_SPARK_DAMAGE = 0.50;
+    static final int ARCANE_BLEED_SECONDS = 3;
+    static final double ARCANE_BLEED_PER_SECOND = 0.15;
+    static final int ARCANE_MARK_TICKS = 80;
+    static final double ARCANE_MARK_DAMAGE = 0.20;
+
+    /** The custom effects of 마력 사격, one rolled per proc. */
+    enum Arcane { BLAST, FROST, SPARK, BLEED, MARK }
     static final int CLIFF_EDGE_TICKS = 200;
 
     /** On a mob hit by this module's extra damage: 0 for a direct effect, n for the nth step of a kill chain. */
@@ -107,6 +127,8 @@ final class PowerEffects {
     private final PowerModule module;
     private final DungeonApi api;
     private final Set<BukkitRunnable> clouds = new HashSet<>();
+    /** Mobs under 마력 사격's weak-spot mark: the server tick the mark wears off. */
+    private final Map<UUID, Integer> marks = new HashMap<>();
 
     PowerEffects(PowerModule module, DungeonApi api) {
         this.module = module;
@@ -163,6 +185,12 @@ final class PowerEffects {
                 data.set(PIERCED, PersistentDataType.INTEGER, pierced + 1);
             }
         }
+        if (marked(victim)) {
+            // The mark is on the mob, so every member's hit counts it, whatever they hold.
+            hit.damage *= 1 + ARCANE_MARK_DAMAGE;
+            victim.getWorld().spawnParticle(Particle.ENCHANTED_HIT, victim.getLocation().add(0, victim.getHeight() * 0.6, 0),
+                    8, 0.3, 0.3, 0.3, 0.05);
+        }
         int critical = ps.count(PowerType.CRITICAL);
         if (critical > 0 && !hit.critical && api.random().nextDouble() < PowerType.CRIT_CHANCE * critical) {
             hit.critical = true;
@@ -193,12 +221,101 @@ final class PowerEffects {
                 }
             });
         }
+        int arcane = ps.count(PowerType.ARCANE_SHOT);
+        if (arcane > 0 && !hit.melee() && hit.damage > 0
+                && api.random().nextDouble() < PowerType.ARCANE_CHANCE * arcane) {
+            Arcane kind = Arcane.values()[api.random().nextInt(Arcane.values().length)];
+            later(1, attacker, run, () -> arcane(attacker, run, victim, kind));
+        }
         if (hit.melee() && ps.has(PowerType.AXE_SLAM) && "axe".equals(module.family(attacker))
                 && attacker.getFallDistance() > SLAM_FALL_DISTANCE && now >= ps.slamReady) {
             ps.slamReady = now + SLAM_COOLDOWN_TICKS;
             Location center = victim.getLocation();
             later(1, attacker, run, () -> slam(attacker, run, center));
         }
+    }
+
+    /** One proc of 마력 사격 on the mob the projectile hit, a tick after the hit. */
+    private void arcane(Player attacker, DungeonRun run, LivingEntity victim, Arcane kind) {
+        if (!alive(victim)) {
+            // The shot killed it: only the blast still has something to do.
+            if (kind != Arcane.BLAST) {
+                return;
+            }
+        }
+        World world = victim.getWorld();
+        Location feet = victim.getLocation();
+        Location chest = feet.clone().add(0, victim.getHeight() * 0.6, 0);
+        double power = api.weaponPower(attacker);
+        switch (kind) {
+            case BLAST -> {
+                DisplayFx.shockwave(feet, ARCANE_BLAST_RADIUS, Material.MAGMA_BLOCK, Color.ORANGE);
+                world.spawnParticle(Particle.EXPLOSION, chest, 1, 0, 0, 0, 0);
+                world.playSound(feet, Sound.ENTITY_GENERIC_EXPLODE, 0.6f, 1.4f);
+                for (LivingEntity mob : mobsNear(run, feet, ARCANE_BLAST_RADIUS, MAX_TARGETS)) {
+                    if (!mob.equals(victim)) {
+                        extraDamage(attacker, mob, power * ARCANE_BLAST_DAMAGE, 0);
+                    }
+                }
+            }
+            case FROST -> {
+                DisplayFx.burst(chest, Material.ICE, 6, 0.8, 0.35f);
+                world.spawnParticle(Particle.SNOWFLAKE, chest, 20, 0.4, 0.5, 0.4, 0.02);
+                world.playSound(feet, Sound.BLOCK_GLASS_BREAK, 0.8f, 1.6f);
+                extraDamage(attacker, victim, power * ARCANE_FROST_DAMAGE, 0);
+                if (alive(victim)) {
+                    victim.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, ARCANE_FROST_TICKS,
+                            ARCANE_FROST_AMPLIFIER));
+                }
+            }
+            case SPARK -> {
+                world.playSound(feet, Sound.ENTITY_LIGHTNING_BOLT_IMPACT, 0.5f, 1.8f);
+                world.spawnParticle(Particle.ELECTRIC_SPARK, chest, 15, 0.3, 0.4, 0.3, 0.1);
+                int jumps = 0;
+                for (LivingEntity mob : mobsNear(run, feet, ARCANE_SPARK_RANGE, ARCANE_SPARK_TARGETS + 1)) {
+                    if (mob.equals(victim) || jumps >= ARCANE_SPARK_TARGETS) {
+                        continue;
+                    }
+                    jumps++;
+                    DisplayFx.beam(chest, mob.getLocation().add(0, mob.getHeight() * 0.6, 0),
+                            Material.LIGHT_BLUE_CONCRETE, Color.AQUA, 0.08f, 3);
+                    extraDamage(attacker, mob, power * ARCANE_SPARK_DAMAGE, 0);
+                }
+            }
+            case BLEED -> {
+                world.playSound(feet, Sound.ENTITY_PLAYER_HURT_SWEET_BERRY_BUSH, 0.8f, 0.8f);
+                for (int second = 1; second <= ARCANE_BLEED_SECONDS; second++) {
+                    later(second * 20, attacker, run, () -> {
+                        if (alive(victim)) {
+                            victim.getWorld().spawnParticle(Particle.DUST,
+                                    victim.getLocation().add(0, victim.getHeight() * 0.5, 0), 10, 0.25, 0.4, 0.25, 0,
+                                    new Particle.DustOptions(Color.fromRGB(0x8B0000), 1.3f));
+                            extraDamage(attacker, victim, api.weaponPower(attacker) * ARCANE_BLEED_PER_SECOND, 0);
+                        }
+                    });
+                }
+            }
+            case MARK -> {
+                int now = Bukkit.getCurrentTick();
+                marks.values().removeIf(until -> until <= now);
+                marks.put(victim.getUniqueId(), now + ARCANE_MARK_TICKS);
+                DisplayFx.burst(chest, Material.ENDER_EYE, 5, 0.6, 0.35f);
+                world.playSound(feet, Sound.BLOCK_AMETHYST_BLOCK_RESONATE, 1f, 1.4f);
+            }
+        }
+    }
+
+    /** Whether 마력 사격's weak-spot mark is on the mob right now. */
+    private boolean marked(LivingEntity mob) {
+        Integer until = marks.get(mob.getUniqueId());
+        if (until == null) {
+            return false;
+        }
+        if (until <= Bukkit.getCurrentTick()) {
+            marks.remove(mob.getUniqueId());
+            return false;
+        }
+        return true;
     }
 
     private void slam(Player attacker, DungeonRun run, Location center) {
@@ -645,5 +762,6 @@ final class PowerEffects {
             task.cancel();
         }
         clouds.clear();
+        marks.clear();
     }
 }
