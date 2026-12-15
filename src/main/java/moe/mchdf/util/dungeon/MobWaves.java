@@ -1,5 +1,6 @@
 package moe.mchdf.util.dungeon;
 
+import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
@@ -57,7 +58,67 @@ final class MobWaves implements RoomHandler {
         room.data.put(MobFight.KEY, fight);
         room.waves = fight.waves.size();
         room.wave = 0;
+        if (fight.waves.size() > 1) {
+            fight.bar = BossBar.bossBar(Component.empty(), 0f, BossBar.Color.YELLOW, BossBar.Overlay.PROGRESS);
+        }
         announce(fight, room, players, Bukkit.getCurrentTick());
+        updateBar(run, room, fight);
+    }
+
+    /**
+     * The waves' bar: "웨이브 2/3 · 남은 적 4", filled by how far the room has come: the waves already beaten
+     * and the share of the current wave that is dead. Shown to the entry's players while the fight runs.
+     */
+    private void updateBar(DungeonRun run, Room room, MobFight fight) {
+        BossBar bar = fight.bar;
+        if (bar == null) {
+            return;
+        }
+        int total = fight.waves.size();
+        double done;
+        Component name;
+        switch (fight.phase) {
+            case ACTIVE -> {
+                int alive = room.mobs.size();
+                double dead = fight.spawned <= 0 ? 0 : Math.clamp(1 - (double) alive / fight.spawned, 0, 1);
+                done = fight.index + dead;
+                name = Component.text("웨이브 " + (fight.index + 1) + "/" + total, NamedTextColor.YELLOW)
+                        .append(Component.text(" · 남은 적 " + alive, NamedTextColor.WHITE));
+            }
+            case GAP -> {
+                done = fight.index + 1;
+                name = Component.text("웨이브 " + (fight.index + 1) + "/" + total + " 정리 · 다음 웨이브 준비 중",
+                        NamedTextColor.YELLOW);
+            }
+            default -> {
+                done = fight.index;
+                name = Component.text("웨이브 " + (fight.index + 1) + "/" + total + " · 몹이 나타나요", NamedTextColor.GOLD);
+            }
+        }
+        bar.name(name);
+        bar.progress((float) Math.clamp(done / total, 0, 1));
+        java.util.List<Player> players = api.players(run);
+        for (Player viewer : new java.util.ArrayList<>(fight.viewers)) {
+            if (!players.contains(viewer) || !viewer.isOnline()) {
+                viewer.hideBossBar(bar);
+                fight.viewers.remove(viewer);
+            }
+        }
+        for (Player player : players) {
+            if (fight.viewers.add(player)) {
+                player.showBossBar(bar);
+            }
+        }
+    }
+
+    private static void hideBar(MobFight fight) {
+        if (fight.bar != null) {
+            for (Player viewer : fight.viewers) {
+                viewer.hideBossBar(fight.bar);
+            }
+            fight.viewers.clear();
+            fight.bar = null;
+        }
     }
 
     @Override
@@ -81,6 +142,7 @@ final class MobWaves implements RoomHandler {
                     keepInPlay(run, room, fight, now);
                 } else if (!module.pending(room, now)) {
                     if (fight.lastWave()) {
+                        hideBar(fight);
                         module.drops.roomCleared(run, room, fight);
                         return true;
                     }
@@ -95,11 +157,16 @@ final class MobWaves implements RoomHandler {
                 }
             }
         }
+        updateBar(run, room, fight);
         return false;
     }
 
     @Override
     public void removed(DungeonRun run, Room room) {
+        MobFight fight = module.fight(room);
+        if (fight != null) {
+            hideBar(fight);
+        }
         module.forgetRoom(run, room);
     }
 
@@ -172,6 +239,7 @@ final class MobWaves implements RoomHandler {
             module.spawner.spawnKind(run, room, at, planned.kind, planned.elite, planned.silver, true, true);
             at.getWorld().spawnParticle(Particle.POOF, at.clone().add(0, 0.5, 0), 8, 0.3, 0.5, 0.3, 0.02);
         }
+        fight.spawned = Math.max(1, room.mobs.size());
         if (fight.waves.size() > 1) {
             Component text = Component.text("웨이브 " + room.wave + "/" + fight.waves.size(), NamedTextColor.YELLOW);
             players.forEach(player -> player.sendActionBar(text));

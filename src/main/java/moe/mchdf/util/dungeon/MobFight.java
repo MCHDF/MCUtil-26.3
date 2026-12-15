@@ -54,6 +54,11 @@ final class MobFight {
     int clearSilver;
     /** When a mob of the room last took damage (or the wave appeared). */
     int lastDamageTick;
+    /** Mobs the wave that is out brought in, for the wave bar's share of it that is dead. */
+    int spawned;
+    /** The waves' progress bar of a room with more than one wave, and who sees it. */
+    net.kyori.adventure.bossbar.@org.jetbrains.annotations.Nullable BossBar bar;
+    final java.util.Set<org.bukkit.entity.Player> viewers = new java.util.HashSet<>();
 
     boolean lastWave() {
         return index >= waves.size() - 1;
