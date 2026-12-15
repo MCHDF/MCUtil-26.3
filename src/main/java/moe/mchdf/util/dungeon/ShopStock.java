@@ -16,6 +16,7 @@ final class ShopStock {
     static final int HEAL = 3;
     static final int CONSUMABLE = 4;
     static final int POWER = 5;
+    static final int ARMOR = 6;
 
     /** The entry's {@link DungeonRun#seed} and depth this stock was rolled for. */
     final long runSeed;
@@ -31,6 +32,10 @@ final class ShopStock {
     int consumableLeft;
     Services.@Nullable PowerOffer power;
     boolean powerSold;
+    /** The armour tier on sale: one above what the player wore when the stock was rolled, or null. */
+    ShopArmor.@Nullable Tier armor;
+    /** A shop sells one armour tier; this is set once it is bought. */
+    boolean armorSold;
     /** The shelf entry that is 30% off in this shop, or -1. */
     int discount = -1;
     int rerolls;

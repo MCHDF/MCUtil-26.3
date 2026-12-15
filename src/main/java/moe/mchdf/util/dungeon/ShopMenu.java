@@ -33,8 +33,10 @@ final class ShopMenu {
     private static final int[] WEAPON_SLOTS = {1, 2, 3};
     private static final int HEAL_SLOT = 5;
     private static final int CONSUMABLE_SLOT = 6;
+    private static final int ARMOR_SLOT = 7;
     private static final int POWER_SLOT = 8;
     private static final int CURRENT_SLOT = 18;
+    private static final int WORN_SLOT = 19;
     private static final int SILVER_SLOT = 22;
     private static final int REROLL_SLOT = 26;
 
@@ -100,11 +102,13 @@ final class ShopMenu {
 
     private final DungeonApi api;
     private final WeaponArsenal arsenal;
+    private final ShopArmor armor;
     private final Map<UUID, ShopStock> stocks = new HashMap<>();
 
-    ShopMenu(DungeonApi api, WeaponArsenal arsenal) {
+    ShopMenu(DungeonApi api, WeaponArsenal arsenal, ShopArmor armor) {
         this.api = api;
         this.arsenal = arsenal;
+        this.armor = armor;
     }
 
     static boolean isShopWindow(@Nullable InventoryHolder holder) {
@@ -134,6 +138,7 @@ final class ShopMenu {
         Random random = new Random(seed);
         rollWeapons(player, stock, random);
         rollConsumable(stock, random);
+        stock.armor = armor.next(player, stock.depth);
         if (Services.powerUps != null) {
             stock.power = Services.powerUps.rollOffer(player, random, stock.depth);
         }
@@ -196,6 +201,7 @@ final class ShopMenu {
             case ShopStock.HEAL -> Services.consumables != null && stock.heal > 0;
             case ShopStock.CONSUMABLE -> Services.consumables != null && stock.consumable != null && stock.consumableLeft > 0;
             case ShopStock.POWER -> Services.powerUps != null && stock.power != null && !stock.powerSold;
+            case ShopStock.ARMOR -> stock.armor != null && !stock.armorSold;
             default -> false;
         };
     }
@@ -209,6 +215,7 @@ final class ShopMenu {
             case ShopStock.HEAL -> Depth.price(HEAL_PRICE, stock.depth);
             case ShopStock.CONSUMABLE -> Depth.price(
                     CONSUMABLE_PRICE[Services.consumables.rarity(stock.consumable).ordinal()], stock.depth);
+            case ShopStock.ARMOR -> Depth.price(stock.armor.price, stock.depth);
             default -> Depth.price(POWER_PRICE * Math.pow(POWER_RARITY_FACTOR, stock.power.rarityStep()), stock.depth);
         };
     }
@@ -253,9 +260,9 @@ final class ShopMenu {
         return silver < cost ? "은화가 " + (cost - silver) + " 모자라요" : null;
     }
 
-    /** Weapons, power-ups and anything worth half the player's silver or more are asked about once more. */
+    /** Weapons, armour, power-ups and anything worth half the player's silver or more are asked about once more. */
     private boolean needsConfirm(Player player, int entry, int cost) {
-        return isWeapon(entry) || entry == ShopStock.POWER || cost * 2 >= api.silver(player);
+        return isWeapon(entry) || entry == ShopStock.POWER || entry == ShopStock.ARMOR || cost * 2 >= api.silver(player);
     }
 
     // ---- the shop window ----------------------------------------------------------------
@@ -281,7 +288,10 @@ final class ShopMenu {
         }
         inventory.setItem(HEAL_SLOT, shelf(player, stock, ShopStock.HEAL));
         inventory.setItem(CONSUMABLE_SLOT, shelf(player, stock, ShopStock.CONSUMABLE));
+        inventory.setItem(ARMOR_SLOT, shelf(player, stock, ShopStock.ARMOR));
         inventory.setItem(POWER_SLOT, shelf(player, stock, ShopStock.POWER));
+        inventory.setItem(WORN_SLOT, extend(armor.tier(player).icon(), null, List.of(Component.empty(),
+                line("지금 입은 갑옷이에요.", NamedTextColor.GRAY))));
 
         int tradeIn = arsenal.tradeIn(player);
         inventory.setItem(CURRENT_SLOT, extend(arsenal.spec(player).item(), null, List.of(Component.empty(),
@@ -305,7 +315,8 @@ final class ShopMenu {
         if (!available(stock, entry)) {
             boolean soldOut = isWeapon(entry) || (entry == ShopStock.HEAL && Services.consumables != null)
                     || (entry == ShopStock.CONSUMABLE && stock.consumable != null)
-                    || (entry == ShopStock.POWER && stock.powerSold);
+                    || (entry == ShopStock.POWER && stock.powerSold)
+                    || (entry == ShopStock.ARMOR && stock.armorSold);
             return soldOut ? icon(Material.GRAY_STAINED_GLASS_PANE, "다 팔렸어요", NamedTextColor.GRAY) : filler();
         }
         boolean sale = stock.discount == entry;
@@ -320,6 +331,10 @@ final class ShopMenu {
         } else if (entry == ShopStock.POWER) {
             item = stock.power.icon(player).clone();
             lore.add(line("사면 바로 파워업 목록에 더해져요", NamedTextColor.GRAY));
+        } else if (entry == ShopStock.ARMOR) {
+            item = stock.armor.icon();
+            ShopArmor.Tier worn = armor.tier(player);
+            lore.add(line("지금 입은 " + worn.label + "(−" + worn.percent() + "%)과 바뀌어요", NamedTextColor.GRAY));
         } else {
             item = consumableItem(stock, entry);
             lore.add(line("재고 " + (entry == ShopStock.HEAL ? stock.heal : stock.consumableLeft) + "개", NamedTextColor.GRAY));
@@ -348,6 +363,7 @@ final class ShopMenu {
             case HEAL_SLOT -> ShopStock.HEAL;
             case CONSUMABLE_SLOT -> ShopStock.CONSUMABLE;
             case POWER_SLOT -> ShopStock.POWER;
+            case ARMOR_SLOT -> ShopStock.ARMOR;
             default -> -1;
         };
     }
@@ -403,8 +419,9 @@ final class ShopMenu {
     // ---- the confirmation ---------------------------------------------------------------
 
     private void openConfirm(Player player, ShopStock stock, int entry) {
-        // Discount tokens are for weapons and power-ups.
-        boolean tokenOffered = (isWeapon(entry) || entry == ShopStock.POWER) && Services.treasures != null
+        // Discount tokens are for weapons, armour and power-ups.
+        boolean tokenOffered = (isWeapon(entry) || entry == ShopStock.POWER || entry == ShopStock.ARMOR)
+                && Services.treasures != null
                 && Services.treasures.discountTokens(player) > 0;
         ConfirmHolder holder = new ConfirmHolder(stock, entry, tokenOffered);
         Inventory inventory = Bukkit.createInventory(holder, InventoryType.HOPPER, Component.text("살까요?"));
@@ -485,6 +502,11 @@ final class ShopMenu {
             }
             api.refreshIndicator(player);
             api.info(player, "파워업: " + offer.name() + " (" + paid + ")");
+        } else if (entry == ShopStock.ARMOR) {
+            ShopArmor.Tier tier = stock.armor;
+            stock.armorSold = true;
+            armor.equip(player, tier);
+            api.info(player, "새 갑옷: " + tier.label + ", 받는 피해 −" + tier.percent() + "% (" + paid + ")");
         } else {
             int left = api.giveConsumable(player, consumableItem(stock, entry));
             if (left > 0) {

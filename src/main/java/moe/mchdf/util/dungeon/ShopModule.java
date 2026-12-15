@@ -47,12 +47,14 @@ final class ShopModule implements DungeonModule, Listener {
 
     private final DungeonApi api;
     private final WeaponArsenal arsenal;
+    private final ShopArmor armor;
     private final ShopMenu menu;
 
     ShopModule(DungeonApi api) {
         this.api = api;
         this.arsenal = new WeaponArsenal(api);
-        this.menu = new ShopMenu(api, arsenal);
+        this.armor = new ShopArmor(api);
+        this.menu = new ShopMenu(api, arsenal, armor);
         Services.weapons = arsenal;
         Services.handlers.put(RoomType.SHOP, new RoomHandler() {
             @Override
@@ -289,6 +291,12 @@ final class ShopModule implements DungeonModule, Listener {
         }
     }
 
+    /** Everyone starts an entry in the first armour tier. */
+    @Override
+    public void onEnter(DungeonRun run, Player player, PlayerState state) {
+        armor.equip(player, ShopArmor.Tier.LEATHER);
+    }
+
     @Override
     public void onDown(DungeonRun run, Player player, PlayerState state) {
         closeWindow(player);
@@ -299,11 +307,13 @@ final class ShopModule implements DungeonModule, Listener {
         closeWindow(player);
         menu.forget(player.getUniqueId());
         arsenal.forget(player);
+        armor.forget(player);
     }
 
     @Override
     public void shutdown() {
         menu.clear();
         arsenal.shutdown();
+        armor.clear();
     }
 }
