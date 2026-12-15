@@ -7,8 +7,9 @@ import java.util.List;
 
 /**
  * The five weapon families and their numbers per tier (index 0 is tier 1 낡은, 3 is tier 4 전승의). Damage is in
- * half hearts. Melee families get their damage and attack speed as attribute modifiers on the item; bows and
- * crossbows multiply what their arrow deals, a thrown trident multiplies the vanilla 8.
+ * half hearts. Melee families get their damage and attack speed as attribute modifiers on the item; bows
+ * multiply what their arrow deals, a thrown trident multiplies the vanilla 8, and the resonance cannon's
+ * sound wave deals the table's number to everything on its line ({@link WeaponResonance}).
  */
 enum WeaponFamily {
     SWORD("sword", "검",
@@ -23,13 +24,15 @@ enum WeaponFamily {
     BOW("bow", "활",
             new Material[]{Material.BOW, Material.BOW, Material.BOW, Material.BOW},
             new double[]{6, 8, 10, 12}, 0, new double[]{1.0, 1.3, 1.6, 2.0}),
-    CROSSBOW("crossbow", "쇠뇌",
-            new Material[]{Material.CROSSBOW, Material.CROSSBOW, Material.CROSSBOW, Material.CROSSBOW},
-            new double[]{9, 11, 13.5, 16.5}, 0, new double[]{1.0, 1.25, 1.5, 1.85});
+    RESONANCE("resonance", "공명포",
+            new Material[]{Material.ECHO_SHARD, Material.ECHO_SHARD, Material.ECHO_SHARD, Material.ECHO_SHARD},
+            new double[]{9, 11, 13.5, 16.5}, 0, new double[]{1.0, 1.0, 1.0, 1.0});
 
     static final int TIERS = 4;
     /** Loyalty on every trident. */
     static final int LOYALTY = 3;
+    /** Ticks a resonance cannon must be held charging before it fires, per tier. */
+    private static final int[] CHARGE_TICKS = {25, 21, 18, 15};
 
     /** The id other modules see ({@link Services.WeaponOffer#family()}). */
     final String id;
@@ -37,7 +40,7 @@ enum WeaponFamily {
     private final Material[] materials;
     /** Damage of one hit: the melee attribute, or about what a full shot deals. */
     private final double[] power;
-    /** Attacks per second of a melee family; 0 for bows and crossbows, which keep the vanilla value. */
+    /** Attacks per second of a melee family; 0 for the ranged ones, which keep the vanilla value. */
     final double attackSpeed;
     /** Factor on a projectile's damage, or null for a family that only hits in melee. */
     private final double @Nullable [] rangedFactor;
@@ -70,19 +73,24 @@ enum WeaponFamily {
         return attackSpeed > 0;
     }
 
-    /** Bows, crossbows and tridents send a projectile. */
+    /** Bows, tridents and the resonance cannon hit from afar. */
     boolean ranged() {
         return rangedFactor != null;
     }
 
-    /** Bows and crossbows need the one arrow in the locked slot. */
+    /** Bows need the one arrow in the locked slot. */
     boolean usesArrows() {
-        return this == BOW || this == CROSSBOW;
+        return this == BOW;
     }
 
-    /** Quick Charge level of a crossbow of this tier (0 to 3); 0 for the other families. */
-    int quickCharge(int tier) {
-        return this == CROSSBOW ? tier - 1 : 0;
+    /** The resonance cannon goes through everything on its line, so a piercing trait means nothing to it. */
+    boolean piercesAll() {
+        return this == RESONANCE;
+    }
+
+    /** Ticks of charging before a resonance cannon of this tier fires; 0 for the other families. */
+    int chargeTicks(int tier) {
+        return this == RESONANCE ? CHARGE_TICKS[tier - 1] : 0;
     }
 
     static @Nullable WeaponFamily byId(@Nullable String id) {
@@ -95,6 +103,6 @@ enum WeaponFamily {
     }
 
     static List<String> ids() {
-        return List.of(SWORD.id, AXE.id, BOW.id, CROSSBOW.id, TRIDENT.id);
+        return List.of(SWORD.id, AXE.id, BOW.id, RESONANCE.id, TRIDENT.id);
     }
 }

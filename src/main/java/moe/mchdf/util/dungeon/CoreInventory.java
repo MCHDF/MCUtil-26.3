@@ -1,6 +1,5 @@
 package moe.mchdf.util.dungeon;
 
-import io.papermc.paper.event.entity.EntityLoadCrossbowEvent;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.sound.Sound;
 import org.bukkit.Bukkit;
@@ -282,15 +281,6 @@ final class CoreInventory implements Listener {
             if (event.getProjectile() instanceof AbstractArrow arrow) {
                 arrow.setPickupStatus(AbstractArrow.PickupStatus.DISALLOWED);
             }
-            Bukkit.getScheduler().runTask(manager.plugin(), player::updateInventory);
-        }
-    }
-
-    /** The Infinity enchantment doesn't work on crossbows, so loading one is kept from taking the arrow here. */
-    @EventHandler(ignoreCancelled = true)
-    public void onLoadCrossbow(EntityLoadCrossbowEvent event) {
-        if (event.getEntity() instanceof Player player && manager.inRun(player)) {
-            event.setConsumeItem(false);
             Bukkit.getScheduler().runTask(manager.plugin(), player::updateInventory);
         }
     }

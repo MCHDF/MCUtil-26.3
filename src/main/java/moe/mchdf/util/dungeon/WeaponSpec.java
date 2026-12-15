@@ -183,7 +183,7 @@ final class WeaponSpec implements Services.WeaponOffer {
         return base == 0 ? 0 : Depth.price(base, depth);
     }
 
-    /** "명장의 도끼 · 출혈", "전승의 쇠뇌 · 관통 II". */
+    /** "명장의 도끼 · 출혈", "전승의 활 · 관통 II". */
     @Override
     public String name() {
         StringBuilder name = new StringBuilder(TIER_NAMES[tier - 1]).append(' ').append(family.label);
@@ -206,10 +206,15 @@ final class WeaponSpec implements Services.WeaponOffer {
             case TRIDENT -> "근접 " + number(power()) + " · 던지기 ×" + number(rangedFactor()) + " · 공격 속도 "
                     + number(family.attackSpeed) + " · 충성 III";
             case BOW -> "화살 피해 ×" + number(rangedFactor()) + " (약 " + number(power()) + ")";
-            case CROSSBOW -> "화살 피해 ×" + number(rangedFactor()) + " (약 " + number(power()) + ")"
-                    + (family.quickCharge(tier) > 0 ? " · 빠른 장전 " + "I".repeat(family.quickCharge(tier)) : "");
+            case RESONANCE -> "음파 피해 " + number(power()) + " · 충전 " + number(family.chargeTicks(tier) / 20.0)
+                    + "초 · 사거리 " + number(WeaponResonance.RANGE);
         };
         lore.add(line(numbers, NamedTextColor.WHITE));
+        if (family == WeaponFamily.RESONANCE) {
+            lore.add(line("우클릭으로 모았다가 떼면 일직선 음파를 쏴요. 경로의 적을 모두 뚫어요.", NamedTextColor.GRAY));
+            lore.add(line("잔향: " + number(WeaponResonance.ECHO_DELAY_TICKS / 20.0) + "초 뒤 같은 자리에 "
+                    + Math.round(WeaponResonance.ECHO_FRACTION * 100) + "% 음파가 한 번 더", NamedTextColor.LIGHT_PURPLE));
+        }
         for (WeaponTrait trait : traits) {
             lore.add(line(trait.describe(strength()), NamedTextColor.AQUA));
         }
@@ -235,15 +240,15 @@ final class WeaponSpec implements Services.WeaponOffer {
             if (family == WeaponFamily.TRIDENT) {
                 meta.addEnchant(Enchantment.LOYALTY, WeaponFamily.LOYALTY, true);
             }
-            if (family.quickCharge(tier) > 0) {
-                meta.addEnchant(Enchantment.QUICK_CHARGE, family.quickCharge(tier), true);
-            }
             // The glint tells the tiers of look-alike weapons apart, so the enchantments must not add their own.
             meta.setEnchantmentGlintOverride(tier >= TRAIT_TIER);
             meta.addItemFlags(ItemFlag.HIDE_ATTRIBUTES, ItemFlag.HIDE_ENCHANTS, ItemFlag.HIDE_UNBREAKABLE);
             meta.getPersistentDataContainer().set(DungeonItems.TAG, PersistentDataType.STRING, "weapon");
             meta.getPersistentDataContainer().set(KEY, PersistentDataType.STRING, encode());
         });
+        if (family == WeaponFamily.RESONANCE) {
+            WeaponResonance.makeChargeable(item);
+        }
         return item;
     }
 

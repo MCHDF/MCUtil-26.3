@@ -33,7 +33,7 @@ final class DungeonItems {
     static final int INDICATOR_SLOT = 6;
     static final int BAG_SLOT = 7;
     static final int GIVE_UP_SLOT = 8;
-    /** A locked upper slot holding the one arrow bows and crossbows need. */
+    /** A locked upper slot holding the one arrow a bow needs. */
     static final int ARROW_SLOT = 9;
 
     private DungeonItems() {

@@ -25,6 +25,11 @@ final class DungeonKeys {
      * string. The tag says the kind ("consumable", "weapon", "relic", ...); this says which.
      */
     static final NamespacedKey ITEM_ID = new NamespacedKey("mcutil", "dungeon_item_id");
+    /**
+     * On the unseen arrow a resonance cannon's sound wave hits through (see {@link WeaponResonance}): "wave"
+     * for the shot, "echo" for its echo. A string.
+     */
+    static final NamespacedKey RESONANCE = new NamespacedKey("mcutil", "dungeon_resonance");
 
     private DungeonKeys() {
     }

@@ -91,12 +91,14 @@ final class PowerEffects {
     static final double SPLIT_ANGLE_DEGREES = 8;
     static final double SPLIT_SIDE_DAMAGE = 0.50;
     static final int SPLIT_ARROW_LIFE_TICKS = 100;
-    static final int PIERCE_LEVEL = 3;
-    static final double PIERCE_DAMAGE_PER_HIT = 0.15;
     static final double TIDAL_RADIUS = 2.5;
     static final double TIDAL_DAMAGE = 0.50;
     static final int TIDAL_SLOW_TICKS = 40;
+    static final double BURST_RADIUS = 2.5;
+    static final double BURST_BASE = 0.35;
+    static final double BURST_PER_STACK = 0.20;
     static final double THORN_ARMOR_BONUS = 0.40;
+    static final int CLIFF_EDGE_TICKS = 200;
 
     // ---- 마력 사격 ------------------------------------------------------------------------------
     static final double ARCANE_BLAST_RADIUS = 2.5;
@@ -114,14 +116,11 @@ final class PowerEffects {
 
     /** The custom effects of 마력 사격, one rolled per proc. */
     enum Arcane { BLAST, FROST, SPARK, BLEED, MARK }
-    static final int CLIFF_EDGE_TICKS = 200;
 
     /** On a mob hit by this module's extra damage: 0 for a direct effect, n for the nth step of a kill chain. */
     private static final NamespacedKey CHAIN = new NamespacedKey("mcutil", "power_chain");
     /** On a side arrow of 분열 화살. */
     private static final NamespacedKey SPLIT = new NamespacedKey("mcutil", "power_split");
-    /** On a bolt of 관통 볼트: how many mobs it has gone through. */
-    private static final NamespacedKey PIERCED = new NamespacedKey("mcutil", "power_pierced");
     private static final NamespacedKey SHIELD_MODIFIER = new NamespacedKey("mcutil", "power_shield");
 
     private final PowerModule module;
@@ -143,6 +142,10 @@ final class PowerEffects {
 
     static double explosionFraction(int stacks) {
         return EXPLOSION_BASE + EXPLOSION_PER_STACK * (stacks - 1);
+    }
+
+    static double burstFraction(int stacks) {
+        return BURST_BASE + BURST_PER_STACK * (stacks - 1);
     }
 
     static int cloudSeconds(int stacks) {
@@ -178,11 +181,6 @@ final class PowerEffects {
             PersistentDataContainer data = hit.projectile.getPersistentDataContainer();
             if (data.has(SPLIT, PersistentDataType.BOOLEAN)) {
                 hit.damage *= SPLIT_SIDE_DAMAGE;
-            }
-            Integer pierced = data.get(PIERCED, PersistentDataType.INTEGER);
-            if (pierced != null) {
-                hit.damage *= 1 + PIERCE_DAMAGE_PER_HIT * pierced;
-                data.set(PIERCED, PersistentDataType.INTEGER, pierced + 1);
             }
         }
         if (marked(victim)) {
@@ -226,6 +224,12 @@ final class PowerEffects {
                 && api.random().nextDouble() < PowerType.ARCANE_CHANCE * arcane) {
             Arcane kind = Arcane.values()[api.random().nextInt(Arcane.values().length)];
             later(1, attacker, run, () -> arcane(attacker, run, victim, kind));
+        }
+        int burst = ps.count(PowerType.RESONANT_BURST);
+        if (burst > 0 && hit.damage > 0 && hit.projectile != null && "echo".equals(
+                hit.projectile.getPersistentDataContainer().get(DungeonKeys.RESONANCE, PersistentDataType.STRING))) {
+            Location at = victim.getLocation();
+            later(1, attacker, run, () -> resonantBurst(attacker, run, victim, at, burst));
         }
         if (hit.melee() && ps.has(PowerType.AXE_SLAM) && "axe".equals(module.family(attacker))
                 && attacker.getFallDistance() > SLAM_FALL_DISTANCE && now >= ps.slamReady) {
@@ -301,6 +305,24 @@ final class PowerEffects {
                 marks.put(victim.getUniqueId(), now + ARCANE_MARK_TICKS);
                 DisplayFx.burst(chest, Material.ENDER_EYE, 5, 0.6, 0.35f);
                 world.playSound(feet, Sound.BLOCK_AMETHYST_BLOCK_RESONATE, 1f, 1.4f);
+            }
+        }
+    }
+
+    /** 공명 폭발: an echo of the resonance cannon bursts where it caught a mob and hits the mobs around it. */
+    private void resonantBurst(Player attacker, DungeonRun run, LivingEntity source, Location at, int stacks) {
+        World world = at.getWorld();
+        Location chest = at.clone().add(0, 1, 0);
+        DisplayFx.shockwave(at, BURST_RADIUS, Material.AMETHYST_BLOCK, Color.fromRGB(0xB57BFF));
+        DisplayFx.burst(chest, Material.AMETHYST_SHARD, 8, 1.2, 0.35f);
+        DisplayFx.burst(chest, Material.ECHO_SHARD, 4, 0.9, 0.3f);
+        world.spawnParticle(Particle.SONIC_BOOM, chest, 1, 0, 0, 0, 0);
+        world.playSound(at, Sound.BLOCK_AMETHYST_CLUSTER_BREAK, 1f, 0.7f);
+        world.playSound(at, Sound.ENTITY_WARDEN_SONIC_BOOM, 0.35f, 2f);
+        double amount = api.weaponPower(attacker) * burstFraction(stacks);
+        for (LivingEntity mob : mobsNear(run, at, BURST_RADIUS, MAX_TARGETS)) {
+            if (!mob.equals(source)) {
+                extraDamage(attacker, mob, amount, 0);
             }
         }
     }
@@ -632,18 +654,11 @@ final class PowerEffects {
         }
     }
 
-    // ---- bow, crossbow, trident -----------------------------------------------------------------
+    // ---- bow, trident -----------------------------------------------------------------------------
 
-    /** A shot of the player's bow or crossbow: side arrows for a full draw, piercing for a bolt. */
-    void shoot(Player player, DungeonRun run, PowerState ps, AbstractArrow arrow, boolean crossbow) {
+    /** A shot of the player's bow: side arrows for a full draw. */
+    void shoot(Player player, DungeonRun run, PowerState ps, AbstractArrow arrow) {
         String family = module.family(player);
-        if (crossbow) {
-            if (ps.has(PowerType.PIERCING_BOLT) && "crossbow".equals(family)) {
-                arrow.setPierceLevel(Math.max(arrow.getPierceLevel(), PIERCE_LEVEL));
-                arrow.getPersistentDataContainer().set(PIERCED, PersistentDataType.INTEGER, 0);
-            }
-            return;
-        }
         int split = ps.count(PowerType.SPLIT_ARROW);
         if (split == 0 || !"bow".equals(family) || !arrow.isCritical()) {
             return;

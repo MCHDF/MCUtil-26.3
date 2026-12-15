@@ -272,7 +272,105 @@ final class DisplayFx {
         }
     }
 
+    /**
+     * A ring of item sprites standing across {@code axis} (the line a sound wave travels), that springs out
+     * from a quarter of the radius to the full radius and fades. The sprites move as entities, not by their
+     * translation, because a billboard turns the translation with the sprite.
+     */
+    static void ring(Location center, Vector axis, double radius, Material item, int count, float size, int delay) {
+        Vector[] basis = across(axis);
+        ItemStack stack = new ItemStack(item);
+        double turn = random(0, Math.PI * 2);
+        later(delay, () -> {
+            for (int i = 0; i < count; i++) {
+                double angle = turn + Math.PI * 2 * i / count;
+                Vector offset = basis[0].clone().multiply(Math.cos(angle)).add(basis[1].clone().multiply(Math.sin(angle)));
+                Location from = plain(center).add(offset.clone().multiply(radius * 0.25));
+                Location to = plain(center).add(offset.clone().multiply(radius));
+                ItemDisplay sprite = itemSprite(from, stack, size * 0.6f, null);
+                expire(sprite, LEAD + 9);
+                later(LEAD, () -> {
+                    if (sprite.isValid()) {
+                        sprite.setTeleportDuration(5);
+                        sprite.teleport(to);
+                        morph(sprite, sprite(new Vector3f(), size), 3);
+                    }
+                });
+                later(LEAD + 4, () -> morph(sprite, sprite(new Vector3f(), 0.02f), 5));
+            }
+        });
+    }
+
+    /** Two unit vectors at right angles to the axis and to each other. */
+    static Vector[] across(Vector axis) {
+        Vector forward = axis.clone().normalize();
+        Vector helper = Math.abs(forward.getY()) > 0.95 ? new Vector(1, 0, 0) : new Vector(0, 1, 0);
+        Vector right = forward.clone().crossProduct(helper).normalize();
+        Vector up = right.clone().crossProduct(forward).normalize();
+        return new Vector[]{right, up};
+    }
+
     // ---- effects the caller keeps -------------------------------------------------------
+
+    /**
+     * An item sprite facing the viewer that the caller moves about (with {@link Entity#teleport}, smoothed over
+     * {@code smoothing} ticks) and ends with {@link #fling}, {@link #fade} or {@link #remove}.
+     */
+    static ItemDisplay orb(Location at, Material item, float size, @Nullable Color glow, int smoothing) {
+        ItemDisplay display = itemSprite(at, new ItemStack(item), size, glow);
+        display.setTeleportDuration(Math.clamp(smoothing, 0, 59));
+        LIVE.add(display);
+        return display;
+    }
+
+    /** Resizes an {@link #orb} over the ticks, and lights its glow up or puts it out. */
+    static void reshape(ItemDisplay display, float size, @Nullable Color glow, int ticks) {
+        if (!display.isValid()) {
+            return;
+        }
+        morph(display, sprite(new Vector3f(), size), ticks);
+        display.setGlowing(glow != null);
+        if (glow != null) {
+            display.setGlowColorOverride(glow);
+        }
+    }
+
+    /** Sends an {@link #orb} flying to the spot, shrinking on the way, and removes it there. */
+    static void fling(ItemDisplay display, Location to, int ticks) {
+        if (!display.isValid()) {
+            remove(display);
+            return;
+        }
+        display.setTeleportDuration(Math.clamp(ticks, 1, 59));
+        display.teleport(plain(to));
+        morph(display, sprite(new Vector3f(), 0.05f), ticks);
+        later(ticks + 1, () -> remove(display));
+    }
+
+    /** Shrinks an {@link #orb} away and removes it. */
+    static void fade(ItemDisplay display, int ticks) {
+        if (!display.isValid()) {
+            remove(display);
+            return;
+        }
+        morph(display, sprite(new Vector3f(), 0.01f), ticks);
+        later(ticks + 1, () -> remove(display));
+    }
+
+    private static ItemDisplay itemSprite(Location at, ItemStack stack, float size, @Nullable Color glow) {
+        return at.getWorld().spawn(plain(at), ItemDisplay.class, display -> {
+            display.setPersistent(false);
+            display.setItemStack(stack);
+            display.setBillboard(Display.Billboard.CENTER);
+            display.setBrightness(FULL_BRIGHT);
+            display.setShadowRadius(0);
+            display.setTransformation(sprite(new Vector3f(), size));
+            if (glow != null) {
+                display.setGlowing(true);
+                display.setGlowColorOverride(glow);
+            }
+        });
+    }
 
     /**
      * A patch of the block lying on the floor, an eight-pointed star inside the radius, that grows in. The

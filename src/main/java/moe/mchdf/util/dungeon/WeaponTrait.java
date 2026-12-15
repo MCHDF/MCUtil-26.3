@@ -45,7 +45,7 @@ enum WeaponTrait {
 
     final String id;
     final String label;
-    /** Only for families that send a projectile (bow, crossbow, thrown trident). */
+    /** Only for families that hit from afar (bow, thrown trident, resonance cannon). */
     final boolean rangedOnly;
 
     WeaponTrait(String id, String label, boolean rangedOnly) {
@@ -55,6 +55,9 @@ enum WeaponTrait {
     }
 
     boolean fits(WeaponFamily family) {
+        if (this == PIERCE && family.piercesAll()) {
+            return false;
+        }
         return !rangedOnly || family.ranged();
     }
 

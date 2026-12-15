@@ -180,7 +180,7 @@ final class Services {
         /** The weapon as it will sit in hotbar slot 1 (name, lore, attributes). */
         ItemStack item();
 
-        /** "sword", "axe", "bow", "crossbow" or "trident". */
+        /** "sword", "axe", "bow", "resonance" or "trident". */
         String family();
 
         /** 1 낡은, 2 벼린, 3 명장의, 4 전승의. */
@@ -193,7 +193,7 @@ final class Services {
     }
 
     interface Weapons {
-        /** Entry: a random family at tier 1 into hotbar slot 1 (with what a bow or crossbow needs to fire). */
+        /** Entry: a random family at tier 1 into hotbar slot 1 (with the arrow a bow needs to fire). */
         void giveStarting(Player player);
 
         /** Puts the player's current weapon back into slot 1 if it is missing (a trident that never returned). */

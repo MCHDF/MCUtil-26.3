@@ -713,7 +713,7 @@ final class PowerModule implements DungeonModule, Listener, Services.PowerUps {
         PowerState ps = fighter(player);
         DungeonRun run = api.run(player);
         if (ps != null && run != null) {
-            effects.shoot(player, run, ps, arrow, arrow.isShotFromCrossbow());
+            effects.shoot(player, run, ps, arrow);
         }
     }
 

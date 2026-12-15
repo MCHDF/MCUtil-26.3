@@ -111,7 +111,7 @@ enum FateCard {
             case BLOOD_THIRST -> "몹을 처치하면 체력 " + number(a * scale) + " 회복";
             case SECOND_BREATH -> "죽을 피해를 한 번 버텨요 (체력 " + number(a * scale) + " 남음)";
             case LUCKY_EYE -> "몹의 소모품 드랍 확률 +" + number(a * scale * 100) + "%p";
-            case QUICK_HANDS -> "근접 공격 속도 +" + x + ", 활·쇠뇌 화살 피해 +" + y;
+            case QUICK_HANDS -> "근접 공격 속도 +" + x + ", 활·공명포 피해 +" + y;
             case ROOM_SWEEPER -> "방을 클리어할 때마다 체력 " + number(a * scale) + " 회복";
             case GLASS_BLADE -> "공격력 +" + x + ", 받는 피해 +" + y;
             case GREEDY_HAND -> "은화 획득 +" + x + ", 최대 체력 −" + number(b * scale);

@@ -1,6 +1,6 @@
 package moe.mchdf.util.dungeon;
 
-import io.papermc.paper.event.entity.EntityLoadCrossbowEvent;
+import io.papermc.paper.event.player.PlayerStopUsingItemEvent;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
@@ -52,12 +52,14 @@ final class ShopModule implements DungeonModule, Listener {
     private final WeaponArsenal arsenal;
     private final ShopArmor armor;
     private final ShopMenu menu;
+    private final WeaponResonance resonance;
 
     ShopModule(DungeonApi api) {
         this.api = api;
         this.arsenal = new WeaponArsenal(api);
         this.armor = new ShopArmor(api);
         this.menu = new ShopMenu(api, arsenal, armor);
+        this.resonance = new WeaponResonance(api);
         Services.weapons = arsenal;
         Services.handlers.put(RoomType.SHOP, new RoomHandler() {
             @Override
@@ -213,10 +215,16 @@ final class ShopModule implements DungeonModule, Listener {
         }
     }
 
-    // ---- bows, crossbows and tridents ---------------------------------------------------
+    // ---- bows, tridents and the resonance cannon ---------------------------------------
+
+    /** Letting go of a charging resonance cannon fires it. */
+    @EventHandler
+    public void onStopUsing(PlayerStopUsingItemEvent event) {
+        resonance.release(event);
+    }
 
     /**
-     * Bows and crossbows never use up the one arrow, and what they shoot carries the weapon's tier and traits.
+     * Bows never use up the one arrow, and what they shoot carries the weapon's tier and traits.
      * A bow has taken its arrow before this event and the server never reads {@code setConsumeItem} for it,
      * so the arrow is put back here; a cancelled shot has taken it as well.
      */
@@ -229,15 +237,6 @@ final class ShopModule implements DungeonModule, Listener {
             }
             event.setConsumeItem(false);
             arsenal.shot(event.getBow(), event.getProjectile());
-            resend(player);
-        }
-    }
-
-    /** Infinity does nothing on a crossbow, so loading one is kept from taking the arrow here. */
-    @EventHandler(ignoreCancelled = true)
-    public void onLoadCrossbow(EntityLoadCrossbowEvent event) {
-        if (event.getEntity() instanceof Player player && api.run(player) != null) {
-            event.setConsumeItem(false);
             resend(player);
         }
     }
@@ -323,12 +322,14 @@ final class ShopModule implements DungeonModule, Listener {
     @Override
     public void onDown(DungeonRun run, Player player, PlayerState state) {
         closeWindow(player);
+        resonance.cancel(player);
     }
 
     @Override
     public void onLeave(DungeonRun run, Player player, PlayerState state) {
         closeWindow(player);
         menu.forget(player.getUniqueId());
+        resonance.cancel(player);
         arsenal.forget(player);
         armor.forget(player);
     }
@@ -337,6 +338,7 @@ final class ShopModule implements DungeonModule, Listener {
     public void shutdown() {
         menu.clear();
         arsenal.shutdown();
+        resonance.shutdown();
         armor.clear();
     }
 }

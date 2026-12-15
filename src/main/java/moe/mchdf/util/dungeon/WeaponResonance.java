@@ -1,0 +1,392 @@
+package moe.mchdf.util.dungeon;
+
+import io.papermc.paper.datacomponent.DataComponentTypes;
+import io.papermc.paper.datacomponent.item.Consumable;
+import io.papermc.paper.datacomponent.item.consumable.ItemUseAnimation;
+import io.papermc.paper.event.player.PlayerStopUsingItemEvent;
+import net.kyori.adventure.key.Key;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import org.bukkit.Bukkit;
+import org.bukkit.Color;
+import org.bukkit.FluidCollisionMode;
+import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.Particle;
+import org.bukkit.Sound;
+import org.bukkit.World;
+import org.bukkit.block.Block;
+import org.bukkit.damage.DamageSource;
+import org.bukkit.damage.DamageType;
+import org.bukkit.entity.AbstractArrow;
+import org.bukkit.entity.Arrow;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.ItemDisplay;
+import org.bukkit.entity.LivingEntity;
+import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.persistence.PersistentDataType;
+import org.bukkit.scheduler.BukkitTask;
+import org.bukkit.util.BoundingBox;
+import org.bukkit.util.RayTraceResult;
+import org.bukkit.util.Vector;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * 공명포, the resonance cannon: held right click charges it, letting go once it is charged sends a straight
+ * sound wave that goes through every mob on its line and stops at walls. Half a second later an echo runs the
+ * same line again at half the damage.
+ *
+ * <p>The item is an echo shard made usable like a bow ({@link #makeChargeable}): the client then holds it up
+ * and reports when it is let go. The wave hits through an unseen arrow that lives only while the damage is
+ * dealt, so the core counts it as a ranged weapon hit and every hook (traits, power-ups, cards) runs for it.
+ * The arrow is tagged with {@link DungeonKeys#RESONANCE}.
+ *
+ * <p>Everything shown is display entities: shards circling in front of the player while it charges, rings
+ * that spring out along the wave, a glowing beam and bursts of shards where it hits.
+ */
+final class WeaponResonance {
+
+    static final double RANGE = 10;
+    static final int ECHO_DELAY_TICKS = 10;
+    static final double ECHO_FRACTION = 0.5;
+    /** How far outside a mob's box the wave still catches it. */
+    private static final double WAVE_RADIUS = 0.35;
+    private static final int MAX_TARGETS = 16;
+
+    private static final int ORBS = 5;
+    private static final double ORBIT_AHEAD = 1.1;
+    private static final double ORBIT_DROP = 0.2;
+    private static final Color WAVE_GLOW = Color.fromRGB(0x29DFEB);
+    private static final Color ECHO_GLOW = Color.fromRGB(0xB57BFF);
+    private static final Key SILENT = Key.key("minecraft", "intentionally_empty");
+    /** Long enough that holding the item never finishes "using" it. */
+    private static final float NEVER_SECONDS = 3600;
+
+    /** One player's charge: the shards circling in front of them. */
+    private static final class Charge {
+        final List<ItemDisplay> orbs = new ArrayList<>();
+        double spin;
+        boolean ready;
+    }
+
+    private final DungeonApi api;
+    private final Map<UUID, Charge> charges = new HashMap<>();
+    private final BukkitTask task;
+
+    WeaponResonance(DungeonApi api) {
+        this.api = api;
+        this.task = Bukkit.getScheduler().runTaskTimer(api.plugin(), this::tick, 1, 1);
+    }
+
+    /** Lets the item be held up like a bow, silently and without ever being eaten. */
+    static void makeChargeable(ItemStack item) {
+        item.setData(DataComponentTypes.CONSUMABLE, Consumable.consumable()
+                .consumeSeconds(NEVER_SECONDS)
+                .animation(ItemUseAnimation.BOW)
+                .sound(SILENT)
+                .hasConsumeParticles(false)
+                .build());
+        item.setData(DataComponentTypes.MAX_STACK_SIZE, 1);
+    }
+
+    private static @Nullable WeaponSpec cannon(@Nullable ItemStack item) {
+        WeaponSpec spec = WeaponSpec.of(item);
+        return spec != null && spec.family == WeaponFamily.RESONANCE ? spec : null;
+    }
+
+    // ---- charging -----------------------------------------------------------------------
+
+    private @Nullable WeaponSpec charging(Player player) {
+        if (!player.isOnline() || api.run(player) == null || api.isDown(player) || !player.hasActiveItem()) {
+            return null;
+        }
+        if (Services.powerUps != null && Services.powerUps.choosing(player)) {
+            return null;
+        }
+        return cannon(player.getActiveItem());
+    }
+
+    private void tick() {
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            WeaponSpec spec = charging(player);
+            Charge charge = charges.get(player.getUniqueId());
+            if (spec != null) {
+                if (charge == null) {
+                    charge = start(player, spec);
+                }
+                update(player, spec, charge);
+            } else if (charge != null) {
+                // Let go too early, switched away, went down: the shards scatter.
+                cancel(player);
+            }
+        }
+        charges.keySet().removeIf(id -> {
+            if (Bukkit.getPlayer(id) != null) {
+                return false;
+            }
+            charges.get(id).orbs.forEach(DisplayFx::remove);
+            return true;
+        });
+    }
+
+    private Charge start(Player player, WeaponSpec spec) {
+        Charge charge = new Charge();
+        Location center = orbitCenter(player);
+        for (int i = 0; i < ORBS; i++) {
+            charge.orbs.add(DisplayFx.orb(center, Material.ECHO_SHARD, 0.2f, null, 2));
+        }
+        charges.put(player.getUniqueId(), charge);
+        float pitch = (float) Math.clamp(1.0 * WeaponFamily.RESONANCE.chargeTicks(1) / spec.family.chargeTicks(spec.tier), 1, 2);
+        player.getWorld().playSound(player.getLocation(), Sound.ENTITY_WARDEN_SONIC_CHARGE, 0.6f, pitch);
+        return charge;
+    }
+
+    private void update(Player player, WeaponSpec spec, Charge charge) {
+        int need = spec.family.chargeTicks(spec.tier);
+        int used = player.getActiveItemUsedTime();
+        double progress = Math.clamp((double) used / need, 0, 1);
+        Location center = orbitCenter(player);
+        Vector[] basis = DisplayFx.across(player.getEyeLocation().getDirection());
+        charge.spin += 0.18 + 0.42 * progress;
+        double radius = 0.75 - 0.45 * progress;
+        for (int i = 0; i < charge.orbs.size(); i++) {
+            ItemDisplay orb = charge.orbs.get(i);
+            double angle = charge.spin + Math.PI * 2 * i / charge.orbs.size();
+            Vector offset = basis[0].clone().multiply(Math.cos(angle) * radius)
+                    .add(basis[1].clone().multiply(Math.sin(angle) * radius));
+            if (orb.isValid()) {
+                orb.teleport(center.clone().add(offset));
+            }
+        }
+        World world = player.getWorld();
+        if (!charge.ready && used >= need) {
+            charge.ready = true;
+            for (ItemDisplay orb : charge.orbs) {
+                DisplayFx.reshape(orb, 0.42f, WAVE_GLOW, 3);
+            }
+            world.playSound(center, Sound.BLOCK_AMETHYST_BLOCK_RESONATE, 1f, 1.6f);
+            world.playSound(center, Sound.BLOCK_AMETHYST_CLUSTER_BREAK, 0.7f, 1.8f);
+            world.spawnParticle(Particle.SCULK_CHARGE_POP, center, 10, 0.2, 0.2, 0.2, 0.05);
+        } else if (!charge.ready) {
+            if (used % 3 == 0) {
+                for (ItemDisplay orb : charge.orbs) {
+                    DisplayFx.reshape(orb, (float) (0.2 + 0.15 * progress), null, 3);
+                }
+            }
+            if (used % 5 == 0) {
+                world.playSound(center, Sound.BLOCK_AMETHYST_BLOCK_CHIME, 0.5f, (float) (0.7 + progress));
+            }
+        } else if (used % 4 == 0) {
+            world.spawnParticle(Particle.SCULK_CHARGE_POP, center, 2, 0.15, 0.15, 0.15, 0.01);
+        }
+        player.sendActionBar(gauge(progress));
+    }
+
+    private static Component gauge(double progress) {
+        int filled = (int) Math.round(progress * 10);
+        if (filled >= 10) {
+            return Component.text("공명 완료 · 떼면 발사", NamedTextColor.AQUA);
+        }
+        return Component.text("공명 ", NamedTextColor.GRAY)
+                .append(Component.text("■".repeat(filled), NamedTextColor.AQUA))
+                .append(Component.text("■".repeat(10 - filled), NamedTextColor.DARK_GRAY));
+    }
+
+    private static Location orbitCenter(Player player) {
+        Location eye = player.getEyeLocation();
+        return eye.clone().add(eye.getDirection().multiply(ORBIT_AHEAD)).add(0, -ORBIT_DROP, 0);
+    }
+
+    /** Ends a charge without a shot: the shards shrink away. */
+    void cancel(Player player) {
+        Charge charge = charges.remove(player.getUniqueId());
+        if (charge == null) {
+            return;
+        }
+        for (ItemDisplay orb : charge.orbs) {
+            DisplayFx.fade(orb, 4);
+        }
+        if (player.isOnline()) {
+            player.getWorld().playSound(player.getLocation(), Sound.BLOCK_AMETHYST_BLOCK_BREAK, 0.4f, 0.6f);
+            player.sendActionBar(Component.empty());
+        }
+    }
+
+    // ---- firing -------------------------------------------------------------------------
+
+    /** The player let go: a full charge fires, anything less fizzles. */
+    void release(PlayerStopUsingItemEvent event) {
+        Player player = event.getPlayer();
+        WeaponSpec spec = cannon(event.getItem());
+        if (spec == null) {
+            return;
+        }
+        DungeonRun run = api.run(player);
+        boolean able = run != null && !api.isDown(player)
+                && (Services.powerUps == null || !Services.powerUps.choosing(player));
+        if (!able || event.getTicksHeldFor() < spec.family.chargeTicks(spec.tier)) {
+            cancel(player);
+            return;
+        }
+        Charge charge = charges.remove(player.getUniqueId());
+        List<ItemDisplay> orbs = charge == null ? List.of() : charge.orbs;
+        player.sendActionBar(Component.empty());
+        fire(player, run, spec, orbs);
+    }
+
+    /** A straight line from the eyes, cut short by the first wall. */
+    private record Line(World world, Vector start, Vector direction, double length, @Nullable Block wall) {
+
+        Location at(double distance) {
+            return start.clone().add(direction.clone().multiply(distance)).toLocation(world);
+        }
+
+        Location end() {
+            return at(length);
+        }
+    }
+
+    private void fire(Player player, DungeonRun run, WeaponSpec spec, List<ItemDisplay> orbs) {
+        Location eye = player.getEyeLocation();
+        Vector direction = eye.getDirection().normalize();
+        RayTraceResult blocked = eye.getWorld().rayTraceBlocks(eye, direction, RANGE, FluidCollisionMode.NEVER, true);
+        double length = blocked == null ? RANGE : blocked.getHitPosition().distance(eye.toVector());
+        Line line = new Line(eye.getWorld(), eye.toVector(), direction, Math.max(0.5, length),
+                blocked == null ? null : blocked.getHitBlock());
+        if (line.wall() != null) {
+            // A cracked secret wall gives way to sound as it does to an arrow.
+            api.crackWall(line.wall().getLocation().add(0.5, 0.5, 0.5), 0.5);
+        }
+        int index = 0;
+        for (ItemDisplay orb : orbs) {
+            DisplayFx.fling(orb, line.at(Math.min(line.length(), 2 + index * 1.5)), 3 + index);
+            index++;
+        }
+        waveFx(player, line, false);
+        hitAlong(player, run, spec, line, false);
+        Bukkit.getScheduler().runTaskLater(api.plugin(), () -> {
+            if (player.isOnline() && api.run(player) == run && !api.isDown(player)) {
+                waveFx(player, line, true);
+                hitAlong(player, run, spec, line, true);
+            }
+        }, ECHO_DELAY_TICKS);
+    }
+
+    private void hitAlong(Player player, DungeonRun run, WeaponSpec spec, Line line, boolean echo) {
+        List<LivingEntity> targets = targets(run, line);
+        if (targets.isEmpty()) {
+            return;
+        }
+        Location from = line.at(0.3);
+        Arrow carrier = line.world().spawn(from, Arrow.class, arrow -> {
+            arrow.setPersistent(false);
+            arrow.setSilent(true);
+            arrow.setGravity(false);
+            arrow.setVisibleByDefault(false);
+            arrow.setShooter(player);
+            arrow.setPickupStatus(AbstractArrow.PickupStatus.DISALLOWED);
+            arrow.setVelocity(line.direction().clone());
+            arrow.getPersistentDataContainer().set(WeaponSpec.KEY, PersistentDataType.STRING, spec.encode());
+            arrow.getPersistentDataContainer().set(DungeonKeys.RESONANCE, PersistentDataType.STRING, echo ? "echo" : "wave");
+        });
+        double amount = spec.power() * (echo ? ECHO_FRACTION : 1);
+        // A plain player attack through the arrow: not a projectile to the vanilla rules (endermen would dodge
+        // it), and not sonic_boom, which witches shrug off. The melee checks also want the player as damager.
+        DamageSource source = DamageSource.builder(DamageType.PLAYER_ATTACK).withDirectEntity(carrier)
+                .withCausingEntity(player).build();
+        try {
+            for (LivingEntity target : targets) {
+                if (!target.isValid() || target.isDead()) {
+                    continue;
+                }
+                Location chest = target.getLocation().add(0, target.getHeight() * 0.6, 0);
+                DisplayFx.burst(chest, echo ? Material.AMETHYST_SHARD : Material.ECHO_SHARD, echo ? 3 : 5, 0.7, 0.3f);
+                line.world().spawnParticle(Particle.SCULK_CHARGE_POP, chest, echo ? 3 : 6, 0.25, 0.3, 0.25, 0.02);
+                // A wave hits everything on its line at once, however recently something else hit them.
+                target.setNoDamageTicks(0);
+                target.damage(amount, source);
+            }
+        } finally {
+            carrier.remove();
+        }
+    }
+
+    /** This entry's mobs the line passes through, nearest first. */
+    private List<LivingEntity> targets(DungeonRun run, Line line) {
+        Vector end = line.start().clone().add(line.direction().clone().multiply(line.length()));
+        BoundingBox area = BoundingBox.of(line.start(), end).expand(2);
+        List<LivingEntity> found = new ArrayList<>();
+        for (Entity entity : line.world().getNearbyEntities(area)) {
+            if (!(entity instanceof LivingEntity living) || entity instanceof Player || !living.isValid() || living.isDead()
+                    || !api.isDungeonMob(living) || living.getPersistentDataContainer().has(DungeonKeys.ALLY)) {
+                continue;
+            }
+            Integer owner = living.getPersistentDataContainer().get(DungeonKeys.RUN, PersistentDataType.INTEGER);
+            if (owner != null && owner != run.id) {
+                continue;
+            }
+            if (living.getBoundingBox().expand(WAVE_RADIUS).rayTrace(line.start(), line.direction(), line.length()) != null) {
+                found.add(living);
+            }
+        }
+        found.sort(Comparator.comparingDouble(living -> living.getLocation().toVector().distanceSquared(line.start())));
+        return found.size() > MAX_TARGETS ? new ArrayList<>(found.subList(0, MAX_TARGETS)) : found;
+    }
+
+    /**
+     * The look of a wave: a glowing beam down the line with a bright core, rings of shards springing out one
+     * after another as the sound travels, the warden's sonic boom along the way and shards bursting off the
+     * wall it stops at. The echo is the same in violet and smaller.
+     */
+    private static void waveFx(Player player, Line line, boolean echo) {
+        World world = line.world();
+        Location from = line.at(0.6);
+        Location end = line.end();
+        Color glow = echo ? ECHO_GLOW : WAVE_GLOW;
+        Material shard = echo ? Material.AMETHYST_SHARD : Material.ECHO_SHARD;
+        if (line.length() > 0.8) {
+            DisplayFx.beam(from, end, echo ? Material.PURPLE_STAINED_GLASS : Material.LIGHT_BLUE_STAINED_GLASS, glow,
+                    echo ? 0.32f : 0.5f, echo ? 1 : 2);
+            DisplayFx.beam(from, end, echo ? Material.AMETHYST_BLOCK : Material.SEA_LANTERN, null,
+                    echo ? 0.08f : 0.14f, echo ? 1 : 3);
+        }
+        double step = 1.5;
+        for (double distance = 1.2; distance <= line.length(); distance += step) {
+            double radius = (echo ? 0.45 : 0.6) + distance * 0.03;
+            DisplayFx.ring(line.at(distance), line.direction(), radius, shard, echo ? 5 : 6, echo ? 0.26f : 0.34f,
+                    (int) (distance / 3.5));
+        }
+        for (double distance = 1.5; distance <= line.length(); distance += echo ? 3 : 2) {
+            world.spawnParticle(Particle.SONIC_BOOM, line.at(distance), 1, 0, 0, 0, 0);
+        }
+        if (line.wall() != null) {
+            DisplayFx.burst(end, shard, echo ? 4 : 7, 0.9, 0.3f);
+            world.spawnParticle(Particle.BLOCK, end, 14, 0.2, 0.2, 0.2, line.wall().getBlockData());
+        }
+        if (echo) {
+            Location middle = line.at(line.length() / 2);
+            world.playSound(middle, Sound.ENTITY_WARDEN_SONIC_BOOM, 0.45f, 1.9f);
+            world.playSound(middle, Sound.BLOCK_AMETHYST_BLOCK_RESONATE, 0.8f, 1.4f);
+        } else {
+            Location at = player.getLocation();
+            world.playSound(at, Sound.ENTITY_WARDEN_SONIC_BOOM, 1f, 1.3f);
+            world.playSound(at, Sound.BLOCK_AMETHYST_BLOCK_RESONATE, 1f, 0.8f);
+        }
+    }
+
+    void shutdown() {
+        task.cancel();
+        for (Charge charge : charges.values()) {
+            charge.orbs.forEach(DisplayFx::remove);
+        }
+        charges.clear();
+    }
+}

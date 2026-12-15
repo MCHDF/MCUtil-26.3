@@ -148,10 +148,10 @@ final class PowerRoller {
             if (type.family != null && !type.family.equals(family)) {
                 continue;
             }
-            if (type.meleeOnly() && (family.equals("bow") || family.equals("crossbow"))) {
+            if (type.meleeOnly() && (family.equals("bow") || family.equals("resonance"))) {
                 continue;
             }
-            if (type.rangedOnly() && !(family.equals("bow") || family.equals("crossbow") || family.equals("trident"))) {
+            if (type.rangedOnly() && !(family.equals("bow") || family.equals("trident") || family.equals("resonance"))) {
                 continue;
             }
             if (type.partyOnly() && !party) {

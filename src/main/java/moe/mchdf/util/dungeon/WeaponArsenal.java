@@ -40,7 +40,7 @@ import java.util.UUID;
 final class WeaponArsenal implements Services.Weapons {
 
     private static final int WEAPON_SLOT = 0;
-    /** A locked upper inventory slot holding the one arrow a bow or crossbow needs to fire. */
+    /** A locked upper inventory slot holding the one arrow a bow needs to fire. */
     private static final int ARROW_SLOT = 9;
     private static final String ARROW_KIND = "arrow";
 
