@@ -80,7 +80,8 @@ final class MobModule implements DungeonModule, Listener, Services.MobSpawns {
     private static final double FRONT_DOT = 0.3;
     private static final double AURA_FACTOR = 0.6;
     private static final int POISON_TICKS = 40;
-    private static final int HUNGER_TICKS = 100;
+    /** How long a hunger hit shows the Hunger effect and slows (Slowness I); hunger itself never drops inside. */
+    private static final int HUNGER_TICKS = 60;
     private static final int WITHER_TICKS = 60;
     /** How long the fight waits for a dead slime to split, and how long a magma cube's split burns. */
     private static final int SPLIT_WAIT_TICKS = 40;
@@ -573,6 +574,7 @@ final class MobModule implements DungeonModule, Listener, Services.MobSpawns {
         }
         if (attacker.has(MobKind.Trait.HUNGER_HIT)) {
             victim.addPotionEffect(new PotionEffect(PotionEffectType.HUNGER, HUNGER_TICKS, 0));
+            victim.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, HUNGER_TICKS, 0));
         }
         if (attacker.has(MobKind.Trait.WITHER_HIT)) {
             victim.addPotionEffect(new PotionEffect(PotionEffectType.WITHER, WITHER_TICKS, 1));

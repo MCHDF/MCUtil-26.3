@@ -82,7 +82,7 @@ enum MobKind {
         POISON_BITE,
         /** Comes as three bodies that pay out together. */
         PACK,
-        /** Its hit gives Hunger. */
+        /** Its hit gives Hunger (for show: hunger is frozen inside) and Slowness I for 3 seconds. */
         HUNGER_HIT,
         /** Takes 70% less from the front; an axe lowers the shield for 3 seconds. */
         FRONT_SHIELD,
