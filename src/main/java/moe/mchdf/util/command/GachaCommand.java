@@ -40,7 +40,7 @@ public final class GachaCommand implements TabExecutor {
 
     /** The players' probability table page (Notion). */
     private static final String TABLE_URL = "https://mchdf.notion.site/gacha-pool";
-    private static final List<String> ADMIN_SUBS = List.of("register", "unregister", "key", "item", "지급", "simulate", "귀속");
+    private static final List<String> ADMIN_SUBS = List.of("register", "unregister", "key", "item", "지급", "simulate", "귀속", "보유");
     private static final List<String> POOL_WORDS = List.of("일반", "상위");
     private static final int RECORDS_PER_PAGE = 8;
 
@@ -108,6 +108,13 @@ public final class GachaCommand implements TabExecutor {
                     usage(player, label, false);
                 }
             }
+            case "보유", "owned" -> {
+                if (admin) {
+                    owned(player, label, args);
+                } else {
+                    usage(player, label, false);
+                }
+            }
             default -> usage(player, label, admin);
         }
         return true;
@@ -119,7 +126,80 @@ public final class GachaCommand implements TabExecutor {
             player.sendMessage(Component.text("관리: /" + label + " register <일반|상위>, /" + label + " unregister, /"
                     + label + " key <일반|상위> [수량], /" + label + " item <아이템> [수량], /" + label
                     + " 지급 <닉네임|전원> <일반|상위> <개수>, /" + label + " 기록 <닉네임> [쪽], /" + label
-                    + " simulate <일반|상위> [횟수], /" + label + " 귀속 <해제|닉네임>", NamedTextColor.GRAY));
+                    + " simulate <일반|상위> [횟수], /" + label + " 귀속 <해제|닉네임>, /" + label
+                    + " 보유 <닉네임> [삭제 <아이템|전체>]", NamedTextColor.GRAY));
+        }
+    }
+
+    /**
+     * /가챠 보유 <닉네임> [삭제 <아이템|전체>]: the record of persistent items a player holds, which decides when
+     * a pull is a duplicate (turned into shards). Without 삭제 it lists the record with a delete button per line;
+     * 삭제 takes one item's record, or all of them, off the player, online or not. Logged.
+     */
+    private void owned(Player admin, String label, String[] args) {
+        if (args.length < 2) {
+            admin.sendMessage(Component.text("사용법: /" + label + " 보유 <닉네임> [삭제 <아이템|전체>]", NamedTextColor.RED));
+            return;
+        }
+        Player online = Bukkit.getPlayerExact(args[1]);
+        OfflinePlayer target = online != null ? online : Bukkit.getOfflinePlayerIfCached(args[1]);
+        if (target == null || target.getName() == null) {
+            admin.sendMessage(Component.text("그런 플레이어를 찾지 못했어요: " + args[1], NamedTextColor.RED));
+            return;
+        }
+        UUID id = target.getUniqueId();
+        String name = target.getName();
+        if (args.length >= 4 && (args[2].equals("삭제") || args[2].equalsIgnoreCase("delete"))) {
+            List<CustomItem> items = new ArrayList<>();
+            if (args[3].equals("전체") || args[3].equalsIgnoreCase("all")) {
+                for (CustomItem item : CustomItem.values()) {
+                    if (store.owned(id, item) > 0) {
+                        items.add(item);
+                    }
+                }
+            } else {
+                CustomItem item = Arrays.stream(CustomItem.values()).filter(i -> i.id.equals(args[3])).findFirst().orElse(null);
+                if (item == null || store.owned(id, item) <= 0) {
+                    admin.sendMessage(Component.text(name + "님에게 그 아이템의 보유 기록이 없어요: " + args[3], NamedTextColor.RED));
+                    return;
+                }
+                items.add(item);
+            }
+            if (items.isEmpty()) {
+                admin.sendMessage(Component.text(name + "님은 지울 보유 기록이 없어요.", NamedTextColor.GRAY));
+                return;
+            }
+            for (CustomItem item : items) {
+                int count = store.owned(id, item);
+                store.setOwned(id, item, 0);
+                Bukkit.getLogger().info("[util] " + admin.getName() + " cleared the owned record of " + item.id
+                        + " (" + count + ") from " + name);
+            }
+            admin.sendMessage(Component.text(name + "님의 보유 기록 " + items.size() + "종을 지웠어요. 이제 그 아이템을 뽑으면 중복이 아니에요.",
+                    NamedTextColor.GREEN));
+            return;
+        }
+        admin.sendMessage(Component.text("━━ " + name + "님의 보유 기록 (중복 판정용) ━━", NamedTextColor.GOLD));
+        int shown = 0;
+        for (CustomItem item : CustomItem.values()) {
+            int count = store.owned(id, item);
+            if (count <= 0) {
+                continue;
+            }
+            shown++;
+            String delete = "/" + label + " 보유 " + name + " 삭제 " + item.id;
+            admin.sendMessage(Component.text(" " + item.label + " ×" + count, NamedTextColor.WHITE)
+                    .append(Component.text(" (" + item.id + ") ", NamedTextColor.DARK_GRAY))
+                    .append(Component.text("[삭제]", NamedTextColor.RED)
+                            .clickEvent(ClickEvent.suggestCommand(delete))
+                            .hoverEvent(HoverEvent.showText(Component.text("클릭하면 명령이 입력돼요. 엔터로 실행", NamedTextColor.GRAY)))));
+        }
+        if (shown == 0) {
+            admin.sendMessage(Component.text(" 보유 기록이 없어요.", NamedTextColor.GRAY));
+        } else {
+            admin.sendMessage(Component.text(" [전부 삭제]", NamedTextColor.RED)
+                    .clickEvent(ClickEvent.suggestCommand("/" + label + " 보유 " + name + " 삭제 전체"))
+                    .hoverEvent(HoverEvent.showText(Component.text("클릭하면 명령이 입력돼요. 엔터로 실행", NamedTextColor.GRAY))));
         }
     }
 
@@ -475,9 +555,16 @@ public final class GachaCommand implements TabExecutor {
             } else if (admin && sub.equals("귀속")) {
                 options.add("해제");
                 Bukkit.getOnlinePlayers().forEach(p -> options.add(p.getName()));
+            } else if (admin && sub.equals("보유")) {
+                Bukkit.getOnlinePlayers().forEach(p -> options.add(p.getName()));
             }
         } else if (args.length == 3 && admin && sub.equals("지급")) {
             options.addAll(POOL_WORDS);
+        } else if (args.length == 3 && admin && sub.equals("보유")) {
+            options.add("삭제");
+        } else if (args.length == 4 && admin && sub.equals("보유") && args[2].equals("삭제")) {
+            options.add("전체");
+            Arrays.stream(CustomItem.values()).forEach(i -> options.add(i.id));
         }
         String prefix = args.length == 0 ? "" : args[args.length - 1].toLowerCase(Locale.ROOT);
         return options.stream().filter(o -> o.toLowerCase(Locale.ROOT).startsWith(prefix)).toList();

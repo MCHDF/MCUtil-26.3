@@ -72,7 +72,7 @@ commands:
     permission: mcutil.shop
   gacha:
     description: 금고 가챠 확률표와 내 천장, 뽑기 기록을 봅니다. 관리자는 금고를 등록하고 열쇠를 지급합니다.
-    usage: /<command> [info [일반|상위]|기록|register <일반|상위>|unregister|key <일반|상위> [수량]|item <아이템> [수량]|지급 <닉네임|전원> <일반|상위> <개수>|simulate <일반|상위> [횟수]|귀속 <해제|닉네임>]
+    usage: /<command> [info [일반|상위]|기록|register <일반|상위>|unregister|key <일반|상위> [수량]|item <아이템> [수량]|지급 <닉네임|전원> <일반|상위> <개수>|simulate <일반|상위> [횟수]|귀속 <해제|닉네임>|보유 <닉네임> [삭제 <아이템|전체>]]
     aliases: [가챠]
     permission: mcutil.gacha
   shard:
