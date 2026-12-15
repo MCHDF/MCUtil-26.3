@@ -214,6 +214,14 @@ enum MobKind {
         return this == FANG_SPIDER ? 1.10 : this == BLACK_SWORDSMAN ? 1.15 : 1;
     }
 
+    /**
+     * Body size as a factor of the vanilla value; model and hitbox grow together. A cave spider's own
+     * 0.7 x 0.5 box is too low and narrow to hit with a thrown trident, so it gets 1.05 x 0.75.
+     */
+    double scale() {
+        return this == FANG_SPIDER ? 1.5 : 1;
+    }
+
     /** Seconds between two teleports of a {@link Trait#STALK} kind, in ticks. */
     int stalkPeriod() {
         return this == ABYSS_SUMMONER ? 160 : 120;

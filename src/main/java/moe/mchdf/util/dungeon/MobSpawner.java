@@ -257,7 +257,7 @@ final class MobSpawner {
                 multiplyBase(mob, Attribute.MOVEMENT_SPEED, speed);
                 multiplyBase(mob, Attribute.FLYING_SPEED, speed);
             }
-            double size = scale * (elite ? MobPlanner.ELITE_SCALE : 1);
+            double size = scale * (kind == null ? 1 : kind.scale()) * (elite ? MobPlanner.ELITE_SCALE : 1);
             if (size != 1) {
                 multiplyBase(mob, Attribute.SCALE, size);
             }
