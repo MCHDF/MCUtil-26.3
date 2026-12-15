@@ -39,7 +39,7 @@ enum MobKind {
     BONE_ARCHER(Skeleton.class, "뼈 궁수", 16, 3, 3, 1, Role.RANGED, Gear.worn(0, 0).hand(Material.BOW),
             Trait.KEEP_DISTANCE),
     FANG_SPIDER(CaveSpider.class, "독니 거미", 12, 2, 2, 1, Role.MELEE, Gear.NONE, Trait.POISON_BITE),
-    SILVERFISH_SWARM(Silverfish.class, "좀벌레 떼", 6, 1, 2, 1, Role.MELEE, Gear.NONE, Trait.PACK),
+    SILVERFISH_SWARM(Silverfish.class, "좀벌레 떼", 6, 0.5, 2, 1, Role.MELEE, Gear.NONE, Trait.PACK),
     SAND_CORPSE(Husk.class, "모래 시체", 24, 3, 3, 2, Role.MELEE, Gear.worn(0, 2), Trait.HUNGER_HIT),
 
     // ---- middle (D3-4): shield, charge, blast, split, debuffs ---------------------------
