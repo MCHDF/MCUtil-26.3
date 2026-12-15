@@ -266,10 +266,18 @@ final class BossModule implements DungeonModule, Listener {
 
     /** Hurts the player for exactly this much, with the mob as the attacker when it still stands. */
     void strike(Player victim, double amount, @Nullable LivingEntity source) {
+        strike(victim, amount, source, false);
+    }
+
+    /** As above; {@code piercing} damage is a sonic boom, which armour does not lessen. */
+    void strike(Player victim, double amount, @Nullable LivingEntity source, boolean piercing) {
         double before = direct;
         direct = amount;
         try {
-            if (source != null && source.isValid()) {
+            if (source != null && source.isValid() && piercing) {
+                victim.damage(amount, DamageSource.builder(DamageType.SONIC_BOOM).withDirectEntity(source)
+                        .withCausingEntity(source).build());
+            } else if (source != null && source.isValid()) {
                 victim.damage(amount, source);
             } else {
                 victim.damage(amount);
@@ -294,6 +302,11 @@ final class BossModule implements DungeonModule, Listener {
             return;
         }
         Entity damager = event.getDamager();
+        // What touched the player decides, not who stands behind it: evoker fangs of a fight are only for show.
+        Entity touched = event.getDamageSource().getDirectEntity();
+        if (touched != null && owned.containsKey(touched.getUniqueId())) {
+            damager = touched;
+        }
         BossFight fight = fightOf(damager);
         if (fight == null) {
             return;
@@ -353,6 +366,9 @@ final class BossModule implements DungeonModule, Listener {
                     return;
                 }
                 owner.onSummonDamaged(victim, attacker(event, owner), event);
+                if (owner.isFixture(victim)) {
+                    event.setCancelled(true);
+                }
             }
             return;
         }

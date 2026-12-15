@@ -15,7 +15,14 @@ enum BossType {
     SLIME_LORD("slime_lord", "끈적 군주", Depth.Zone.SHALLOW, 210, BossSlimeLord::new),
     GALE_CASTER("gale_caster", "회오리 술사", Depth.Zone.MIDDLE, 280, BossGaleCaster::new),
     SWAMP_WITCH("swamp_witch", "늪지 마녀", Depth.Zone.MIDDLE, 260, BossSwampWitch::new),
-    FROST_HUNTER("frost_hunter", "서리 사냥꾼", Depth.Zone.MIDDLE, 300, BossFrostHunter::new);
+    FROST_HUNTER("frost_hunter", "서리 사냥꾼", Depth.Zone.MIDDLE, 300, BossFrostHunter::new),
+    RAID_CHIEF("raid_chief", "약탈단 두목", Depth.Zone.DEEP, 480, BossRaidChief::new),
+    FANG_PRIEST("fang_priest", "송곳니 대사제", Depth.Zone.DEEP, 420, BossFangPriest::new),
+    BASTION_CHAMPION("bastion_champion", "성채 투사", Depth.Zone.DEEP, 480, BossBastionChampion::new),
+    FLAME_WATCHER("flame_watcher", "화염 감시자", Depth.Zone.DEEP, 400, BossFlameWatcher::new),
+    BLACK_KNIGHT("black_knight", "검은 성의 기사", Depth.Zone.ABYSS, 650, BossBlackKnight::new),
+    PALE_TREE("pale_tree", "창백한 고목", Depth.Zone.ABYSS, 600, BossPaleTree::new),
+    DEEP_WARDEN("deep_warden", "심연의 파수꾼", Depth.Zone.ABYSS, 800, BossDeepWarden::new);
 
     /** Which boss a boss room got, and in which form. */
     record Pick(BossType type, boolean awakened, boolean strong) {

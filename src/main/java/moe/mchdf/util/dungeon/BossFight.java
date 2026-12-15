@@ -22,11 +22,13 @@ import org.bukkit.entity.AbstractArrow;
 import org.bukkit.entity.BlockDisplay;
 import org.bukkit.entity.Display;
 import org.bukkit.entity.Entity;
+import org.bukkit.entity.EvokerFangs;
 import org.bukkit.entity.Interaction;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Mob;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Projectile;
+import org.bukkit.entity.Slime;
 import org.bukkit.entity.TextDisplay;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.ProjectileHitEvent;
@@ -67,7 +69,7 @@ import java.util.function.IntPredicate;
  * damage in {@code onFire}. Damage is always a factor of {@link #attack()}, between 0.5 and 2.</li>
  * <li>Override the hooks you need: {@link #onPhase} (summons, new behaviour), {@link #onIdle} (movement
  * between patterns), {@link #onDamaged}, {@link #onProjectileHit}, {@link #onSummonDamaged},
- * {@link #takenFactor}.</li>
+ * {@link #takenFactor}, {@link #holdsStill}.</li>
  * <li>Add one row to {@link BossType}.</li>
  * </ol>
  *
@@ -78,6 +80,14 @@ import java.util.function.IntPredicate;
  * {@link #leap}, {@link #keepRange}, {@link #freeze}, {@link #stun}. Things: {@link #summon}, {@link #shoot},
  * {@link #shootFrom}, {@link #prop}, {@link #tempBlock}. Time: {@link #later}, {@link #every} (both die with
  * the fight). A phase's number is {@link #phase}; {@link #lastPhase()} tells the awakened phase apart.
+ *
+ * <h2>Less common needs</h2>
+ * A swing in front of the body: {@link #fan} (warning), {@link #slash} (warning plus hit), {@link #combo} (a
+ * chain of them). A straight attack: {@link #along} finds who stands on the line. Damage that armour does
+ * not lessen: {@link #pierce}. A second body sharing the pool (a rider): {@link #adopt}. A body the class
+ * moves itself because its vanilla AI must stay off: {@link #puppet} and {@link #walk}. Something players
+ * break (a heart, a ward): {@link #fixture}, hit through {@link #onSummonDamaged}; a weak point that ends the
+ * phase when it breaks: {@link #breakPhase}. Evoker fangs that only show the bite: {@link #fangs}.
  */
 abstract class BossFight {
 
@@ -121,6 +131,11 @@ abstract class BossFight {
     static final double SILVER_STRONG = 1.5;
     static final double SILVER_AWAKENED = 1.3;
     static final int SILVER_PILES = 6;
+    /** A fan warning is drawn as strips this wide, about this far apart at its rim. */
+    private static final float FAN_STRIP = 0.45f;
+    private static final double FAN_STRIP_GAP = 1.1;
+    /** How far from the floor a player still counts as standing in a line or a fan. */
+    private static final double REACH_UP = 3;
     /** More than any player's max health: the kill heals to full whatever their healing factor is. */
     private static final double FULL_HEAL = 10000;
     /** Health of a summon when the mob module isn't there to say what an ordinary mob has. */
@@ -160,6 +175,7 @@ abstract class BossFight {
     private final List<LivingEntity> bodies = new ArrayList<>();
     final List<LivingEntity> summons = new ArrayList<>();
     private final List<LivingEntity> escorts = new ArrayList<>();
+    private final List<LivingEntity> fixtures = new ArrayList<>();
     private final Set<Entity> props = new HashSet<>();
     private final Set<Projectile> projectiles = new HashSet<>();
     private final Map<Block, TempBlock> tempBlocks = new HashMap<>();
@@ -195,6 +211,11 @@ abstract class BossFight {
     private boolean cleaned;
     private @Nullable Player killer;
 
+    /**
+     * The body's vanilla AI stays off for the whole fight (a warden, whose own mind would dig it away): the
+     * class moves it with {@link #walk} and attacks only through patterns.
+     */
+    boolean puppet;
     /** A flyer may rise this many blocks above the floor; negative for no limit. */
     double heightLimit = -1;
     /** A flyer is pushed to the floor for {@code landFor} ticks out of every {@code landEvery}. */
@@ -286,8 +307,19 @@ abstract class BossFight {
     void onProjectileHit(Projectile projectile, String kind, ProjectileHitEvent event) {
     }
 
-    /** A summon is about to take damage; {@code attacker} is the player behind it or null. Cancel or change the event. */
+    /**
+     * A summon or a {@link #fixture} is about to take damage; {@code attacker} is the player behind it or
+     * null. Cancel or change the event (for a fixture it is cancelled afterwards whatever happens here).
+     */
     void onSummonDamaged(LivingEntity summon, @Nullable Player attacker, EntityDamageEvent event) {
+    }
+
+    /**
+     * Whether the body stands where it is on purpose right now (a creaking held by a look): the rule that
+     * moves a boss which has not stirred for a while then leaves it alone.
+     */
+    boolean holdsStill() {
+        return false;
     }
 
     /** Whether the body turns players' projectiles away in vanilla (a breeze); the module then lands them itself. */
@@ -326,7 +358,9 @@ abstract class BossFight {
      * changes. The main body is adopted by the base; a boss with a second body (a rider) adopts that itself.
      */
     final void adopt(LivingEntity mob) {
-        tag(mob, "boss:" + type.id, 1);
+        // A factor given while the mob was spawned (vanillaDamage) stays.
+        Double own = mob.getPersistentDataContainer().get(BossModule.DAMAGE, PersistentDataType.DOUBLE);
+        tag(mob, "boss:" + type.id, own == null ? 1 : own);
         mob.getPersistentDataContainer().set(DungeonKeys.BOSS, PersistentDataType.BOOLEAN, true);
         mob.customName(Component.text(type.name, NamedTextColor.RED));
         mob.setCustomNameVisible(false);
@@ -607,6 +641,53 @@ abstract class BossFight {
         }
     }
 
+    /** Deals {@code factor} times {@link #attack()} as damage that armour does not lessen (a sonic boom). */
+    final void pierce(Player player, double factor) {
+        if (valid(player) && state != State.DONE) {
+            module.strike(player, attack() * factor, body, true);
+        }
+    }
+
+    /**
+     * The fighters standing within {@code halfWidth} of the floor segment that starts at the spot and runs
+     * {@code length} blocks along the horizontal direction.
+     */
+    final List<Player> along(Location from, Vector direction, double length, double halfWidth) {
+        Vector flat = direction.clone().setY(0).normalize();
+        List<Player> found = new ArrayList<>();
+        for (Player player : targets()) {
+            Location at = player.getLocation();
+            double dx = at.getX() - from.getX();
+            double dz = at.getZ() - from.getZ();
+            double forward = dx * flat.getX() + dz * flat.getZ();
+            double side = Math.abs(dx * flat.getZ() - dz * flat.getX());
+            if (forward >= -halfWidth && forward <= length + halfWidth && side <= halfWidth
+                    && Math.abs(at.getY() - floorY()) < REACH_UP) {
+                found.add(player);
+            }
+        }
+        return found;
+    }
+
+    /** The fighters inside a fan: within the radius of the spot and within {@code halfAngle} radians of the direction. */
+    final List<Player> inFan(Location from, Vector direction, double radius, double halfAngle) {
+        Vector flat = direction.clone().setY(0).normalize();
+        double cos = Math.cos(halfAngle);
+        List<Player> found = new ArrayList<>();
+        for (Player player : targets()) {
+            Location at = player.getLocation();
+            double distance = flatDistance(at, from);
+            if (distance > radius || Math.abs(at.getY() - floorY()) >= REACH_UP) {
+                continue;
+            }
+            // Someone standing on the spot itself is always inside.
+            if (distance < 0.8 || flatDirection(from, at).dot(flat) >= cos) {
+                found.add(player);
+            }
+        }
+        return found;
+    }
+
     /** Throws the player away from the spot. */
     final void knock(Player player, Location from, double strength, double up) {
         Vector push = flatDirection(from, player.getLocation()).multiply(strength).setY(up);
@@ -668,9 +749,26 @@ abstract class BossFight {
     final void discard(@Nullable Entity entity) {
         if (entity != null) {
             props.remove(entity);
+            module.owned.remove(entity.getUniqueId());
             room.entities.remove(entity);
             entity.remove();
         }
+    }
+
+    /**
+     * Registers an entity that only decorates an attack but would hurt on its own (evoker fangs): it goes
+     * with the fight like a prop, and whatever it deals itself is cancelled, so the pattern alone decides
+     * the damage.
+     */
+    final <T extends Entity> T harmless(T entity) {
+        entity.getPersistentDataContainer().set(BossModule.DAMAGE, PersistentDataType.DOUBLE, 0.0);
+        module.owned.put(entity.getUniqueId(), this);
+        return prop(entity);
+    }
+
+    /** Evoker fangs snapping at the floor spot, for show; the pattern does the damage. */
+    final void fangs(Location at) {
+        harmless(world.spawn(onFloor(at), EvokerFangs.class, bite -> bite.setOwner(body)));
     }
 
     /**
@@ -728,6 +826,42 @@ abstract class BossFight {
     /** A green safe zone; only for attacks that hit the whole room. */
     final void safeZone(Location center, double halfX, double halfZ, int ticks) {
         rect(center, halfX, halfZ, ticks, BossFx.SAFE, BossFx.GREEN, false);
+    }
+
+    /**
+     * A fan-shaped warning on the floor: strips from the spot spread {@code halfAngle} radians to each side
+     * of the direction, growing to the radius and flashing in the last {@link #AIM_LOCK} ticks.
+     */
+    final void fan(Location from, Vector direction, double radius, double halfAngle, int ticks, Material glass, Color color) {
+        Location at = onFloor(from).add(0, 0.03, 0);
+        Vector flat = direction.clone().setY(0).normalize();
+        int strips = Math.max(3, (int) Math.ceil(halfAngle * 2 * radius / FAN_STRIP_GAP) + 1);
+        List<BlockDisplay> plates = new ArrayList<>();
+        float[] yaws = new float[strips];
+        for (int i = 0; i < strips; i++) {
+            yaws[i] = BossFx.yaw(rotate(flat, -halfAngle + halfAngle * 2 * i / (strips - 1)));
+            plates.add(prop(BossFx.plate(at, glass, BossFx.strip(FAN_STRIP, 0.2f, yaws[i]), color)));
+        }
+        int grow = Math.max(1, Math.min(8, ticks - AIM_LOCK - STEP));
+        every(elapsed -> {
+            if (elapsed >= ticks) {
+                plates.forEach(this::discard);
+                return false;
+            }
+            for (int i = 0; i < strips; i++) {
+                BlockDisplay plate = plates.get(i);
+                if (!plate.isValid()) {
+                    continue;
+                }
+                if (elapsed == STEP) {
+                    BossFx.morph(plate, BossFx.strip(FAN_STRIP, (float) radius, yaws[i]), grow);
+                }
+                if (elapsed >= ticks - AIM_LOCK) {
+                    plate.setBlock(((elapsed / STEP) % 2 == 0 ? BossFx.FLASH : glass).createBlockData());
+                }
+            }
+            return true;
+        });
     }
 
     /**
@@ -809,6 +943,81 @@ abstract class BossFight {
     }
 
     /**
+     * The standard swing: a red fan in front of the spot for {@code ticks}, then {@code factor} damage to
+     * everyone in it. Under the 메아리 trait the same fan is warned and hit again a second later.
+     *
+     * @param onHit  extra effect on each player hit, or null
+     * @param onFire runs once when the swing lands, or null
+     */
+    final void slash(Location from, Vector direction, double radius, double halfAngle, int ticks, double factor,
+                     @Nullable Consumer<Player> onHit, @Nullable Runnable onFire) {
+        Location at = onFloor(from);
+        Vector flat = direction.clone().setY(0).normalize();
+        Runnable land = () -> {
+            for (Player player : inFan(at, flat, radius, halfAngle)) {
+                hurt(player, factor);
+                if (onHit != null) {
+                    onHit.accept(player);
+                }
+            }
+            Location middle = at.clone().add(flat.clone().multiply(radius * 0.5)).add(0, 1, 0);
+            world.spawnParticle(Particle.SWEEP_ATTACK, middle, 3, radius * 0.25, 0.2, radius * 0.25, 0);
+        };
+        fan(at, flat, radius, halfAngle, ticks, BossFx.DANGER, BossFx.RED);
+        later(ticks, () -> {
+            land.run();
+            if (onFire != null) {
+                onFire.run();
+            }
+        });
+        if (has(BossTrait.ECHO)) {
+            later(ticks + STEP, () -> fan(at, flat, radius, halfAngle, BossTrait.ECHO_DELAY - STEP, BossFx.DANGER, BossFx.RED));
+            later(ticks + BossTrait.ECHO_DELAY, land);
+        }
+    }
+
+    /**
+     * A chain of {@link #slash}es in front of the body, for a pattern whose telegraph is {@code first} ticks
+     * and which stays active for {@link #comboTicks} after it: the first swing lands after {@code first}, the
+     * next ones {@code gap} apart, and the last one {@code pause} ticks later still. Before each swing the
+     * body turns to the nearest player, and from the second swing on steps {@code lunge} toward them. The
+     * chain stops when the pattern is cut short. Call it from the pattern's {@code onStart}.
+     */
+    final void combo(int swings, int first, int gap, int pause, double radius, double halfAngle, double factor,
+                     double lunge, @Nullable Consumer<Player> onHit, @Nullable Runnable onSwing) {
+        int at = 0;
+        int warn = first;
+        for (int i = 0; i < swings; i++) {
+            int length = warn;
+            boolean opening = i == 0;
+            Runnable swing = () -> {
+                if (state != State.TELEGRAPH && state != State.ACTIVE) {
+                    return;
+                }
+                Player target = nearest();
+                Vector direction = target == null ? facing() : flatDirection(body.getLocation(), target.getLocation());
+                face(direction);
+                if (!opening && lunge > 0) {
+                    body.setVelocity(direction.clone().multiply(lunge).setY(body.getVelocity().getY()));
+                }
+                slash(body.getLocation(), direction, radius, halfAngle, length, factor, onHit, onSwing);
+            };
+            if (opening) {
+                swing.run();
+            } else {
+                later(at, swing);
+            }
+            at += warn;
+            warn = i == swings - 2 ? gap + pause : gap;
+        }
+    }
+
+    /** Ticks from the first swing of a {@link #combo} landing to its last. */
+    static int comboTicks(int swings, int gap, int pause) {
+        return swings <= 1 ? 0 : (swings - 1) * gap + pause;
+    }
+
+    /**
      * A zone that stays on the floor: every {@code period} ticks {@code each} runs for the fighters inside,
      * and {@code visual} draws it every 4 ticks.
      */
@@ -840,7 +1049,7 @@ abstract class BossFight {
         if (body == null || !body.isValid()) {
             return;
         }
-        body.setAware(!frozen);
+        body.setAware(!frozen && !puppet);
         if (frozen) {
             body.getPathfinder().stopPathfinding();
         }
@@ -849,6 +1058,20 @@ abstract class BossFight {
     final void face(Vector direction) {
         Location look = body.getLocation().setDirection(direction);
         body.setRotation(look.getYaw(), 0);
+    }
+
+    /**
+     * Moves a body whose AI is off one step toward the spot along the floor and turns it that way; call it
+     * every step while the body should walk.
+     */
+    final void walk(Location to, double speed) {
+        Location at = body.getLocation();
+        if (motion != null || flatDistance(at, to) < 0.3) {
+            return;
+        }
+        Vector direction = flatDirection(at, to);
+        face(direction);
+        body.setVelocity(new Vector(direction.getX() * speed, body.getVelocity().getY(), direction.getZ() * speed));
     }
 
     /** For a boss without goals: walk toward the player when too far, back off when too close, and look at them. */
@@ -1026,7 +1249,36 @@ abstract class BossFight {
         return mob;
     }
 
-    /** Removes a summon with a puff. */
+    /**
+     * Something of the fight that players break (a heart on a pillar, a ward): an unseen mob that never
+     * moves, about {@code size / 2} blocks wide, standing in for whatever display the class puts there. It
+     * can't be hurt; every hit on it comes to {@link #onSummonDamaged}, where the class counts them. It is
+     * no summon (no cap), and goes with {@link #dismiss} or with the fight.
+     */
+    final LivingEntity fixture(Location at, int size, String name) {
+        Slime box = spawn(Slime.class, at, slime -> {
+            slime.setSize(size);
+            slime.setAI(false);
+            slime.setGravity(false);
+            slime.setSilent(true);
+            slime.setInvisible(true);
+            slime.setCollidable(false);
+            tag(slime, "boss_fixture:" + type.id, 0);
+            slime.getPersistentDataContainer().set(DungeonKeys.NO_REWARD, PersistentDataType.BOOLEAN, true);
+            slime.customName(Component.text(name, NamedTextColor.RED));
+            slime.setCustomNameVisible(false);
+        });
+        fixtures.add(box);
+        module.owned.put(box.getUniqueId(), this);
+        api.track(room, box);
+        return box;
+    }
+
+    final boolean isFixture(LivingEntity mob) {
+        return fixtures.contains(mob);
+    }
+
+    /** Removes a summon or a fixture with a puff. */
     final void dismiss(LivingEntity summon) {
         if (summon.isValid()) {
             world.spawnParticle(Particle.POOF, summon.getLocation().add(0, 0.6, 0), 12, 0.3, 0.4, 0.3, 0.02);
@@ -1035,6 +1287,7 @@ abstract class BossFight {
             BossFx.glow(api.players(run), summon, null);
         }
         summons.remove(summon);
+        fixtures.remove(summon);
         module.owned.remove(summon.getUniqueId());
         room.entities.remove(summon);
         summon.remove();
@@ -1167,6 +1420,21 @@ abstract class BossFight {
         }
         updateBar();
         return false;
+    }
+
+    /**
+     * A weak point of the boss broke: whatever health the current phase had left is gone at once and the
+     * next phase begins, past the per-hit cap and any damage reduction.
+     *
+     * @return false when there is no next phase or the boss can't be hurt right now; nothing happens then
+     */
+    final boolean breakPhase() {
+        if (state == State.DYING || state == State.DONE || invulnerable() || lastPhase()) {
+            return false;
+        }
+        health = Math.min(health, maxHealth * bounds[phase - 1]);
+        beginPhase(phase + 1);
+        return true;
     }
 
     /** The feel of a hit that was taken out of the event: the hurt flash and the mob's own hurt sound. */
@@ -1491,6 +1759,15 @@ abstract class BossFight {
             room.entities.remove(projectile);
             return true;
         });
+        // Props that ended on their own (fangs) are forgotten.
+        props.removeIf(prop -> {
+            if (prop.isValid()) {
+                return false;
+            }
+            module.owned.remove(prop.getUniqueId());
+            room.entities.remove(prop);
+            return true;
+        });
         if (state == State.INTRO || state == State.DYING || body == null || !body.isValid()) {
             return false;
         }
@@ -1509,7 +1786,8 @@ abstract class BossFight {
             teleportBody(center());
             return false;
         }
-        if (anchor == null || anchor.getWorld() != world || anchor.distanceSquared(at) > STUCK_DISTANCE * STUCK_DISTANCE) {
+        if (holdsStill() || anchor == null || anchor.getWorld() != world
+                || anchor.distanceSquared(at) > STUCK_DISTANCE * STUCK_DISTANCE) {
             anchor = at;
             anchorAge = age;
         } else if (age - anchorAge >= STUCK_TICKS && (state == State.IDLE || state == State.RECOVER)) {
@@ -1707,7 +1985,11 @@ abstract class BossFight {
             }
         }
         escorts.clear();
+        for (LivingEntity fixture : new ArrayList<>(fixtures)) {
+            dismiss(fixture);
+        }
         for (Entity entity : props) {
+            module.owned.remove(entity.getUniqueId());
             room.entities.remove(entity);
             entity.remove();
         }
