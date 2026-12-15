@@ -114,6 +114,13 @@ abstract class BossFight {
     static final int AIM_LOCK = 8;
     /** One hit takes at most this share of max health. */
     static final double HIT_CAP = 0.1;
+    /** 그로기: the share of the boss's health that has to be dealt for the first one, and the growth after each. */
+    static final double STAGGER_SHARE = 0.15;
+    static final double STAGGER_GROWTH = 1.25;
+    /** How long a 그로기 lasts (4 seconds) and the factor on damage taken meanwhile. */
+    static final int GROGGY_TICKS = 80;
+    static final double GROGGY_TAKEN = 1.3;
+    private static final int STAGGER_CELLS = 5;
     static final double KNOCKBACK_RESISTANCE = 0.7;
     /** Summons alive at once: this many, times the party factor, never above the hard cap. */
     static final int SUMMON_CAP = 6;
@@ -206,6 +213,11 @@ abstract class BossFight {
     /** A dash or leap in progress; there is only ever one. */
     private Ticker motion;
     private double stunTaken = 1;
+    /** Damage piled up towards the next 그로기, and how much it takes (it grows after each one). */
+    private double stagger;
+    private double staggerNeed = -1;
+    /** The boss is stunned by 그로기 (not by a wall it ran into). */
+    private boolean groggy;
     private int thornsAt;
     private int lastHurtSound;
     private Location anchor;
@@ -1426,6 +1438,7 @@ abstract class BossFight {
             amount *= stunTaken;
         }
         amount = Math.min(amount, maxHealth * HIT_CAP);
+        double dealt = amount;
         if (melee && has(BossTrait.THORNS) && age >= thornsAt) {
             thornsAt = age + BossTrait.THORNS_COOLDOWN;
             later(STEP, () -> {
@@ -1459,8 +1472,45 @@ abstract class BossFight {
                 beginPhase(phase + 1);
             }
         }
+        // What the shield took counts towards 그로기 too.
+        addStagger(dealt);
         updateBar();
         return false;
+    }
+
+    /**
+     * 그로기: damage piles up, and once {@link #STAGGER_SHARE} of the boss's health (more after each one) has
+     * been dealt, the boss reels: the running pattern is dropped, it stands dazed for {@link #GROGGY_TICKS}
+     * and takes {@link #GROGGY_TAKEN} times the damage meanwhile. Nothing piles up while it is stunned,
+     * changing phase or not yet fighting.
+     */
+    private void addStagger(double amount) {
+        if (amount <= 0 || state == State.STUNNED || state == State.PHASE_CHANGE || state == State.INTRO
+                || state == State.DYING || state == State.DONE) {
+            return;
+        }
+        if (staggerNeed < 0) {
+            staggerNeed = maxHealth * STAGGER_SHARE;
+        }
+        stagger += amount;
+        if (stagger < staggerNeed) {
+            return;
+        }
+        stagger = 0;
+        staggerNeed *= STAGGER_GROWTH;
+        stun(GROGGY_TICKS, GROGGY_TAKEN);
+        groggy = true;
+        Location at = body.getLocation();
+        Location head = at.clone().add(0, body.getHeight() + 0.4, 0);
+        world.playSound(at, Sound.BLOCK_ANVIL_LAND, 1f, 0.6f);
+        world.playSound(at, Sound.ENTITY_PLAYER_ATTACK_CRIT, 1f, 0.8f);
+        DisplayFx.shockwave(onFloor(at), 3.5, Material.YELLOW_STAINED_GLASS, Color.YELLOW);
+        DisplayFx.burst(head, Material.NETHER_STAR, 6, 1.0, 0.35f);
+        Title title = Title.title(Component.empty(), Component.text("그로기! 지금이 기회예요", NamedTextColor.YELLOW),
+                Title.Times.times(Duration.ofMillis(100), Duration.ofMillis(1200), Duration.ofMillis(300)));
+        for (Player player : targets()) {
+            player.showTitle(title);
+        }
     }
 
     /**
@@ -1531,6 +1581,18 @@ abstract class BossFight {
         updateBar();
     }
 
+    /** Yellow stars turning over the head of a boss in 그로기. */
+    private void dizzy() {
+        Location head = body.getLocation().add(0, body.getHeight() + 0.35, 0);
+        double radius = Math.max(0.5, body.getWidth() * 0.6);
+        Particle.DustOptions star = new Particle.DustOptions(Color.YELLOW, 1.3f);
+        for (int i = 0; i < 3; i++) {
+            double angle = age * 0.35 + Math.PI * 2 * i / 3;
+            world.spawnParticle(Particle.DUST, head.clone().add(Math.cos(angle) * radius, 0, Math.sin(angle) * radius),
+                    1, 0, 0, 0, 0, star);
+        }
+    }
+
     /** What the traits do when a phase starts: the shield and the escort. */
     private void startPhaseTraits() {
         if (has(BossTrait.SHIELD)) {
@@ -1594,12 +1656,19 @@ abstract class BossFight {
                 return;
             }
             case PHASE_CHANGE, STUNNED -> {
+                if (groggy && state == State.STUNNED && age % 4 == 0) {
+                    dizzy();
+                }
                 if (age >= stateEnd) {
                     state = State.IDLE;
                     stunTaken = 1;
                     nextPatternAt = age + 10;
                     freeze(false);
                     glow(null);
+                    if (groggy) {
+                        groggy = false;
+                        updateBar();
+                    }
                 }
             }
             case IDLE -> {
@@ -1898,6 +1967,14 @@ abstract class BossFight {
         name = name.append(Component.text(type.name, NamedTextColor.RED, TextDecoration.BOLD));
         if (phase > 1) {
             name = name.append(Component.text(awakened && lastPhase() ? " · 각성 페이즈" : " · " + phase + " 페이즈", NamedTextColor.GOLD));
+        }
+        if (groggy) {
+            name = name.append(Component.text(" · 그로기!", NamedTextColor.YELLOW, TextDecoration.BOLD));
+        } else if (staggerNeed > 0 && stagger > 0) {
+            int filled = (int) Math.clamp(Math.round(stagger / staggerNeed * STAGGER_CELLS), 0, STAGGER_CELLS);
+            name = name.append(Component.text(" · 그로기 ", NamedTextColor.GRAY))
+                    .append(Component.text("■".repeat(filled), NamedTextColor.YELLOW))
+                    .append(Component.text("■".repeat(STAGGER_CELLS - filled), NamedTextColor.DARK_GRAY));
         }
         return name;
     }
