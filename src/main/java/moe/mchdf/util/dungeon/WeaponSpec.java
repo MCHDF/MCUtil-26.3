@@ -210,6 +210,11 @@ final class WeaponSpec implements Services.WeaponOffer {
                     + "초 · 사거리 " + number(WeaponResonance.RANGE);
         };
         lore.add(line(numbers, NamedTextColor.WHITE));
+        if (family.melee()) {
+            lore.add(line("근접 태세: 받는 피해 -" + Math.round((1 - WeaponArsenal.MELEE_TAKEN) * 100) + "%, 근접 피해 +"
+                    + Math.round(WeaponArsenal.MELEE_DAMAGE * 100) + "%, 근접 적중 시 피해의 "
+                    + Math.round(WeaponArsenal.MELEE_HEAL * 100) + "% 회복", NamedTextColor.GREEN));
+        }
         if (family == WeaponFamily.RESONANCE) {
             lore.add(line("우클릭으로 모았다가 떼면 일직선 음파를 쏴요. 경로의 적을 모두 뚫어요.", NamedTextColor.GRAY));
             lore.add(line("잔향: " + number(WeaponResonance.ECHO_DELAY_TICKS / 20.0) + "초 뒤 같은 자리에 "

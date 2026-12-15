@@ -57,6 +57,17 @@ final class WeaponArsenal implements Services.Weapons {
     private static final int BLEED_PERIOD = 10;
     private static final int BLEED_INTERVAL = 20;
 
+    /**
+     * 근접 태세: a melee weapon has to be fought up close, so its wielder takes less damage, hits harder in melee
+     * and heals a little from every melee hit. The stats source and the numbers.
+     */
+    static final String MELEE_SOURCE = "shop:melee_stance";
+    static final double MELEE_TAKEN = 0.80;
+    static final double MELEE_DAMAGE = 0.15;
+    static final double MELEE_HEAL = 0.03;
+    /** Health the stance's healing gives back per second at most. */
+    static final double MELEE_HEAL_PER_SECOND = 1;
+
     private static final WeaponSpec FALLBACK = new WeaponSpec(WeaponFamily.SWORD, 1, List.of());
 
     /** One player's weapon and, for a trident, the one in the air. */
@@ -68,6 +79,9 @@ final class WeaponArsenal implements Services.Weapons {
         /** Mobs the thrown trident has already gone through. */
         final Set<UUID> pierced = new HashSet<>();
         int pierceLeft;
+        /** The second the stance's healing was last counted in, and how much it has given in it. */
+        int healSecond = -1;
+        double healedThisSecond;
     }
 
     /** Bleeding on one mob: each stack runs out on its own, the damage ticks once a second for all of them. */
@@ -167,6 +181,17 @@ final class WeaponArsenal implements Services.Weapons {
         record.spec = spec;
         record.paid = Math.max(0, paid);
         place(player, spec);
+        stance(player, spec);
+    }
+
+    /** Puts 근접 태세's damage-taken factor on the player when the weapon is a melee one, and takes it off otherwise. */
+    private void stance(Player player, WeaponSpec spec) {
+        PlayerState state = api.state(player);
+        if (state == null) {
+            return;
+        }
+        state.stats.set(MELEE_SOURCE, Stats.Stat.TAKEN_MULT, spec.family.melee() ? MELEE_TAKEN : 1);
+        api.refreshStats(player);
     }
 
     // ---- the current weapon -------------------------------------------------------------
@@ -340,6 +365,8 @@ final class WeaponArsenal implements Services.Weapons {
         }
         if (hit.projectile != null) {
             hit.damage *= spec.rangedFactor();
+        } else if (spec.family.melee()) {
+            hit.damage *= 1 + MELEE_DAMAGE;
         }
         int level = spec.strength() - 1;
         if (spec.has(WeaponTrait.EXECUTE)) {
@@ -357,6 +384,9 @@ final class WeaponArsenal implements Services.Weapons {
         WeaponSpec spec = hit == lastHit ? lastSpec : null;
         lastHit = null;
         lastSpec = null;
+        if (spec != null && hit.projectile == null && spec.family.melee() && hit.damage > 0) {
+            stanceHeal(hit.attacker, hit.damage * MELEE_HEAL);
+        }
         if (spec == null || spec.traits.isEmpty()) {
             return;
         }
@@ -386,6 +416,24 @@ final class WeaponArsenal implements Services.Weapons {
         if (spec.has(WeaponTrait.CHAIN) && api.random().nextDouble() < WeaponTrait.CHAIN_CHANCE[level]) {
             chain(hit.attacker, victim, level);
         }
+    }
+
+    /** 근접 태세's healing, at most {@link #MELEE_HEAL_PER_SECOND} a second. */
+    private void stanceHeal(Player player, double amount) {
+        Owned record = owned.get(player.getUniqueId());
+        if (record == null || amount <= 0) {
+            return;
+        }
+        int second = Bukkit.getCurrentTick() / 20;
+        if (record.healSecond != second) {
+            record.healSecond = second;
+            record.healedThisSecond = 0;
+        }
+        double room = MELEE_HEAL_PER_SECOND - record.healedThisSecond;
+        if (room <= 0) {
+            return;
+        }
+        record.healedThisSecond += api.heal(player, Math.min(room, amount));
     }
 
     /** 흡혈 of the killer's current weapon. Summons and copies give nothing. */
