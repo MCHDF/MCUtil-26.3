@@ -274,7 +274,7 @@ final class CoreInventory implements Listener {
         }
     }
 
-    /** Bows never use up their arrow, and what they shoot can't be collected. */
+    /** What a bow shoots can't be collected. The weapon module puts the bow's one arrow back after each shot. */
     @EventHandler(ignoreCancelled = true)
     public void onShoot(EntityShootBowEvent event) {
         if (event.getEntity() instanceof Player player && manager.inRun(player)) {

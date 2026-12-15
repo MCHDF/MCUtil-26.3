@@ -192,6 +192,11 @@ final class WeaponArsenal implements Services.Weapons {
         placeArrow(player, spec);
     }
 
+    /** Puts the one arrow back if the current weapon needs it and a shot has taken it. */
+    void refillArrow(Player player) {
+        placeArrow(player, spec(player));
+    }
+
     private void placeArrow(Player player, WeaponSpec spec) {
         PlayerInventory inventory = player.getInventory();
         ItemStack inSlot = inventory.getItem(ARROW_SLOT);

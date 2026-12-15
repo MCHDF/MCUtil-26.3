@@ -210,10 +210,18 @@ final class ShopModule implements DungeonModule, Listener {
 
     // ---- bows, crossbows and tridents ---------------------------------------------------
 
-    /** Bows and crossbows never use up the one arrow, and what they shoot carries the weapon's tier and traits. */
-    @EventHandler(ignoreCancelled = true)
+    /**
+     * Bows and crossbows never use up the one arrow, and what they shoot carries the weapon's tier and traits.
+     * A bow has taken its arrow before this event and the server never reads {@code setConsumeItem} for it,
+     * so the arrow is put back here; a cancelled shot has taken it as well.
+     */
+    @EventHandler
     public void onShoot(EntityShootBowEvent event) {
         if (event.getEntity() instanceof Player player && api.run(player) != null) {
+            arsenal.refillArrow(player);
+            if (event.isCancelled()) {
+                return;
+            }
             event.setConsumeItem(false);
             arsenal.shot(event.getBow(), event.getProjectile());
             resend(player);
