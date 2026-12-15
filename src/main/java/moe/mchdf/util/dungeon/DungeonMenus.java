@@ -63,9 +63,7 @@ final class DungeonMenus {
         }
         if (!run.runCleared) {
             slot = stacks(inventory, 27, CustomItem.SEAL_NORMAL, DungeonManager.SEALS_PER_RUN);
-            if (run.run >= 2) {
-                slot = stacks(inventory, slot, CustomItem.SEAL_UPPER, DungeonManager.UPPER_SEALS_PER_RUN);
-            }
+            slot = stacks(inventory, slot, CustomItem.SEAL_UPPER, DungeonManager.upperSeals(run.run));
             stacks(inventory, slot, CustomItem.RETURN_FEATHER, DungeonManager.FEATHERS_PER_RUN);
         }
         return inventory;

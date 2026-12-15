@@ -143,7 +143,7 @@ public enum CustomItem {
             "던전 회차를 클리어하면 받아요."),
     SEAL_UPPER("seal_upper", "상위 인장", Material.HEART_POTTERY_SHERD, null, false, 64, null,
             "상점에서 재료와 함께 상위 가챠 열쇠로 바꿔요.",
-            "던전 2회차부터 클리어하면 받아요."),
+            "던전 회차를 클리어하면 받아요(1회차 1개, 2회차부터 3개)."),
     SHARD("shard", "조각", Material.PRISMARINE_SHARD, null, false, 64, null,
             "가챠 아이템을 /조각에서 분해하면 받아요.",
             "240개를 모으면 /조각에서 신화 하나를 골라 받아요.");

@@ -101,10 +101,16 @@ public final class DungeonManager implements Listener, DungeonApi {
     public static final String ADMIN_PERMISSION = "mcutil.dungeon.admin";
     public static final int MAX_PARTY = 4;
 
-    /** Rewards for clearing one run, per person; upper seals from the second run on. */
+    /** Rewards for clearing one run, per person; upper seals: one from the first run, two more from the second on. */
     static final int SEALS_PER_RUN = 6;
-    static final int UPPER_SEALS_PER_RUN = 2;
+    static final int UPPER_SEALS_PER_RUN = 1;
+    static final int UPPER_SEALS_FROM_SECOND_RUN = 2;
     static final int FEATHERS_PER_RUN = 2;
+
+    /** Upper seals for clearing this run: 1 for the first, 3 from the second on. */
+    static int upperSeals(int run) {
+        return UPPER_SEALS_PER_RUN + (run >= 2 ? UPPER_SEALS_FROM_SECOND_RUN : 0);
+    }
     /** Floors of a run: chosen at random between these two, both included. */
     static final int MIN_FLOORS = 3;
     static final int MAX_FLOORS = 5;
@@ -1432,13 +1438,11 @@ public final class DungeonManager implements Listener, DungeonApi {
             PlayerState state = run.states.get(player.getUniqueId());
             state.seals += SEALS_PER_RUN;
             state.feathers += FEATHERS_PER_RUN;
-            if (run.run >= 2) {
-                state.upperSeals += UPPER_SEALS_PER_RUN;
-            }
+            state.upperSeals += upperSeals(run.run);
             player.playSound(cheer, Sound.Emitter.self());
             player.showTitle(title(run.run + "회차 클리어!", "보상이 확정됐어요. 자석석을 우클릭해 귀환하거나 계속하세요", 80));
             info(player, run.run + "회차 보상 확정: 일반 인장 " + SEALS_PER_RUN
-                    + (run.run >= 2 ? ", 상위 인장 " + UPPER_SEALS_PER_RUN : "") + ", 귀환의 깃털 " + FEATHERS_PER_RUN
+                    + ", 상위 인장 " + upperSeals(run.run) + ", 귀환의 깃털 " + FEATHERS_PER_RUN
                     + " · 보상 가방에서 볼 수 있어요.");
         }
     }
