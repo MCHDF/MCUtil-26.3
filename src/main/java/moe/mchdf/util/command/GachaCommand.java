@@ -40,7 +40,7 @@ public final class GachaCommand implements TabExecutor {
 
     /** The players' probability table page (Notion). */
     private static final String TABLE_URL = "https://mchdf.notion.site/gacha-pool";
-    private static final List<String> ADMIN_SUBS = List.of("register", "unregister", "key", "item", "지급", "simulate");
+    private static final List<String> ADMIN_SUBS = List.of("register", "unregister", "key", "item", "지급", "simulate", "귀속");
     private static final List<String> POOL_WORDS = List.of("일반", "상위");
     private static final int RECORDS_PER_PAGE = 8;
 
@@ -101,6 +101,13 @@ public final class GachaCommand implements TabExecutor {
                     usage(player, label, false);
                 }
             }
+            case "귀속", "bind" -> {
+                if (admin) {
+                    rebind(player, label, args);
+                } else {
+                    usage(player, label, false);
+                }
+            }
             default -> usage(player, label, admin);
         }
         return true;
@@ -112,8 +119,55 @@ public final class GachaCommand implements TabExecutor {
             player.sendMessage(Component.text("관리: /" + label + " register <일반|상위>, /" + label + " unregister, /"
                     + label + " key <일반|상위> [수량], /" + label + " item <아이템> [수량], /" + label
                     + " 지급 <닉네임|전원> <일반|상위> <개수>, /" + label + " 기록 <닉네임> [쪽], /" + label
-                    + " simulate <일반|상위> [횟수]", NamedTextColor.GRAY));
+                    + " simulate <일반|상위> [횟수], /" + label + " 귀속 <해제|닉네임>", NamedTextColor.GRAY));
         }
+    }
+
+    // ---- binding (admins) ------------------------------------------------------------
+
+    /**
+     * /가챠 귀속 해제|<닉네임>: resets the binding of the plugin item in the admin's main hand (the whole stack):
+     * "해제" takes it off so the item belongs to anyone, a name binds it to that player instead. An item in
+     * someone else's inventory is taken out with /isee first.
+     */
+    private void rebind(Player player, String label, String[] args) {
+        ItemStack item = player.getInventory().getItemInMainHand();
+        if (args.length < 2) {
+            player.sendMessage(Component.text("사용법: /" + label + " 귀속 <해제|닉네임> (손에 든 가챠 아이템·인장·조각에 써요)",
+                    NamedTextColor.RED));
+            return;
+        }
+        if (CustomItem.of(item) == null) {
+            player.sendMessage(Component.text("손에 가챠 아이템·인장·조각을 들고 써 주세요.", NamedTextColor.RED));
+            return;
+        }
+        UUID before = moe.mchdf.util.custom.Bound.owner(item);
+        String name = item.getAmount() > 1 ? item.getAmount() + "개" : "1개";
+        if (args[1].equals("해제") || args[1].equalsIgnoreCase("clear")) {
+            if (before == null) {
+                player.sendMessage(Component.text("이 아이템은 귀속되어 있지 않아요.", NamedTextColor.GRAY));
+                return;
+            }
+            moe.mchdf.util.custom.Bound.unbind(item);
+            player.getInventory().setItemInMainHand(item);
+            player.sendMessage(Component.text("손에 든 아이템 " + name + "의 귀속을 풀었어요. 이제 누구나 가질 수 있어요.",
+                    NamedTextColor.GREEN));
+            Bukkit.getLogger().info("[util] " + player.getName() + " unbound " + item.getAmount() + "x "
+                    + CustomItem.of(item).id + " (was " + before + ")");
+            return;
+        }
+        Player online = Bukkit.getPlayerExact(args[1]);
+        OfflinePlayer target = online != null ? online : Bukkit.getOfflinePlayerIfCached(args[1]);
+        if (target == null || target.getName() == null) {
+            player.sendMessage(Component.text("그런 플레이어를 찾지 못했어요: " + args[1], NamedTextColor.RED));
+            return;
+        }
+        moe.mchdf.util.custom.Bound.bind(item, target.getUniqueId(), target.getName());
+        player.getInventory().setItemInMainHand(item);
+        player.sendMessage(Component.text("손에 든 아이템 " + name + "를 " + target.getName() + "님에게 귀속했어요.",
+                NamedTextColor.GREEN));
+        Bukkit.getLogger().info("[util] " + player.getName() + " bound " + item.getAmount() + "x "
+                + CustomItem.of(item).id + " to " + target.getName() + " (was " + before + ")");
     }
 
     // ---- info ------------------------------------------------------------------------
@@ -417,6 +471,9 @@ public final class GachaCommand implements TabExecutor {
                 Arrays.stream(CustomItem.values()).forEach(i -> options.add(i.id));
             } else if (admin && sub.equals("지급")) {
                 options.add("전원");
+                Bukkit.getOnlinePlayers().forEach(p -> options.add(p.getName()));
+            } else if (admin && sub.equals("귀속")) {
+                options.add("해제");
                 Bukkit.getOnlinePlayers().forEach(p -> options.add(p.getName()));
             }
         } else if (args.length == 3 && admin && sub.equals("지급")) {

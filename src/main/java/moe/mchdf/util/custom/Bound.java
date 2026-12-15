@@ -25,6 +25,15 @@ public final class Bound {
         CustomItem.refreshLore(item);
     }
 
+    /** Takes the binding off: the item belongs to anyone again, as before it was first handed out. */
+    public static void unbind(ItemStack item) {
+        item.editPersistentDataContainer(data -> {
+            data.remove(Keys.OWNER);
+            data.remove(Keys.OWNER_NAME);
+        });
+        CustomItem.refreshLore(item);
+    }
+
     /** The owner of a bound item, or null for an unbound one. */
     public static @Nullable UUID owner(@Nullable ItemStack item) {
         if (item == null || item.isEmpty()) {
