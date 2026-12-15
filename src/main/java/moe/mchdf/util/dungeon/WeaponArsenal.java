@@ -67,6 +67,8 @@ final class WeaponArsenal implements Services.Weapons {
     static final double MELEE_HEAL = 0.03;
     /** Health the stance's healing gives back per second at most. */
     static final double MELEE_HEAL_PER_SECOND = 1;
+    /** A melee hit effect is drawn when at least this share of a full attack gauge has passed since the last one. */
+    private static final double FX_GAUGE = 0.8;
 
     private static final WeaponSpec FALLBACK = new WeaponSpec(WeaponFamily.SWORD, 1, List.of());
 
@@ -82,6 +84,8 @@ final class WeaponArsenal implements Services.Weapons {
         /** The second the stance's healing was last counted in, and how much it has given in it. */
         int healSecond = -1;
         double healedThisSecond;
+        /** Server tick the last melee hit effect was drawn. */
+        int lastFxTick = -1000;
     }
 
     /** Bleeding on one mob: each stack runs out on its own, the damage ticks once a second for all of them. */
@@ -108,6 +112,8 @@ final class WeaponArsenal implements Services.Weapons {
     /** The hit {@link #onHit} last looked at and the weapon it found for it, for {@link #afterHit}. */
     private DungeonModule.@Nullable Hit lastHit;
     private @Nullable WeaponSpec lastSpec;
+    /** Whether {@link #onHit} gave the last hit 처형's bonus. */
+    private boolean lastExecuted;
 
     WeaponArsenal(DungeonApi api) {
         this.api = api;
@@ -286,6 +292,9 @@ final class WeaponArsenal implements Services.Weapons {
         if (spec.has(WeaponTrait.PIERCE)) {
             arrow.setPierceLevel(Math.max(arrow.getPierceLevel(), WeaponTrait.PIERCE_EXTRA[spec.strength() - 1]));
         }
+        if (arrow.isCritical()) {
+            WeaponFx.launched(arrow, spec);
+        }
     }
 
     /** A dungeon player throws their trident. */
@@ -299,6 +308,7 @@ final class WeaponArsenal implements Services.Weapons {
             return;
         }
         trident.getPersistentDataContainer().set(WeaponSpec.KEY, PersistentDataType.STRING, spec.encode());
+        WeaponFx.launched(trident, spec);
         if (record != null) {
             record.thrown = trident;
             record.pierced.clear();
@@ -312,6 +322,14 @@ final class WeaponArsenal implements Services.Weapons {
      * hit of the player, so the usual damage pipeline and the traits run for it.
      */
     void tridentHit(ProjectileHitEvent event, Trident trident) {
+        if (event.getHitBlock() != null && trident.getShooter() instanceof Player thrower
+                && owned.containsKey(thrower.getUniqueId()) && trident.equals(owned.get(thrower.getUniqueId()).thrown)) {
+            WeaponSpec spec = WeaponSpec.of(trident);
+            if (spec != null) {
+                WeaponFx.tridentLanded(trident.getLocation(), spec);
+            }
+            return;
+        }
         if (!(event.getHitEntity() instanceof LivingEntity target) || !(trident.getShooter() instanceof Player player)) {
             return;
         }
@@ -370,9 +388,11 @@ final class WeaponArsenal implements Services.Weapons {
             hit.damage *= 1 + MELEE_DAMAGE;
         }
         int level = spec.strength() - 1;
+        lastExecuted = false;
         if (spec.has(WeaponTrait.EXECUTE)) {
             if (Services.healthFraction(hit.victim) <= WeaponTrait.EXECUTE_BELOW) {
                 hit.damage *= 1 + WeaponTrait.EXECUTE_BONUS[level];
+                lastExecuted = true;
             }
         }
         if (spec.has(WeaponTrait.FIRE) && hit.victim.getFireTicks() > 0) {
@@ -385,8 +405,13 @@ final class WeaponArsenal implements Services.Weapons {
         WeaponSpec spec = hit == lastHit ? lastSpec : null;
         lastHit = null;
         lastSpec = null;
+        boolean executed = lastExecuted;
+        lastExecuted = false;
         if (spec != null && hit.projectile == null && spec.family.melee() && hit.damage > 0) {
             stanceHeal(hit.attacker, hit.damage * MELEE_HEAL);
+        }
+        if (spec != null && hit.damage > 0) {
+            hitFx(hit, spec);
         }
         if (spec == null || spec.traits.isEmpty()) {
             return;
@@ -394,8 +419,12 @@ final class WeaponArsenal implements Services.Weapons {
         int level = spec.strength() - 1;
         LivingEntity victim = hit.victim;
         boolean boss = api.isBoss(victim);
+        if (executed) {
+            WeaponFx.execute(victim);
+        }
         if (spec.has(WeaponTrait.FIRE)) {
             victim.setFireTicks(Math.max(victim.getFireTicks(), WeaponTrait.FIRE_TICKS[level]));
+            WeaponFx.fire(victim, spec.strength());
         }
         if (spec.has(WeaponTrait.FROST)) {
             int ticks = WeaponTrait.FROST_TICKS[level];
@@ -407,16 +436,47 @@ final class WeaponArsenal implements Services.Weapons {
             victim.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, ticks, amplifier));
             victim.getWorld().spawnParticle(Particle.SNOWFLAKE, victim.getLocation().add(0, victim.getHeight() / 2, 0),
                     6, 0.3, 0.4, 0.3, 0.01);
+            WeaponFx.frost(victim, spec.strength());
         }
         if (spec.has(WeaponTrait.KNOCKBACK)) {
             knockBack(hit, (level + 1) * WeaponTrait.KNOCKBACK_PER_LEVEL * (boss ? BOSS_FACTOR : 1));
         }
         if (spec.has(WeaponTrait.BLEED)) {
             bleed(hit.attacker, victim, level);
+            WeaponFx.bleed(victim, spec.strength());
         }
         if (spec.has(WeaponTrait.CHAIN) && api.random().nextDouble() < WeaponTrait.CHAIN_CHANCE[level]) {
             chain(hit.attacker, victim, level);
         }
+    }
+
+    /**
+     * The look of a weapon hit. A melee one is drawn only for a swing at about full gauge (judged by the time
+     * since the last one drawn), so a spammed weapon does not pile effects up; the resonance cannon draws its
+     * own waves.
+     */
+    private void hitFx(DungeonModule.Hit hit, WeaponSpec spec) {
+        if (hit.projectile != null) {
+            if (!hit.projectile.getPersistentDataContainer().has(DungeonKeys.RESONANCE)) {
+                WeaponFx.ranged(hit.victim, spec);
+            }
+            return;
+        }
+        if (!spec.family.melee()) {
+            return;
+        }
+        Owned record = owned.get(hit.attacker.getUniqueId());
+        if (record == null) {
+            return;
+        }
+        int now = Bukkit.getCurrentTick();
+        org.bukkit.attribute.AttributeInstance speed = hit.attacker.getAttribute(org.bukkit.attribute.Attribute.ATTACK_SPEED);
+        int full = (int) Math.ceil(20 / Math.max(0.1, speed == null ? 4 : speed.getValue()));
+        if (now - record.lastFxTick < full * FX_GAUGE) {
+            return;
+        }
+        record.lastFxTick = now;
+        WeaponFx.melee(hit.attacker, hit.victim, spec);
     }
 
     /** 근접 태세's healing, at most {@link #MELEE_HEAL_PER_SECOND} a second. */
@@ -486,6 +546,7 @@ final class WeaponArsenal implements Services.Weapons {
         for (int i = 0; i < targets.size() && i < WeaponTrait.CHAIN_TARGETS[level]; i++) {
             LivingEntity target = targets.get(i);
             target.getWorld().strikeLightningEffect(target.getLocation());
+            WeaponFx.chain(victim, target);
             extraDamage(attacker, target, WeaponTrait.CHAIN_DAMAGE[level]);
         }
     }

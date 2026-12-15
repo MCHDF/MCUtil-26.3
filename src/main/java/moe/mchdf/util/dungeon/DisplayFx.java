@@ -301,6 +301,68 @@ final class DisplayFx {
         });
     }
 
+    /**
+     * A trail behind a flying projectile: every other tick a small sprite of the item is left where it is and
+     * shrinks away. Stops when the projectile lands, is gone, or after {@code maxTicks}.
+     */
+    static void trail(Entity projectile, Material item, float size, int maxTicks) {
+        Plugin plugin = plugin();
+        if (!plugin.isEnabled()) {
+            return;
+        }
+        ItemStack stack = new ItemStack(item);
+        new org.bukkit.scheduler.BukkitRunnable() {
+            int age;
+
+            @Override
+            public void run() {
+                age += 2;
+                boolean landed = projectile instanceof org.bukkit.entity.AbstractArrow arrow && arrow.isInBlock();
+                if (!projectile.isValid() || landed || age > maxTicks) {
+                    cancel();
+                    return;
+                }
+                ItemDisplay mote = itemSprite(projectile.getLocation(), stack, size, null);
+                expire(mote, LEAD + 7);
+                later(LEAD, () -> morph(mote, sprite(new Vector3f(0, random(-0.1, 0.15), 0), 0.02f), 6));
+            }
+        }.runTaskTimer(plugin, 1L, 2L);
+    }
+
+    /**
+     * A flat blade of the block, as wide as {@code width}, that flies from the spot along the direction for
+     * {@code length} blocks and thins away: a sword's wave. It is tilted a little, like the swing it came from.
+     */
+    static void slashWave(Location from, Vector direction, double length, double width, Material material,
+                          @Nullable Color glow) {
+        Vector dir = direction.clone().normalize();
+        Location start = plain(from);
+        start.setDirection(dir);
+        Location end = start.clone().add(dir.clone().multiply(length));
+        Quaternionf tilt = new Quaternionf().rotateZ(random(-0.35, 0.35));
+        BlockDisplay blade = start.getWorld().spawn(start, BlockDisplay.class, display -> {
+            display.setPersistent(false);
+            display.setBlock(material.createBlockData());
+            display.setTransformation(box(new Vector3f(), tilt, (float) width * 0.4f, 0.06f, 0.3f));
+            display.setBrightness(FULL_BRIGHT);
+            display.setShadowRadius(0);
+            if (glow != null) {
+                display.setGlowing(true);
+                display.setGlowColorOverride(glow);
+            }
+        });
+        int travel = Math.max(3, (int) Math.round(length / 1.6));
+        expire(blade, LEAD + travel + 6);
+        later(LEAD, () -> {
+            if (blade.isValid()) {
+                morph(blade, box(new Vector3f(), tilt, (float) width, 0.08f, 0.35f), 2);
+                blade.setTeleportDuration(Math.min(59, travel));
+                blade.teleport(end);
+            }
+        });
+        later(LEAD + travel, () -> morph(blade, box(new Vector3f(), tilt, (float) width * 1.2f, 0.01f, 0.05f), 5));
+    }
+
     /** Two unit vectors at right angles to the axis and to each other. */
     static Vector[] across(Vector axis) {
         Vector forward = axis.clone().normalize();
