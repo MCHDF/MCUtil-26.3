@@ -31,8 +31,8 @@ enum WeaponFamily {
     static final int TIERS = 4;
     /** Loyalty on every trident. */
     static final int LOYALTY = 3;
-    /** Ticks a resonance cannon must be held charging before it fires, per tier. */
-    private static final int[] CHARGE_TICKS = {25, 21, 18, 15};
+    /** Ticks a resonance cannon must be held charging before it fires, per tier: the same 1.25 s on every tier. */
+    private static final int[] CHARGE_TICKS = {25, 25, 25, 25};
 
     /** The id other modules see ({@link Services.WeaponOffer#family()}). */
     final String id;
