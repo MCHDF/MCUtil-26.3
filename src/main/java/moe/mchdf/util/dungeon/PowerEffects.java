@@ -342,8 +342,10 @@ final class PowerEffects {
 
     private void slam(Player attacker, DungeonRun run, Location center) {
         World world = center.getWorld();
-        world.spawnParticle(Particle.EXPLOSION, center.clone().add(0, 0.3, 0), 3, 1, 0.1, 1, 0);
-        world.spawnParticle(Particle.CLOUD, center.clone().add(0, 0.2, 0), 30, 1.5, 0.1, 1.5, 0.05);
+        world.spawnParticle(Particle.EXPLOSION, center.clone().add(0, 0.3, 0), 1, 0, 0, 0, 0);
+        DisplayFx.shockwave(center, SLAM_RADIUS, Material.COBBLESTONE, null);
+        DisplayFx.spikes(center, SLAM_RADIUS, Material.STONE, 6, 1.6f, 0.45f, 6);
+        DisplayFx.debris(center, SLAM_RADIUS, Material.COBBLESTONE, 10);
         world.playSound(center, Sound.ITEM_MACE_SMASH_GROUND, 1f, 0.9f);
         double amount = api.weaponPower(attacker) * SLAM_DAMAGE;
         for (LivingEntity mob : mobsNear(run, center, SLAM_RADIUS, MAX_TARGETS)) {
@@ -632,9 +634,9 @@ final class PowerEffects {
         World world = eye.getWorld();
         RayTraceResult wall = world.rayTraceBlocks(eye, direction, WAVE_LENGTH, FluidCollisionMode.NEVER, true);
         double length = wall == null ? WAVE_LENGTH : wall.getHitPosition().distance(eye.toVector());
-        for (double along = 1; along <= length; along += 1) {
-            world.spawnParticle(Particle.SWEEP_ATTACK, eye.clone().add(direction.clone().multiply(along)), 1, 0, 0, 0, 0);
-        }
+        DisplayFx.slashWave(eye.clone().add(direction.clone().multiply(0.8)).add(0, -0.3, 0), direction,
+                Math.max(1, length - 0.8), WAVE_WIDTH * 2, Material.WHITE_STAINED_GLASS, Color.fromRGB(0x9FE8FF));
+        world.spawnParticle(Particle.SWEEP_ATTACK, eye.clone().add(direction.clone().multiply(1.2)), 1, 0, 0, 0, 0);
         world.playSound(eye, Sound.ENTITY_PLAYER_ATTACK_SWEEP, 0.8f, 1.3f);
         double amount = api.weaponPower(player) * WAVE_DAMAGE;
         int hits = 0;
@@ -685,6 +687,7 @@ final class PowerEffects {
                     if (room != null) {
                         api.track(room, extra);
                     }
+                    DisplayFx.trail(extra, Material.GLOWSTONE_DUST, 0.18f, 40);
                     Bukkit.getScheduler().runTaskLater(api.plugin(), () -> {
                         if (extra.isValid()) {
                             extra.remove();
@@ -703,8 +706,11 @@ final class PowerEffects {
         // One tick later, so the splash does not get in the way of the trident's own hit.
         later(1, player, run, () -> {
             World world = at.getWorld();
-            world.spawnParticle(Particle.SPLASH, at.clone().add(0, 0.5, 0), 120, TIDAL_RADIUS * 0.5, 0.4,
+            world.spawnParticle(Particle.SPLASH, at.clone().add(0, 0.5, 0), 60, TIDAL_RADIUS * 0.5, 0.4,
                     TIDAL_RADIUS * 0.5, 0.2);
+            DisplayFx.shockwave(at, TIDAL_RADIUS, Material.LIGHT_BLUE_STAINED_GLASS, Color.AQUA);
+            DisplayFx.column(at, Material.LIGHT_BLUE_STAINED_GLASS, 0.7, 2.6, 5);
+            DisplayFx.burst(at.clone().add(0, 0.5, 0), Material.PRISMARINE_SHARD, 8, 1.2, 0.3f);
             world.playSound(at, Sound.ENTITY_GENERIC_SPLASH, 1f, 1f);
             double amount = api.weaponPower(player) * TIDAL_DAMAGE;
             for (LivingEntity mob : mobsNear(run, at, TIDAL_RADIUS, MAX_TARGETS)) {
