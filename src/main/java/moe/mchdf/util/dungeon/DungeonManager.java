@@ -127,6 +127,7 @@ public final class DungeonManager implements Listener, DungeonApi {
     private static final NamespacedKey SPEED_MODIFIER = new NamespacedKey("mcutil", "dungeon_speed");
     private static final NamespacedKey HEALTH_MODIFIER = new NamespacedKey("mcutil", "dungeon_health");
     private static final NamespacedKey ATTACK_SPEED_MODIFIER = new NamespacedKey("mcutil", "dungeon_attack_speed");
+    private static final NamespacedKey REACH_MODIFIER = new NamespacedKey("mcutil", "dungeon_reach");
 
     private static final String FAIL_MESSAGE = "던전에서 쓰러졌어요. 끝낸 회차의 보상과 보스를 잡은 층의 인장은 지켰어요.";
     private static final String WIPE_MESSAGE = "파티가 모두 쓰러져서 던전이 끝났어요. 끝낸 회차의 보상과 보스를 잡은 층의 인장은 지켰어요.";
@@ -451,6 +452,8 @@ public final class DungeonManager implements Listener, DungeonApi {
                 AttributeModifier.Operation.ADD_SCALAR);
         modify(player.getAttribute(Attribute.ATTACK_SPEED), ATTACK_SPEED_MODIFIER,
                 Math.max(-0.9, state.stats.raw(Stats.Stat.ATTACK_SPEED)), AttributeModifier.Operation.ADD_SCALAR);
+        modify(player.getAttribute(Attribute.ENTITY_INTERACTION_RANGE), REACH_MODIFIER, state.stats.reach(),
+                AttributeModifier.Operation.ADD_NUMBER);
         if (!player.isDead() && player.getHealth() > maxHealth(player)) {
             player.setHealth(maxHealth(player));
         }
@@ -467,7 +470,8 @@ public final class DungeonManager implements Listener, DungeonApi {
     /** Takes the core's attribute modifiers off the player. */
     private static void strip(Player player) {
         Map<Attribute, NamespacedKey> all = Map.of(Attribute.MAX_HEALTH, HEALTH_MODIFIER,
-                Attribute.MOVEMENT_SPEED, SPEED_MODIFIER, Attribute.ATTACK_SPEED, ATTACK_SPEED_MODIFIER);
+                Attribute.MOVEMENT_SPEED, SPEED_MODIFIER, Attribute.ATTACK_SPEED, ATTACK_SPEED_MODIFIER,
+                Attribute.ENTITY_INTERACTION_RANGE, REACH_MODIFIER);
         all.forEach((attribute, key) -> {
             AttributeInstance instance = player.getAttribute(attribute);
             if (instance != null) {

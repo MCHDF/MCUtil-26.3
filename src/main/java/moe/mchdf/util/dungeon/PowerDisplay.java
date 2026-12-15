@@ -172,6 +172,9 @@ final class PowerDisplay {
         if (ps.has(PowerType.QUICK_HANDS)) {
             parts.add("공격 속도 +" + PowerType.percent(PowerType.QUICK_ATTACK_SPEED * ps.count(PowerType.QUICK_HANDS)));
         }
+        if (ps.has(PowerType.LONG_REACH)) {
+            parts.add("근접 사거리 +" + PowerType.number(PowerType.REACH_BLOCKS * ps.count(PowerType.LONG_REACH)));
+        }
         if (ps.has(PowerType.LIFESTEAL)) {
             parts.add("흡혈 " + PowerType.percent(PowerEffects.lifestealFraction(ps, false)));
         }

@@ -28,6 +28,8 @@ final class Stats {
         SPEED(false),
         /** Attack speed as a fraction of the base. */
         ATTACK_SPEED(false),
+        /** Blocks added to the reach of melee attacks (vanilla 3). The sum is capped at {@link #REACH_CAP}. */
+        REACH(false),
         /** Flat max health (2 = one heart). The player's max health never goes below 10. */
         MAX_HEALTH(false),
         /** Silver gained from every source, as an added fraction (0.4 = +40%, negative loses). */
@@ -56,6 +58,7 @@ final class Stats {
     static final double DAMAGE_CAP = 1.2;
     static final double REDUCTION_CAP = 0.4;
     static final double SPEED_CAP = 0.3;
+    static final double REACH_CAP = 2;
     static final double MIN_MAX_HEALTH = 10;
 
     private final Map<String, Map<Stat, Double>> sources = new HashMap<>();
@@ -113,6 +116,11 @@ final class Stats {
     /** Incoming damage factor: (1 - capped reduction) × the separate factors. */
     double takenFactor() {
         return (1 - Math.clamp(raw(Stat.TAKEN_REDUCTION), 0, REDUCTION_CAP)) * raw(Stat.TAKEN_MULT);
+    }
+
+    /** Blocks added to melee reach, capped at {@link #REACH_CAP}. */
+    double reach() {
+        return Math.clamp(raw(Stat.REACH), 0, REACH_CAP);
     }
 
     /** Movement speed change as a fraction of the base, capped at +30%. */
