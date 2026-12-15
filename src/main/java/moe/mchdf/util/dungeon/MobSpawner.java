@@ -151,7 +151,7 @@ final class MobSpawner {
         int copies = MobAffix.SPLIT_COPIES;
         if (parent.counted) {
             // The dying parent may still be listed, so this errs on the side of fewer copies.
-            copies = Math.min(copies, MobPlanner.ALIVE_CAP - module.aliveIn(parent.room));
+            copies = Math.min(copies, MobPlanner.aliveCap(parent.run) - module.aliveIn(parent.room));
         }
         Random random = api.random();
         double health = api.maxHealth(parent.entity) * MobAffix.SPLIT_HEALTH;

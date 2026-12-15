@@ -118,6 +118,8 @@ abstract class BossFight {
     /** Summons alive at once: this many, times the party factor, never above the hard cap. */
     static final int SUMMON_CAP = 6;
     static final int SUMMON_HARD_CAP = 10;
+    /** Added to the hard cap for each member past the third: three already reach it. */
+    static final int SUMMON_CAP_PER_EXTRA_MEMBER = 2;
     /** Enrage: attack and pattern waits. */
     static final double ENRAGE_ATTACK = 1.5;
     static final double ENRAGE_WAIT = 0.7;
@@ -261,7 +263,7 @@ abstract class BossFight {
                 * BossZone.runHealth(run.run) * BossZone.partyHealth(run.partySize);
         this.health = maxHealth;
         this.baseAttack = BossZone.attack(here) * Math.pow(BossZone.ATTACK_PER_FLOOR, Depth.floorInZone(depth) - 1)
-                * BossZone.runAttack(run.run);
+                * BossZone.runAttack(run.run) * BossZone.partyAttack(run.partySize);
         this.telegraph = BossZone.telegraph(here);
         this.barColor = BossZone.color(healthZone);
         this.enrageAt = BossZone.enrage(here);
@@ -470,7 +472,8 @@ abstract class BossFight {
     }
 
     final int summonCap() {
-        return (int) Math.min(SUMMON_HARD_CAP, Math.round(SUMMON_CAP * (1 + 0.5 * (run.partySize - 1))));
+        int hardCap = SUMMON_HARD_CAP + SUMMON_CAP_PER_EXTRA_MEMBER * Math.max(0, run.partySize - 3);
+        return (int) Math.min(hardCap, Math.round(SUMMON_CAP * (1 + 0.5 * (run.partySize - 1))));
     }
 
     final int liveSummons() {

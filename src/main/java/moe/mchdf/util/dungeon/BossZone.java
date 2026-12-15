@@ -65,6 +65,14 @@ final class BossZone {
         return 1 + 0.7 * (players - 1);
     }
 
+    /**
+     * A big party splits the boss's attention four ways, so a member past the third makes every pattern hit
+     * harder. Parties of up to three keep the attack they were tuned with.
+     */
+    static double partyAttack(int players) {
+        return 1 + 0.10 * Math.max(0, players - 3);
+    }
+
     static double runAttack(int run) {
         return 1 + 0.25 * (run - 1);
     }

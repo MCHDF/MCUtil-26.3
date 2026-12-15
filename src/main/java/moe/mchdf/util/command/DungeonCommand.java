@@ -90,7 +90,7 @@ public final class DungeonCommand implements TabExecutor {
 
     private static void usage(Player player, String label, boolean admin) {
         player.sendMessage(Component.text("사용법: /" + label + " <입장|초대 <플레이어>|수락|거절|탈퇴|파티|포기>", NamedTextColor.RED));
-        player.sendMessage(Component.text("혼자 또는 2~3명 파티로 입장해요. 파티장이 /" + label + " 입장을 입력하면 시작해요.",
+        player.sendMessage(Component.text("혼자 또는 2~4명 파티로 입장해요. 파티장이 /" + label + " 입장을 입력하면 시작해요.",
                 NamedTextColor.GRAY));
         if (admin) {
             player.sendMessage(Component.text("관리: /" + label + " 템플릿 <틀|미리보기 <종류> [이름|층]|치우기 [전부]|저장 <종류> <이름> [층|전체]|목록 [종류]|삭제 <종류> <이름>>, /"

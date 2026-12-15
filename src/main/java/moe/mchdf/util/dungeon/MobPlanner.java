@@ -31,8 +31,10 @@ final class MobPlanner {
     static final double DEPTH_BUDGET = 0.10;
     /** Mobs a wave may bring, before the party factor. */
     static final int WAVE_HEADS = 8;
-    /** Mobs alive in a room at once, summons and pieces included. */
+    /** Mobs alive in a room at once, summons and pieces included, for a party of up to three. */
     static final int ALIVE_CAP = 18;
+    /** Added to {@link #ALIVE_CAP} for each member past the third, so a party of four still gets its full waves. */
+    static final int ALIVE_CAP_PER_EXTRA_MEMBER = 2;
     /** Pick weights: the current zone, the one before it, anything earlier. */
     private static final int[] ZONE_WEIGHTS = {60, 30, 10};
 
@@ -49,6 +51,11 @@ final class MobPlanner {
     }
 
     // ---- factors ------------------------------------------------------------------------
+
+    /** Mobs alive in a room of this entry at once. */
+    static int aliveCap(DungeonRun run) {
+        return ALIVE_CAP + ALIVE_CAP_PER_EXTRA_MEMBER * Math.max(0, run.partySize - 3);
+    }
 
     static double partyCount(DungeonRun run) {
         return 1 + PARTY_COUNT * (run.partySize - 1);

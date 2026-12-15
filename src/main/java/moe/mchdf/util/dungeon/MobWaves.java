@@ -162,7 +162,7 @@ final class MobWaves implements RoomHandler {
         List<MobFight.Planned> wave = fight.waves.get(fight.index);
         for (int i = 0; i < wave.size(); i++) {
             MobFight.Planned planned = wave.get(i);
-            if (room.mobs.size() + planned.kind.heads() > MobPlanner.ALIVE_CAP || fight.spots.isEmpty()) {
+            if (room.mobs.size() + planned.kind.heads() > MobPlanner.aliveCap(run) || fight.spots.isEmpty()) {
                 // Too crowded: the mob stays away and its silver joins the leftovers.
                 fight.pool += planned.silver;
                 continue;

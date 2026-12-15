@@ -99,7 +99,7 @@ import java.util.logging.Level;
 public final class DungeonManager implements Listener, DungeonApi {
 
     public static final String ADMIN_PERMISSION = "mcutil.dungeon.admin";
-    public static final int MAX_PARTY = 3;
+    public static final int MAX_PARTY = 4;
 
     /** Rewards for clearing one run, per person; upper seals from the second run on. */
     static final int SEALS_PER_RUN = 6;

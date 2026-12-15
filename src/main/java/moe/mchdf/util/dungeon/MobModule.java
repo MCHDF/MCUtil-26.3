@@ -748,7 +748,7 @@ final class MobModule implements DungeonModule, Listener, Services.MobSpawns {
             return;
         }
         if (data.counted) {
-            int free = MobPlanner.ALIVE_CAP - aliveIn(data.room);
+            int free = MobPlanner.aliveCap(data.run) - aliveIn(data.room);
             if (free <= 0) {
                 event.setCancelled(true);
                 return;
@@ -782,7 +782,7 @@ final class MobModule implements DungeonModule, Listener, Services.MobSpawns {
             }
             summoner.vexes.removeIf(other -> !other.isValid() || other.isDead());
             if (summoner.vexes.size() >= VEX_ALIVE_CAP || summoner.vexTotal >= VEX_LIFE_CAP
-                    || summoner.counted && aliveIn(summoner.room) >= MobPlanner.ALIVE_CAP) {
+                    || summoner.counted && aliveIn(summoner.room) >= MobPlanner.aliveCap(summoner.run)) {
                 event.setCancelled(true);
                 return;
             }

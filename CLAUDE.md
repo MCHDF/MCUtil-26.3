@@ -39,7 +39,7 @@
 
 ## 던전 (`dungeon/`, `/dungeon` `/던전`)
 
-- 설계 원본은 Claude 디자인 캔버스 "가챠 전용 아이템"의 "던전 개편" 페이지(개요, 보스, 몹과 드랍, 파워업, 보물 방, 상점, 비밀 방 보드). 전용 공허 월드 `mcutil_dungeon` 하나를 재사용하고, 판(파티 1~3명의 한 번 입장)마다 2,000블록 간격의 슬롯을 하나 쓴다. 슬롯은 방을 다 지운 뒤에야 반납한다. 진행 상태(`DungeonRun`)는 판별로 따로라 여러 파티가 동시에 돌 수 있다.
+- 설계 원본은 Claude 디자인 캔버스 "가챠 전용 아이템"의 "던전 개편" 페이지(개요, 보스, 몹과 드랍, 파워업, 보물 방, 상점, 비밀 방 보드). 전용 공허 월드 `mcutil_dungeon` 하나를 재사용하고, 판(파티 1~4명의 한 번 입장)마다 2,000블록 간격의 슬롯을 하나 쓴다. 슬롯은 방을 다 지운 뒤에야 반납한다. 진행 상태(`DungeonRun`)는 판별로 따로라 여러 파티가 동시에 돌 수 있다.
 - **코어와 모듈**: 코어(`DungeonManager` + `Core*`)가 층 생성, 전투 방 진행, 은화 지갑, 피해 처리, 사망·관전, 핫바 규칙을 맡고 `DungeonApi`를 구현한다. 기능은 모듈 6개(`PowerModule`, `SecretModule`, `TreasureModule`, `ShopModule`, `MobModule`, `BossModule`, 파일 이름 접두어로 구분)가 `DungeonModule` 훅과 방 종류별 `RoomHandler`로 붙는다. 모듈끼리는 `Services`의 인터페이스로만 부르고, 코어는 `DungeonApi`로만 부른다. 등록 순서는 `DungeonModules.create`(치명타를 막는 `onLethal` 순서이기도 하다).
 - **모듈이 지킬 것**: 플레이어 수치(피해·받는 피해·속도·최대 체력·은화 배율 등)는 `PlayerState.stats`(`Stats`, 출처 id는 모듈 이름 접두어)에 넣고 속성이 바뀌면 `api.refreshStats`. 회복은 `api.heal`, 은화는 `api.earnSilver`/`dropSilver`/`addSilver`/`spendSilver`, 무기 외 추가 피해는 `api.damage`(적중 훅을 다시 부르지 않는다). 방에 딸린 엔티티는 `api.track`. 이벤트 우선순위 약속은 `DungeonModule` Javadoc(LOW 몹·보스 피해 설정 → NORMAL 플레이어 공격 → HIGH 받는 피해 → HIGHEST 치명타·보스 체력).
 - **깊이 D**(`run.depth`, `Depth`): 이번 판에서 몇 번째 층인지, 회차가 넘어가도 이어 센다. 구간(얕은 곳 D1~2, 중간 D3~4, 깊은 곳 D5~8, 심연 D9~)으로 보스·몹·무기 단계·파워업 희귀도가 열리고, 은화와 가격은 ×1.15^(D−1).
