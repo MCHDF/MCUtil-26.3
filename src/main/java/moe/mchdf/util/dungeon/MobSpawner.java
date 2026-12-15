@@ -242,7 +242,8 @@ final class MobSpawner {
             }
             if (mob instanceof Mob creature) {
                 // Never despawns on its own, yet is not written to disk either.
-                creature.setPersistenceRequired(true);
+                // setRemoveWhenFarAway, not Mob#setPersistenceRequired: the latter is missing on older 26.3 builds.
+                creature.setRemoveWhenFarAway(false);
                 equip(creature, kind, steps);
             }
             AttributeInstance maxHealth = mob.getAttribute(Attribute.MAX_HEALTH);
