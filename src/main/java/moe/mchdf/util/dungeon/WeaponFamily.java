@@ -15,22 +15,22 @@ enum WeaponFamily {
     SWORD("sword", "검",
             new Material[]{Material.STONE_SWORD, Material.IRON_SWORD, Material.DIAMOND_SWORD, Material.NETHERITE_SWORD,
                     Material.NETHERITE_SWORD, Material.NETHERITE_SWORD},
-            new double[]{5, 6.5, 8, 10, 12, 14.5}, 1.6, null),
+            new double[]{5.5, 7, 9, 11, 13.5, 16}, 1.6, null),
     AXE("axe", "도끼",
             new Material[]{Material.STONE_AXE, Material.IRON_AXE, Material.DIAMOND_AXE, Material.NETHERITE_AXE,
                     Material.NETHERITE_AXE, Material.NETHERITE_AXE},
-            new double[]{9, 11, 13.5, 16.5, 20, 24}, 0.9, null),
+            new double[]{10, 12, 15, 18, 22, 26.5}, 0.9, null),
     TRIDENT("trident", "삼지창",
             new Material[]{Material.TRIDENT, Material.TRIDENT, Material.TRIDENT, Material.TRIDENT, Material.TRIDENT,
                     Material.TRIDENT},
-            new double[]{8, 10, 12, 15, 18, 22}, 1.1, new double[]{1.0, 1.25, 1.5, 1.85, 2.2, 2.7}),
+            new double[]{9, 11, 13, 16.5, 20, 24}, 1.1, new double[]{1.1, 1.4, 1.65, 2.05, 2.4, 3.0}),
     BOW("bow", "활",
             new Material[]{Material.BOW, Material.BOW, Material.BOW, Material.BOW, Material.BOW, Material.BOW},
-            new double[]{6, 8, 10, 12, 14.5, 17.5}, 0, new double[]{1.0, 1.3, 1.6, 2.0, 2.4, 2.9}),
+            new double[]{6.5, 9, 11, 13, 16, 19}, 0, new double[]{1.1, 1.45, 1.75, 2.2, 2.65, 3.2}),
     RESONANCE("resonance", "공명포",
             new Material[]{Material.ECHO_SHARD, Material.ECHO_SHARD, Material.ECHO_SHARD, Material.ECHO_SHARD,
                     Material.ECHO_SHARD, Material.ECHO_SHARD},
-            new double[]{9, 11, 13.5, 16.5, 20, 24}, 0, new double[]{1.0, 1.0, 1.0, 1.0, 1.0, 1.0});
+            new double[]{10, 12, 15, 18, 22, 26.5}, 0, new double[]{1.0, 1.0, 1.0, 1.0, 1.0, 1.0});
 
     static final int TIERS = 6;
     /** Loyalty on every trident. */
