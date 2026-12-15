@@ -42,8 +42,10 @@ import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.EntityDeathEvent;
 import org.bukkit.event.entity.EntityExplodeEvent;
+import org.bukkit.event.entity.EntityRegainHealthEvent;
 import org.bukkit.event.entity.EntityTargetLivingEntityEvent;
 import org.bukkit.event.entity.EntityToggleGlideEvent;
+import org.bukkit.event.entity.FoodLevelChangeEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.PlayerAnimationEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
@@ -1895,6 +1897,23 @@ public final class DungeonManager implements Listener, DungeonApi {
     @EventHandler(ignoreCancelled = true)
     public void onGlide(EntityToggleGlideEvent event) {
         if (event.isGliding() && event.getEntity() instanceof Player player && inRun(player)) {
+            event.setCancelled(true);
+        }
+    }
+
+    /** Hunger never moves inside: nothing to eat, and sprinting is always there. */
+    @EventHandler(ignoreCancelled = true)
+    public void onHunger(FoodLevelChangeEvent event) {
+        if (event.getEntity() instanceof Player player && inRun(player)) {
+            event.setCancelled(true);
+        }
+    }
+
+    /** A full hunger bar would heal for free, so that regeneration is off; every other healing stays. */
+    @EventHandler(ignoreCancelled = true)
+    public void onSatiatedRegain(EntityRegainHealthEvent event) {
+        if (event.getRegainReason() == EntityRegainHealthEvent.RegainReason.SATIATED
+                && event.getEntity() instanceof Player player && inRun(player)) {
             event.setCancelled(true);
         }
     }
