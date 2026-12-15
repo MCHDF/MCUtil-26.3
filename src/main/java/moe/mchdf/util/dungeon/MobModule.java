@@ -14,6 +14,7 @@ import org.bukkit.damage.DamageSource;
 import org.bukkit.damage.DamageType;
 import org.bukkit.entity.AbstractArrow;
 import org.bukkit.entity.AbstractCubeMob;
+import org.bukkit.entity.Breeze;
 import org.bukkit.entity.Creeper;
 import org.bukkit.entity.Enderman;
 import org.bukkit.entity.Entity;
@@ -616,21 +617,27 @@ final class MobModule implements DungeonModule, Listener, Services.MobSpawns {
     }
 
     /**
-     * An enderman lets every arrow and trident pass, which would leave the void stalker untouchable for
-     * ranged weapons: the shot is turned into a hit of the shooter's weapon power instead.
+     * An enderman lets every arrow and trident pass and a breeze turns them back, which would leave the void
+     * stalker and the gust spirit untouchable for ranged weapons: the shot is turned into a hit of the
+     * shooter's weapon power instead.
      */
     @EventHandler(ignoreCancelled = true)
     public void onProjectileHit(ProjectileHitEvent event) {
-        if (!(event.getHitEntity() instanceof Enderman enderman) || !(event.getEntity() instanceof AbstractArrow arrow)
+        LivingEntity target = event.getHitEntity() instanceof Enderman || event.getHitEntity() instanceof Breeze
+                ? (LivingEntity) event.getHitEntity() : null;
+        if (target == null || !(event.getEntity() instanceof AbstractArrow arrow)
                 || !(arrow.getShooter() instanceof Player shooter)) {
             return;
         }
-        MobData data = data(enderman);
+        MobData data = data(target);
         if (data == null || api.run(shooter) != data.run || api.isDown(shooter)) {
             return;
         }
-        api.damage(shooter, enderman, api.weaponPower(shooter));
-        if (!(arrow instanceof Trident)) {
+        api.damage(shooter, target, api.weaponPower(shooter));
+        if (target instanceof Breeze) {
+            event.setCancelled(true);
+            Projectiles.spend(arrow);
+        } else if (!(arrow instanceof Trident)) {
             event.setCancelled(true);
             arrow.remove();
         }

@@ -8,7 +8,9 @@ import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.block.Block;
+import org.bukkit.entity.AbstractArrow;
 import org.bukkit.entity.Display;
+import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.TextDisplay;
 import org.bukkit.entity.Trident;
@@ -27,6 +29,7 @@ import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.persistence.PersistentDataType;
+import org.bukkit.util.Vector;
 
 import java.util.UUID;
 
@@ -261,6 +264,26 @@ final class ShopModule implements DungeonModule, Listener {
         if (event.getEntity() instanceof Trident trident) {
             arsenal.tridentHit(event, trident);
         }
+    }
+
+    /**
+     * Vanilla sends an arrow back off a target that took no damage from it: a boss (whose hit goes into its
+     * health pool and is cancelled) or a mob in its half second of grace. A player's arrow that is flying
+     * backwards the tick after hitting something is removed instead of bouncing about.
+     */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onArrowLanded(ProjectileHitEvent event) {
+        if (!(event.getEntity() instanceof AbstractArrow arrow) || arrow instanceof Trident
+                || !(event.getHitEntity() instanceof LivingEntity) || event.getHitEntity() instanceof Player
+                || !(arrow.getShooter() instanceof Player player) || api.run(player) == null) {
+            return;
+        }
+        Vector before = arrow.getVelocity();
+        Bukkit.getScheduler().runTask(api.plugin(), () -> {
+            if (arrow.isValid() && !arrow.isInBlock() && arrow.getVelocity().dot(before) < 0) {
+                arrow.remove();
+            }
+        });
     }
 
     // ---- hooks --------------------------------------------------------------------------

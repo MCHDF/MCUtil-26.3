@@ -5,6 +5,7 @@ import org.bukkit.NamespacedKey;
 import org.bukkit.damage.DamageSource;
 import org.bukkit.damage.DamageType;
 import org.bukkit.entity.AbstractArrow;
+import org.bukkit.entity.Breeze;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Interaction;
 import org.bukkit.entity.LivingEntity;
@@ -444,8 +445,9 @@ final class BossModule implements DungeonModule, Listener {
     }
 
     /**
-     * A boss that turns projectiles away in vanilla (a breeze) is hit by them here instead, so a bow or a
-     * trident works on every boss. The projectile's damage goes through the usual damage event.
+     * A boss or a summon that turns projectiles away in vanilla (a breeze) is hit by them here instead, so a
+     * bow or a trident works on every boss and its helpers. The projectile's damage goes through the usual
+     * damage event.
      */
     @EventHandler(ignoreCancelled = true)
     public void onProjectileHit(ProjectileHitEvent event) {
@@ -459,8 +461,9 @@ final class BossModule implements DungeonModule, Listener {
         if (!(event.getHitEntity() instanceof LivingEntity hit) || !(projectile.getShooter() instanceof Player shooter)) {
             return;
         }
-        BossFight fight = bodies.get(hit.getUniqueId());
-        if (fight == null || !fight.deflectsProjectiles()) {
+        BossFight fight = owned.get(hit.getUniqueId());
+        boolean body = bodies.containsKey(hit.getUniqueId());
+        if (fight == null || !(hit instanceof Breeze || body && fight.deflectsProjectiles())) {
             return;
         }
         event.setCancelled(true);
@@ -473,9 +476,7 @@ final class BossModule implements DungeonModule, Listener {
                 ? Math.ceil(arrow.getDamage() * projectile.getVelocity().length()) : 1;
         hit.damage(damage, DamageSource.builder(trident ? DamageType.TRIDENT : DamageType.ARROW)
                 .withDirectEntity(projectile).withCausingEntity(shooter).build());
-        if (!trident) {
-            projectile.remove();
-        }
+        Projectiles.spend(projectile);
     }
 
     @EventHandler(ignoreCancelled = true)
