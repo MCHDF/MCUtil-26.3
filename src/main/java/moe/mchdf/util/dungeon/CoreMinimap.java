@@ -16,7 +16,7 @@ import java.util.Set;
  *
  * <p>A room shows its kind once someone of the party has stood in it ({@link Room#visited}). A room behind an
  * open doorway of such a room shows as unexplored, and everything else stays dark; a secret room therefore
- * appears only after its wall is broken. The map covers the bounding box of the floor's ordinary rooms, so it
+ * appears only after its wall is broken, or once 탐지의 종 has revealed it ({@link Room#revealed}). The map covers the bounding box of the floor's ordinary rooms, so it
  * does not move while the party explores.
  */
 final class CoreMinimap {
@@ -93,6 +93,9 @@ final class CoreMinimap {
     private static Set<Room> known(List<Room> rooms) {
         Set<Room> known = new HashSet<>();
         for (Room room : rooms) {
+            if (room.revealed) {
+                known.add(room);
+            }
             if (!room.visited) {
                 continue;
             }
@@ -123,7 +126,7 @@ final class CoreMinimap {
             return PARTY;
         }
         if (!room.visited) {
-            return UNEXPLORED;
+            return room.revealed ? SECRET : UNEXPLORED;
         }
         return switch (room.type) {
             case SHOP -> SHOP;

@@ -21,7 +21,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The 14 dungeon consumables: the reference list every module names its drops and stock from. A row is the
+ * The 15 dungeon consumables: the reference list every module names its drops and stock from. A row is the
  * id, the Korean name, the vanilla look, the stack limit, the rarity, the first depth it appears at and how
  * it is used; what it does is in {@link ConsumableUse}.
  */
@@ -52,6 +52,9 @@ enum ConsumableType {
     SMOKE_ORB("smoke_orb", "연막 구슬", Material.GUNPOWDER, null, false, 3,
             Services.Consumables.Rarity.UNCOMMON, 1, Use.INSTANT, "발밑에 연기를 터뜨려요.",
             "반경 6블록 몹이 4초 동안 나를 놓쳐요.", "보스는 노리던 대상만 바뀌어요."),
+    SECRET_BELL("secret_bell", "탐지의 종", Material.BELL, null, false, 2,
+            Services.Consumables.Rarity.UNCOMMON, 1, Use.INSTANT, "이 층의 숨은 비밀 방을 지도에 보라색으로 표시하고,",
+            "금 간 벽을 60초 동안 벽 너머로도 보이게 빛내요.", "숨은 비밀 방이 없으면 쓰이지 않아요."),
     RUSTY_KEY(Services.Consumables.RUSTY_KEY, "녹슨 열쇠", Material.TRIPWIRE_HOOK, null, false, 3,
             Services.Consumables.Rarity.UNCOMMON, 3, Use.INSTANT, "열쇠 상자를 은화 없이 열어요."),
     THUNDER_SCROLL("thunder_scroll", "벼락 두루마리", Material.PAPER, null, false, 2,

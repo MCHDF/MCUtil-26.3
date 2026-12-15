@@ -235,6 +235,17 @@ final class RoomBuilder {
     }
 
     /** The side whose doorway holds {@code block}, or null when the block is in no doorway of this room. */
+    /** The nine blocks of the doorway on that side: three wide, three high. */
+    static java.util.List<Block> doorBlocks(Room room, Dir dir) {
+        java.util.List<Block> blocks = new java.util.ArrayList<>();
+        for (int i = 9; i <= 11; i++) {
+            for (int y = 1; y <= 3; y++) {
+                blocks.add(doorBlock(room, dir, i, y));
+            }
+        }
+        return blocks;
+    }
+
     static @Nullable Dir doorAt(Room room, Block block) {
         for (Dir dir : Dir.values()) {
             for (int i = 9; i <= 11; i++) {

@@ -201,10 +201,32 @@ final class ConsumableUse {
                 api.info(player, "녹슨 열쇠는 열쇠 상자를 열 때 저절로 쓰여요.");
                 return false;
             }
+            case SECRET_BELL -> {
+                return ringBell(player, run);
+            }
             default -> {
                 return false;
             }
         }
+    }
+
+    /** 탐지의 종: shows the floor's hidden secret rooms to the whole party. Kept when there are none. */
+    private boolean ringBell(Player player, DungeonRun run) {
+        int found = api.revealSecrets(run, player);
+        if (found == 0) {
+            api.info(player, "이 층에는 아직 숨은 비밀 방이 없어요. 종은 쓰지 않았어요.");
+            player.playSound(player.getLocation(), Sound.BLOCK_BELL_USE, 0.6f, 0.6f);
+            return false;
+        }
+        Location at = player.getLocation();
+        at.getWorld().playSound(at, Sound.BLOCK_BELL_USE, 1.2f, 1.2f);
+        at.getWorld().playSound(at, Sound.BLOCK_BELL_RESONATE, 1f, 1f);
+        DisplayFx.pulse(at, 6, Material.AMETHYST_BLOCK, org.bukkit.Color.fromRGB(0xD67BFF));
+        for (Player member : api.players(run)) {
+            api.info(member, (member.equals(player) ? "" : player.getName() + "님이 ") + "탐지의 종을 울렸어요: 비밀 방 "
+                    + found + "곳이 지도에 보라색으로 표시되고, 금 간 벽이 60초 동안 빛나요.");
+        }
+        return true;
     }
 
     private Snowball launch(Player player, ConsumableType type, double speed) {

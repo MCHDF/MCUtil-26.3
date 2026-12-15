@@ -19,6 +19,15 @@ import org.bukkit.event.entity.ProjectileHitEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.EquipmentSlot;
 
+import org.bukkit.Bukkit;
+import org.bukkit.entity.BlockDisplay;
+import org.bukkit.entity.Display;
+import org.bukkit.entity.Entity;
+import org.bukkit.util.Transformation;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
+
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 
@@ -37,6 +46,11 @@ final class CoreSecrets implements Listener {
     static final int HINT_PERIOD = 6;
     /** Deeper than the middle zone the hint is only shown to players this close. */
     static final double FAINT_HINT_RANGE = 8;
+    /** How long a wall found with 탐지의 종 glows: 60 seconds. */
+    static final int REVEAL_TICKS = 1200;
+    /** How long the line from the bell's ringer to each wall shows. */
+    static final int REVEAL_LINE_TICKS = 40;
+    private static final Color REVEAL_GLOW = Color.fromRGB(0xD67BFF);
 
     private static final Particle.DustOptions DUST = new Particle.DustOptions(Color.fromRGB(170, 170, 170), 1.1f);
     private static final Particle.DustOptions FAINT_DUST = new Particle.DustOptions(Color.fromRGB(120, 120, 120), 0.5f);
@@ -134,10 +148,67 @@ final class CoreSecrets implements Listener {
         return opened;
     }
 
+    /**
+     * 탐지의 종: every cracked wall of the entry's current floor glows through the walls for a minute, a violet
+     * line points to it from the player for a moment, and the secret room behind it shows on the minimap.
+     */
+    int reveal(DungeonRun run, Player player) {
+        int found = 0;
+        Location from = player.getLocation().add(0, 1.2, 0);
+        for (Room room : run.rooms) {
+            for (Dir dir : List.copyOf(room.hidden)) {
+                found++;
+                for (Room other : run.rooms) {
+                    if (other.gx == room.gx + dir.dx && other.gz == room.gz + dir.dz) {
+                        other.revealed = true;
+                    }
+                }
+                if (room.revealMarkers.containsKey(dir)) {
+                    continue;
+                }
+                List<Entity> markers = new ArrayList<>();
+                for (Block block : RoomBuilder.doorBlocks(room, dir)) {
+                    if (block.getType() != RoomBuilder.hiddenDoor(run.floor)) {
+                        continue;
+                    }
+                    BlockDisplay glow = block.getWorld().spawn(block.getLocation(), BlockDisplay.class, display -> {
+                        display.setPersistent(false);
+                        display.setBlock(block.getBlockData());
+                        display.setTransformation(new Transformation(new Vector3f(-0.01f, -0.01f, -0.01f),
+                                new Quaternionf(), new Vector3f(1.02f, 1.02f, 1.02f), new Quaternionf()));
+                        display.setBrightness(new Display.Brightness(15, 15));
+                        display.setGlowing(true);
+                        display.setGlowColorOverride(REVEAL_GLOW);
+                    });
+                    markers.add(glow);
+                    room.entities.add(glow);
+                }
+                room.revealMarkers.put(dir, markers);
+                Location door = RoomBuilder.doorCenter(room, dir);
+                DisplayFx.beam(from, door, Material.AMETHYST_BLOCK, REVEAL_GLOW, 0.06f, REVEAL_LINE_TICKS);
+                door.getWorld().spawnParticle(Particle.END_ROD, door, 20, 0.8, 0.8, 0.8, 0.02);
+                Bukkit.getScheduler().runTaskLater(manager.plugin(), () -> unmark(room, dir), REVEAL_TICKS);
+            }
+        }
+        return found;
+    }
+
+    /** Takes the glow off a wall: it opened, or its minute is up. */
+    private static void unmark(Room room, Dir dir) {
+        List<Entity> markers = room.revealMarkers.remove(dir);
+        if (markers != null) {
+            for (Entity marker : markers) {
+                room.entities.remove(marker);
+                marker.remove();
+            }
+        }
+    }
+
     private void open(DungeonRun run, Room room, Dir dir) {
         if (!room.hidden.remove(dir)) {
             return;
         }
+        unmark(room, dir);
         room.secretHits.remove(dir);
         Material wall = RoomBuilder.hiddenDoor(run.floor);
         RoomBuilder.fillDoor(room, dir, Material.AIR);

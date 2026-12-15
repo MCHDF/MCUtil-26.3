@@ -64,6 +64,10 @@ final class Room {
     boolean retired;
     /** A standing member of the party has been inside; the minimap shows what the room is from then on. */
     boolean visited;
+    /** A secret room someone found with 탐지의 종: the minimap shows it before its wall is broken. */
+    boolean revealed;
+    /** The glowing copies of a revealed cracked wall, by side; they go when the wall opens. */
+    final java.util.Map<Dir, List<org.bukkit.entity.Entity>> revealMarkers = new java.util.EnumMap<>(Dir.class);
 
     Room(int gx, int gz) {
         this.gx = gx;

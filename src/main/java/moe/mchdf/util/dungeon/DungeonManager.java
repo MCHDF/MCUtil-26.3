@@ -644,6 +644,11 @@ public final class DungeonManager implements Listener, DungeonApi {
     }
 
     @Override
+    public int revealSecrets(DungeonRun run, Player player) {
+        return secrets.reveal(run, player);
+    }
+
+    @Override
     public List<DungeonModule> modules() {
         return modules;
     }

@@ -149,6 +149,13 @@ interface DungeonApi {
      */
     boolean crackWall(Location at, double radius);
 
+    /**
+     * Shows where the floor's secret rooms are that nobody has opened yet: they appear on the minimap and
+     * their cracked walls glow through the walls for a while. {@code player} is who did it (the glow is drawn
+     * from them). Returns how many walls were revealed, 0 when the floor has none left.
+     */
+    int revealSecrets(DungeonRun run, Player player);
+
     // ---- the rest -----------------------------------------------------------------------
 
     /** Every registered module, in registration order. */
