@@ -92,7 +92,7 @@ commands:
     permission: mcutil.charm
   dungeon:
     description: 절차적 생성 던전에 파티를 꾸려 입장합니다.
-    usage: /<command> [입장|초대 <플레이어>|수락|거절|탈퇴|파티|포기|템플릿 <틀|미리보기|치우기|저장|목록|삭제>|현황]
+    usage: /<command> [입장|초대 <플레이어>|수락|거절|탈퇴|파티|스탯|포기|템플릿 <틀|미리보기|치우기|저장|목록|삭제>|현황]
     aliases: [던전]
     permission: mcutil.dungeon
   maintenance:

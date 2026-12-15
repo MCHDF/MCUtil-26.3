@@ -199,6 +199,7 @@ final class PowerDisplay {
         PowerState ps = module.state(player);
         if (ps == null || ps.total() == 0) {
             api.info(player, "아직 얻은 파워업이 없어요.");
+            player.sendMessage(STATS_BUTTON);
             return;
         }
         DungeonRun run = api.run(player);
@@ -221,7 +222,14 @@ final class PowerDisplay {
         }
         player.sendMessage(Component.text(" 합계 ", NamedTextColor.GRAY)
                 .append(Component.text(totals(ps, run), NamedTextColor.WHITE)));
+        player.sendMessage(STATS_BUTTON);
     }
+
+    /** Opens /던전 스탯, the whole of the player's numbers with weapon, armour and blessing worked in. */
+    static final Component STATS_BUTTON = Component.text(" [내 스탯 보기]", NamedTextColor.AQUA)
+            .clickEvent(net.kyori.adventure.text.event.ClickEvent.runCommand("/던전 스탯"))
+            .hoverEvent(net.kyori.adventure.text.event.HoverEvent.showText(
+                    Component.text("무기·갑옷·회차 가호까지 반영한 지금 수치를 봐요", NamedTextColor.GRAY)));
 
     // ---- option icon ------------------------------------------------------------------------
 

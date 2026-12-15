@@ -24,7 +24,7 @@ import java.util.Locale;
  */
 public final class DungeonCommand implements TabExecutor {
 
-    private static final List<String> SUBS = List.of("입장", "초대", "수락", "거절", "탈퇴", "파티", "포기");
+    private static final List<String> SUBS = List.of("입장", "초대", "수락", "거절", "탈퇴", "파티", "스탯", "포기");
     private static final List<String> ADMIN_SUBS = List.of("템플릿", "현황");
     private static final List<String> TEMPLATE_SUBS = List.of("틀", "미리보기", "치우기", "저장", "목록", "삭제");
 
@@ -58,6 +58,7 @@ public final class DungeonCommand implements TabExecutor {
             case "거절", "deny" -> dungeons.deny(player);
             case "탈퇴", "leave" -> dungeons.leaveParty(player);
             case "파티", "party" -> dungeons.partyInfo(player);
+            case "스탯", "stats" -> dungeons.showStats(player);
             case "포기", "giveup" -> {
                 // "확인" is what the chat question of a downed player (who can't click in a window) runs.
                 if (args.length > 1 && args[1].equals("확인")) {

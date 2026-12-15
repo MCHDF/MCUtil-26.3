@@ -835,6 +835,74 @@ public final class DungeonManager implements Listener, DungeonApi {
         }
     }
 
+    /**
+     * /던전 스탯: the player's numbers inside right now, everything the modules have put into their {@link Stats}
+     * already worked in: the weapon and what one hit of it deals, the damage and damage-taken factors, health,
+     * speed and the rest, and where the entry stands. Power-ups themselves are listed by the indicator.
+     */
+    public void showStats(Player player) {
+        DungeonRun run = run(player);
+        PlayerState state = run == null ? null : run.states.get(player.getUniqueId());
+        if (state == null || !state.admitted) {
+            error(player, "던전 안에서만 볼 수 있어요.");
+            return;
+        }
+        Stats stats = state.stats;
+        player.sendMessage(Component.text("━━ 내 던전 스탯 ━━", NamedTextColor.GOLD));
+        if (Services.weapons != null) {
+            Services.WeaponOffer weapon = Services.weapons.current(player);
+            double base = Services.weapons.power(player);
+            player.sendMessage(statLine("무기", Component.text(weapon.name(), NamedTextColor.WHITE)
+                    .append(Component.text(" · 한 방 약 " + PowerType.number(weaponPower(player))
+                            + " (기본 " + PowerType.number(base) + ")", NamedTextColor.GRAY))));
+        }
+        double sum = stats.raw(Stats.Stat.DAMAGE);
+        double cap = stats.damageCap();
+        double mult = stats.raw(Stats.Stat.DAMAGE_MULT);
+        player.sendMessage(statLine("주는 피해", Component.text("×" + PowerType.number(stats.damageFactor()), NamedTextColor.RED)
+                .append(Component.text("  (공격력 +" + PowerType.percent(Math.min(cap, sum)) + " / 상한 +"
+                        + PowerType.percent(cap) + (sum > cap ? ", 넘친 몫은 안 들어가요" : "")
+                        + (Math.abs(mult - 1) > 1e-6 ? " · 별도 배율 ×" + PowerType.number(mult) : "") + ")", NamedTextColor.GRAY))));
+        double taken = stats.takenFactor();
+        player.sendMessage(statLine("받는 피해", Component.text("×" + PowerType.number(taken), NamedTextColor.AQUA)
+                .append(Component.text(taken < 1 ? "  (" + PowerType.percent(1 - taken) + " 덜 받아요)"
+                        : taken > 1 ? "  (" + PowerType.percent(taken - 1) + " 더 받아요)" : "", NamedTextColor.GRAY))));
+        player.sendMessage(statLine("체력", Component.text(PowerType.number(player.getHealth()) + " / "
+                + PowerType.number(maxHealth(player)), NamedTextColor.GREEN)
+                .append(Component.text(player.getAbsorptionAmount() > 0
+                        ? "  (흡수 +" + PowerType.number(player.getAbsorptionAmount()) + ")" : "", NamedTextColor.YELLOW))));
+        List<String> more = new ArrayList<>();
+        addPercent(more, "이동 속도", stats.speed());
+        addPercent(more, "공격 속도", stats.raw(Stats.Stat.ATTACK_SPEED));
+        if (stats.reach() > 0) {
+            more.add("근접 사거리 +" + PowerType.number(stats.reach()) + "블록");
+        }
+        addPercent(more, "은화 획득", stats.raw(Stats.Stat.SILVER));
+        double heal = stats.raw(Stats.Stat.HEAL);
+        if (Math.abs(heal - 1) > 1e-6) {
+            more.add("받는 회복 ×" + PowerType.number(heal));
+        }
+        if (!more.isEmpty()) {
+            player.sendMessage(statLine("기타", Component.text(String.join(" · ", more), NamedTextColor.WHITE)));
+        }
+        String blessing = CoreRunBlessing.level(run.run) > 0 ? " · 회차 가호 " + CoreRunBlessing.level(run.run) + "단계" : "";
+        player.sendMessage(statLine("진행", Component.text(run.run + "회차 " + run.floor + "/" + run.floorsInRun + "층 · 깊이 "
+                + run.depth + " (" + Depth.zone(run.depth).label + ")" + blessing + " · " + run.partySize + "명 기준 난이도",
+                NamedTextColor.WHITE)));
+        player.sendMessage(statLine("은화", Component.text(silver(player) + "", NamedTextColor.WHITE)));
+        player.sendMessage(Component.text(" 파워업 목록은 7번 칸을 우클릭해서 봐요.", NamedTextColor.DARK_GRAY));
+    }
+
+    private static Component statLine(String label, Component value) {
+        return Component.text(" " + label + "  ", NamedTextColor.GRAY).append(value);
+    }
+
+    private static void addPercent(List<String> parts, String label, double fraction) {
+        if (Math.abs(fraction) > 1e-6) {
+            parts.add(label + " " + (fraction > 0 ? "+" : "-") + PowerType.percent(Math.abs(fraction)));
+        }
+    }
+
     public void partyInfo(Player player) {
         List<UUID> members = partyMembers(player);
         List<String> names = new ArrayList<>();
