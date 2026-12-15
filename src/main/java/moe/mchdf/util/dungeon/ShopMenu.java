@@ -261,11 +261,11 @@ final class ShopMenu {
     }
 
     /**
-     * Weapons, armour and power-ups are asked about once more; consumables never are. (A rule by the share of
-     * the player's silver made the same potion buy at once and then ask, as the silver went down.)
+     * Every purchase is asked about once more, consumables included. (A rule by the share of the player's
+     * silver once made the same potion buy at once and then ask, as the silver went down.)
      */
     private boolean needsConfirm(Player player, int entry, int cost) {
-        return isWeapon(entry) || entry == ShopStock.POWER || entry == ShopStock.ARMOR;
+        return true;
     }
 
     // ---- the shop window ----------------------------------------------------------------
