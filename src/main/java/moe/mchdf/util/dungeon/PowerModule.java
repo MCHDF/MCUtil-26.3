@@ -129,6 +129,8 @@ final class PowerModule implements DungeonModule, Listener, Services.PowerUps {
         stats.set(PowerType.IRON_CLAD.source(), Stat.TAKEN_REDUCTION,
                 PowerType.IRON_REDUCTION * ps.count(PowerType.IRON_CLAD));
         stats.set(PowerType.LIGHT_FOOT.source(), Stat.SPEED, PowerType.FOOT_SPEED * ps.count(PowerType.LIGHT_FOOT));
+        stats.set(PowerType.QUICK_HANDS.source(), Stat.ATTACK_SPEED,
+                PowerType.QUICK_ATTACK_SPEED * ps.count(PowerType.QUICK_HANDS));
         stats.set(PowerType.BLOOD_PACT.source(), Stat.DAMAGE, ps.has(PowerType.BLOOD_PACT) ? PowerType.PACT_DAMAGE : 0);
         stats.set(PowerType.GLASS_CANNON.source(), Stat.DAMAGE, ps.has(PowerType.GLASS_CANNON) ? PowerType.GLASS_DAMAGE : 0);
         stats.set(PowerType.GLASS_CANNON.source(), Stat.TAKEN_MULT, ps.has(PowerType.GLASS_CANNON) ? PowerType.GLASS_TAKEN : 1);

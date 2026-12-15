@@ -169,6 +169,9 @@ final class PowerDisplay {
         if (speed != 0) {
             parts.add("이동 속도 " + (speed > 0 ? "+" : "-") + PowerType.percent(Math.abs(speed)));
         }
+        if (ps.has(PowerType.QUICK_HANDS)) {
+            parts.add("공격 속도 +" + PowerType.percent(PowerType.QUICK_ATTACK_SPEED * ps.count(PowerType.QUICK_HANDS)));
+        }
         if (ps.has(PowerType.LIFESTEAL)) {
             parts.add("흡혈 " + PowerType.percent(PowerEffects.lifestealFraction(ps, false)));
         }

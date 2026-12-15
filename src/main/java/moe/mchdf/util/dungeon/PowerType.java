@@ -24,6 +24,8 @@ enum PowerType {
             "내 체력이 절반 이하면 피해 +25%, 공격 속도 +15%"),
     ECHO("echo", "메아리", Category.ATTACK, Rarity.MYSTIC, 2, null,
             "적중 시 20% 확률로 0.4초 뒤 같은 피해의 60%가 한 번 더 들어가요"),
+    QUICK_HANDS("quick_hands", "날랜 손", Category.ATTACK, Rarity.COMMON, 4, null,
+            "근접 무기 공격 속도 +10%. 활·쇠뇌에는 효과가 없어요"),
 
     // ---- defence and healing --------------------------------------------------------------
     THICK_SKIN("thick_skin", "단단한 피부", Category.DEFENSE, Rarity.COMMON, 5, null,
@@ -131,6 +133,7 @@ enum PowerType {
     static final double EXECUTE_DAMAGE = 0.30;
     static final double BERSERK_DAMAGE = 0.25;
     static final double BERSERK_ATTACK_SPEED = 0.15;
+    static final double QUICK_ATTACK_SPEED = 0.10;
     static final double ECHO_CHANCE = 0.20;
     static final double ECHO_FRACTION = 0.60;
     static final int ECHO_DELAY_TICKS = 8;
@@ -185,6 +188,11 @@ enum PowerType {
         return category == Category.PARTY;
     }
 
+    /** Of no use with a bow or a crossbow, so never offered to someone holding one. */
+    boolean meleeOnly() {
+        return this == QUICK_HANDS;
+    }
+
     /** The {@link Stats} source id of this power-up's share. */
     String source() {
         return "power:" + id;
@@ -200,6 +208,7 @@ enum PowerType {
             case EXECUTIONER -> "체력 25% 이하인 적에게 피해 +" + percent(EXECUTE_DAMAGE * n);
             case BERSERK -> "체력 절반 이하면 피해 +" + percent(BERSERK_DAMAGE);
             case ECHO -> percent(ECHO_CHANCE * n) + " 확률로 한 번 더";
+            case QUICK_HANDS -> "공격 속도 +" + percent(QUICK_ATTACK_SPEED * n);
             case THICK_SKIN -> "최대 체력 +" + number(SKIN_HEALTH * n);
             case IRON_CLAD -> "받는 피해 -" + percent(IRON_REDUCTION * n);
             case THORNS -> "받은 피해의 " + percent(THORNS_FRACTION * n) + " 반사";
@@ -236,6 +245,7 @@ enum PowerType {
             case EXECUTIONER -> "체력 25% 이하인 적에게 더 아파요. 보스에게는 절반";
             case BERSERK -> "내 체력이 절반 이하면 피해 +25%, 공격 속도 +15%";
             case ECHO -> "적중하면 0.4초 뒤 같은 피해의 60%가 한 번 더 들어가요";
+            case QUICK_HANDS -> "근접 무기를 더 빨리 휘둘러요. 활·쇠뇌에는 효과가 없어요";
             case THICK_SKIN -> "고르는 순간 늘어난 만큼 회복해요";
             case IRON_CLAD -> "받는 피해가 줄어요";
             case THORNS -> "근접 공격을 받으면 피해를 되돌려요";
@@ -265,6 +275,7 @@ enum PowerType {
         return switch (this) {
             case SHARP_BLADE, GIANT_HUNTER, EXECUTIONER, WAR_CRY -> "피해";
             case CRITICAL -> "치명타 확률";
+            case QUICK_HANDS -> "공격 속도";
             case ECHO, CHAIN_LIGHTNING -> "확률";
             case THICK_SKIN -> "최대 체력";
             case IRON_CLAD -> "받는 피해";
@@ -290,6 +301,7 @@ enum PowerType {
             case EXECUTIONER -> "+" + percent(EXECUTE_DAMAGE * n);
             case WAR_CRY -> "+" + percent(WAR_CRY_DAMAGE * n);
             case CRITICAL -> percent(CRIT_CHANCE * n);
+            case QUICK_HANDS -> "+" + percent(QUICK_ATTACK_SPEED * n);
             case ECHO -> percent(ECHO_CHANCE * n);
             case CHAIN_LIGHTNING -> percent(PowerEffects.LIGHTNING_CHANCE * n);
             case THICK_SKIN -> "+" + number(SKIN_HEALTH * n);
