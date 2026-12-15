@@ -260,9 +260,12 @@ final class ShopMenu {
         return silver < cost ? "은화가 " + (cost - silver) + " 모자라요" : null;
     }
 
-    /** Weapons, armour, power-ups and anything worth half the player's silver or more are asked about once more. */
+    /**
+     * Weapons, armour and power-ups are asked about once more; consumables never are. (A rule by the share of
+     * the player's silver made the same potion buy at once and then ask, as the silver went down.)
+     */
     private boolean needsConfirm(Player player, int entry, int cost) {
-        return isWeapon(entry) || entry == ShopStock.POWER || entry == ShopStock.ARMOR || cost * 2 >= api.silver(player);
+        return isWeapon(entry) || entry == ShopStock.POWER || entry == ShopStock.ARMOR;
     }
 
     // ---- the shop window ----------------------------------------------------------------
