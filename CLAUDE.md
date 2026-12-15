@@ -47,6 +47,7 @@
 - 핫바: 1번 무기, 2~6번 소모품, 7번 파워업 표시, 8번 보상 가방, 9번 포기, 왼손 유물(F키로 사용).
 - 파워업 고르기는 상자 창이 아니라 월드 안 연출이다(`PowerStage*`, 설계는 Claude Doc "파워업 제단 연출 구현 인수인계"). 봉인이 흔한 것부터 깨지고(우클릭으로 건너뜀), 바라보는 후보만 커지며 설명판이 뜨고, 우클릭하면 7번 칸으로 날아온다. 고르는 사람에게만 보인다(엔티티는 `setVisibleByDefault(false)`, 조명은 가짜 블록 변경). `Services.powerUps.openPick(player, spec, site)`의 `site`는 클릭한 것 아래 바닥 한가운데이고, 없으면 플레이어 앞에 연다. 연출 중(`choosing`)에는 그 플레이어의 우클릭이 모두 연출 것이라, 우클릭에 반응하는 새 기능은 먼저 `choosing`을 확인할 것. 후보·다시 뽑기 여부는 `PowerState.offers`에 남아 닫았다 열어도 같고, 지급은 연출보다 먼저 끝낸다.
 - 공격 이펙트: 타격 순간의 연출은 파티클보다 디스플레이 엔티티(`DisplayFx`: 충격파 고리 `shockwave`/`pulse`, 파편 `debris`, 휘두르기 궤적 `sweep`/`spin`, 솟는 가시 `spikes`, 기둥 `column`, 광선 `beam`/`ray`, 아이템 조각 `burst`, 바닥 장판 `patch`)로 그린다. 연출 전용이고 스스로 사라진다. 보스는 `strike`·`slash`가 자동으로 `impact`·`sweep`을 그리고(재질은 보스별 `debris`·`blade`), 남는 장판은 `puddle`로 표시한다. 새 패턴·몹 공격도 이를 따를 것.
+- 엄폐: 보스의 원형 타격(`blast`/`strike`)과 부채꼴(`inFan`/`slash`)은 공격 중심과 플레이어 사이를 벽·기둥이 가로막으면 맞지 않는다(`BossFight.covered`, 다리와 머리가 둘 다 가려져야 엄폐). 지속 장판(`hazard`)과 방 전체 공격은 막히지 않는다. 경고 판은 기둥 뒤까지 그려진다.
 - 배고픔: 던전 안에서는 허기가 줄지 않고(입장 때 가득), 포만으로 인한 자연 체력 재생은 없다. 회복은 `api.heal`과 물약·재생 효과로만.
 - 사망: 혼자면 판이 끝난다. 파티에서는 쓰러져 파티원 시점으로 관전하고, 되살림 등불로 되살아나거나 층 보스를 잡으면 다음 층에서 되살아난다. 서 있는 사람이 없으면 판이 끝난다.
 - 수치 표는 모두 코드에 있다: 보스 `BossZone`·`BossType`, 몹 `MobKind`·`MobAffix`·`MobPlanner`, 파워업 `PowerType`·`PowerRoller`, 소모품·유물·가호 `ConsumableType`·`RelicType`·`BoonType`, 보물 방 `TreasureKind`, 무기 `WeaponFamily`·`WeaponTrait`, 비밀 방 `SecretKind`·`FateCard`. 보스를 추가하려면 `BossFight`를 상속한 클래스 하나와 `BossType` 한 줄(방법은 `BossFight` Javadoc).

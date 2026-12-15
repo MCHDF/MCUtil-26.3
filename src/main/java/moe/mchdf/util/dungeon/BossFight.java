@@ -7,6 +7,7 @@ import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.title.Title;
 import org.bukkit.Bukkit;
 import org.bukkit.Color;
+import org.bukkit.FluidCollisionMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
@@ -631,11 +632,32 @@ abstract class BossFight {
         }
     }
 
-    /** Hits every fighter within the radius of the floor spot (and not far above it). */
+    /**
+     * Whether a wall or a pillar shields the player from an attack that comes from the floor spot: nothing
+     * solid may lie between a point one block above the spot and the player's legs or head. Half behind
+     * cover is not covered. A spot inside a block shields nobody.
+     */
+    final boolean covered(Location spot, Player player) {
+        Location from = new Location(world, spot.getX(), spot.getY() + 1, spot.getZ());
+        if (!from.getBlock().isPassable()) {
+            return false;
+        }
+        Location feet = player.getLocation();
+        return blocked(from, feet.clone().add(0, 0.4, 0)) && blocked(from, feet.clone().add(0, player.getEyeHeight(), 0));
+    }
+
+    private boolean blocked(Location from, Location to) {
+        Vector path = to.toVector().subtract(from.toVector());
+        double length = path.length();
+        return length > 0.3
+                && world.rayTraceBlocks(from, path.multiply(1 / length), length, FluidCollisionMode.NEVER, true) != null;
+    }
+
+    /** Hits every fighter within the radius of the floor spot (and not far above it), unless they are {@link #covered}. */
     final void blast(Location center, double radius, double factor, @Nullable Consumer<Player> onHit) {
         for (Player player : targets()) {
             Location at = player.getLocation();
-            if (flatDistance(at, center) <= radius && Math.abs(at.getY() - center.getY()) < 3) {
+            if (flatDistance(at, center) <= radius && Math.abs(at.getY() - center.getY()) < 3 && !covered(center, player)) {
                 hurt(player, factor);
                 if (onHit != null) {
                     onHit.accept(player);
@@ -672,7 +694,7 @@ abstract class BossFight {
         return found;
     }
 
-    /** The fighters inside a fan: within the radius of the spot and within {@code halfAngle} radians of the direction. */
+    /** The fighters inside a fan: within the radius of the spot and within {@code halfAngle} radians of the direction, unless {@link #covered}. */
     final List<Player> inFan(Location from, Vector direction, double radius, double halfAngle) {
         Vector flat = direction.clone().setY(0).normalize();
         double cos = Math.cos(halfAngle);
@@ -680,7 +702,7 @@ abstract class BossFight {
         for (Player player : targets()) {
             Location at = player.getLocation();
             double distance = flatDistance(at, from);
-            if (distance > radius || Math.abs(at.getY() - floorY()) >= REACH_UP) {
+            if (distance > radius || Math.abs(at.getY() - floorY()) >= REACH_UP || covered(from, player)) {
                 continue;
             }
             // Someone standing on the spot itself is always inside.
