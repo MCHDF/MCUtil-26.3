@@ -35,20 +35,30 @@ final class WeaponSpec implements Services.WeaponOffer {
     private static final double BASE_ATTACK_DAMAGE = 1;
     private static final double BASE_ATTACK_SPEED = 4;
 
-    private static final String[] TIER_NAMES = {"낡은", "벼린", "명장의", "전승의"};
+    private static final String[] TIER_NAMES = {"낡은", "벼린", "명장의", "전승의", "신화의", "태초의"};
     private static final TextColor[] TIER_COLORS = {NamedTextColor.GRAY, NamedTextColor.BLUE, NamedTextColor.YELLOW,
-            NamedTextColor.GOLD};
+            NamedTextColor.GOLD, NamedTextColor.RED, NamedTextColor.LIGHT_PURPLE};
     /** Shop price before depth scaling; the starting tier is never sold. */
-    private static final int[] BASE_PRICE = {0, 50, 90, 150};
+    private static final int[] BASE_PRICE = {0, 50, 90, 150, 220, 300};
     /** From this tier on a weapon carries traits (and glints). */
     static final int TRAIT_TIER = 3;
+    /** From this tier on a weapon always carries two traits. */
+    static final int TWO_TRAIT_TIER = 5;
 
-    /** Chance in percent of tier 2, 3, 4 and "tier 4 with two traits", per depth zone. */
-    private static final int[][] TIER_TABLE = {
-            {75, 25, 0, 0},
-            {25, 60, 15, 0},
-            {0, 55, 45, 0},
-            {0, 0, 40, 60}};
+    /**
+     * Chance in percent of tier 2, 3, 4, "tier 4 with two traits", 5 and 6. The first run goes by depth zone and
+     * never offers more than tier 3; from the second run on the run decides: tier 4 from the second, tier 5
+     * from the third, tier 6 from the fourth.
+     */
+    private static final int[][] FIRST_RUN_TABLE = {
+            {75, 25, 0, 0, 0, 0},
+            {25, 75, 0, 0, 0, 0},
+            {0, 100, 0, 0, 0, 0},
+            {0, 100, 0, 0, 0, 0}};
+    private static final int[][] RUN_TABLE = {
+            {0, 40, 45, 15, 0, 0},
+            {0, 0, 40, 30, 30, 0},
+            {0, 0, 0, 25, 50, 25}};
 
     final WeaponFamily family;
     final int tier;
@@ -60,9 +70,9 @@ final class WeaponSpec implements Services.WeaponOffer {
         this.traits = List.copyOf(traits);
     }
 
-    /** Strength of this weapon's traits: I on tier 3, II on tier 4. */
+    /** Strength of this weapon's traits: I on tier 3, II on tiers 4 and 5, III on tier 6. */
     int strength() {
-        return tier >= 4 ? 2 : 1;
+        return tier >= 6 ? 3 : tier >= 4 ? 2 : 1;
     }
 
     boolean has(WeaponTrait trait) {
@@ -81,23 +91,22 @@ final class WeaponSpec implements Services.WeaponOffer {
     // ---- rolling ------------------------------------------------------------------------
 
     /**
-     * Rolls a weapon of the family for the shop pool of this depth. The tier is never below {@code current}'s;
-     * at the same tier the traits differ from the current weapon's, and a weapon that would be the very same
-     * one (same family and tier, no traits to tell them apart) comes one tier higher instead.
+     * Rolls a weapon of the family for the shop pool of this depth and run (회차). The tier is never below
+     * {@code current}'s; at the same tier the traits differ from the current weapon's, and a weapon that would
+     * be the very same one (same family and tier, no traits to tell them apart) comes one tier higher instead.
      */
-    static WeaponSpec roll(Random random, int depth, WeaponFamily family, @Nullable WeaponSpec current) {
-        int[] row = TIER_TABLE[Depth.zone(depth).ordinal()];
+    static WeaponSpec roll(Random random, int depth, int run, WeaponFamily family, @Nullable WeaponSpec current) {
+        int[] row = run <= 1 ? FIRST_RUN_TABLE[Depth.zone(depth).ordinal()]
+                : RUN_TABLE[Math.min(run, RUN_TABLE.length + 1) - 2];
+        // Columns: tier 2, 3, 4, 4 with two traits, 5, 6.
+        int[] tiers = {2, 3, 4, 4, 5, 6};
         int roll = random.nextInt(100);
-        int tier = 2;
-        boolean twoTraits = false;
-        if (roll >= row[0] + row[1] + row[2]) {
-            tier = 4;
-            twoTraits = true;
-        } else if (roll >= row[0] + row[1]) {
-            tier = 4;
-        } else if (roll >= row[0]) {
-            tier = 3;
+        int column = 0;
+        for (int sum = row[0]; column < row.length - 1 && roll >= sum; sum += row[++column]) {
+            // Walks to the column the roll falls in.
         }
+        int tier = tiers[column];
+        boolean twoTraits = column == 3 || tier >= TWO_TRAIT_TIER;
         int currentTier = current == null ? 1 : current.tier;
         tier = Math.max(tier, currentTier);
         if (current != null && tier == currentTier && tier < TRAIT_TIER && family == current.family) {
@@ -188,7 +197,7 @@ final class WeaponSpec implements Services.WeaponOffer {
     public String name() {
         StringBuilder name = new StringBuilder(TIER_NAMES[tier - 1]).append(' ').append(family.label);
         for (WeaponTrait trait : traits) {
-            name.append(" · ").append(trait.label).append(strength() >= 2 ? " II" : "");
+            name.append(" · ").append(trait.label).append(strength() >= 2 ? " " + WeaponTrait.roman(strength()) : "");
         }
         return name.toString();
     }

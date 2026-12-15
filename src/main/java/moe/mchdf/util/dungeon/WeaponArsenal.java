@@ -162,7 +162,8 @@ final class WeaponArsenal implements Services.Weapons {
 
     WeaponSpec rollSpec(Player player, Random random, int depth, WeaponFamily family) {
         Owned record = owned.get(player.getUniqueId());
-        return WeaponSpec.roll(random, depth, family, record == null ? null : record.spec);
+        DungeonRun run = api.run(player);
+        return WeaponSpec.roll(random, depth, run == null ? 1 : run.run, family, record == null ? null : record.spec);
     }
 
     @Override
@@ -374,8 +375,8 @@ final class WeaponArsenal implements Services.Weapons {
                 hit.damage *= 1 + WeaponTrait.EXECUTE_BONUS[level];
             }
         }
-        if (spec.has(WeaponTrait.FIRE) && level >= 1 && hit.victim.getFireTicks() > 0) {
-            hit.damage *= 1 + WeaponTrait.FIRE_BONUS;
+        if (spec.has(WeaponTrait.FIRE) && hit.victim.getFireTicks() > 0) {
+            hit.damage *= 1 + WeaponTrait.FIRE_BONUS[level];
         }
     }
 

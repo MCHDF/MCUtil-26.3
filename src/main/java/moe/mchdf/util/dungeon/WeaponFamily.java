@@ -6,33 +6,37 @@ import org.jetbrains.annotations.Nullable;
 import java.util.List;
 
 /**
- * The five weapon families and their numbers per tier (index 0 is tier 1 낡은, 3 is tier 4 전승의). Damage is in
+ * The five weapon families and their numbers per tier (index 0 is tier 1 낡은, 5 is tier 6 태초의). Damage is in
  * half hearts. Melee families get their damage and attack speed as attribute modifiers on the item; bows
  * multiply what their arrow deals, a thrown trident multiplies the vanilla 8, and the resonance cannon's
  * sound wave deals the table's number to everything on its line ({@link WeaponResonance}).
  */
 enum WeaponFamily {
     SWORD("sword", "검",
-            new Material[]{Material.STONE_SWORD, Material.IRON_SWORD, Material.DIAMOND_SWORD, Material.NETHERITE_SWORD},
-            new double[]{5, 6.5, 8, 10}, 1.6, null),
+            new Material[]{Material.STONE_SWORD, Material.IRON_SWORD, Material.DIAMOND_SWORD, Material.NETHERITE_SWORD,
+                    Material.NETHERITE_SWORD, Material.NETHERITE_SWORD},
+            new double[]{5, 6.5, 8, 10, 12, 14.5}, 1.6, null),
     AXE("axe", "도끼",
-            new Material[]{Material.STONE_AXE, Material.IRON_AXE, Material.DIAMOND_AXE, Material.NETHERITE_AXE},
-            new double[]{9, 11, 13.5, 16.5}, 0.9, null),
+            new Material[]{Material.STONE_AXE, Material.IRON_AXE, Material.DIAMOND_AXE, Material.NETHERITE_AXE,
+                    Material.NETHERITE_AXE, Material.NETHERITE_AXE},
+            new double[]{9, 11, 13.5, 16.5, 20, 24}, 0.9, null),
     TRIDENT("trident", "삼지창",
-            new Material[]{Material.TRIDENT, Material.TRIDENT, Material.TRIDENT, Material.TRIDENT},
-            new double[]{8, 10, 12, 15}, 1.1, new double[]{1.0, 1.25, 1.5, 1.85}),
+            new Material[]{Material.TRIDENT, Material.TRIDENT, Material.TRIDENT, Material.TRIDENT, Material.TRIDENT,
+                    Material.TRIDENT},
+            new double[]{8, 10, 12, 15, 18, 22}, 1.1, new double[]{1.0, 1.25, 1.5, 1.85, 2.2, 2.7}),
     BOW("bow", "활",
-            new Material[]{Material.BOW, Material.BOW, Material.BOW, Material.BOW},
-            new double[]{6, 8, 10, 12}, 0, new double[]{1.0, 1.3, 1.6, 2.0}),
+            new Material[]{Material.BOW, Material.BOW, Material.BOW, Material.BOW, Material.BOW, Material.BOW},
+            new double[]{6, 8, 10, 12, 14.5, 17.5}, 0, new double[]{1.0, 1.3, 1.6, 2.0, 2.4, 2.9}),
     RESONANCE("resonance", "공명포",
-            new Material[]{Material.ECHO_SHARD, Material.ECHO_SHARD, Material.ECHO_SHARD, Material.ECHO_SHARD},
-            new double[]{9, 11, 13.5, 16.5}, 0, new double[]{1.0, 1.0, 1.0, 1.0});
+            new Material[]{Material.ECHO_SHARD, Material.ECHO_SHARD, Material.ECHO_SHARD, Material.ECHO_SHARD,
+                    Material.ECHO_SHARD, Material.ECHO_SHARD},
+            new double[]{9, 11, 13.5, 16.5, 20, 24}, 0, new double[]{1.0, 1.0, 1.0, 1.0, 1.0, 1.0});
 
-    static final int TIERS = 4;
+    static final int TIERS = 6;
     /** Loyalty on every trident. */
     static final int LOYALTY = 3;
     /** Ticks a resonance cannon must be held charging before it fires, per tier: the same 1.25 s on every tier. */
-    private static final int[] CHARGE_TICKS = {25, 25, 25, 25};
+    private static final int[] CHARGE_TICKS = {25, 25, 25, 25, 25, 25};
 
     /** The id other modules see ({@link Services.WeaponOffer#family()}). */
     final String id;
