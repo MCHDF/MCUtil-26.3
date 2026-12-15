@@ -54,7 +54,10 @@ import java.util.UUID;
  */
 final class WeaponResonance {
 
-    static final double RANGE = 13;
+    static final double RANGE = 50;
+    /** At most this many rings and sonic booms are drawn along a wave, however long it is. */
+    private static final int MAX_RINGS = 10;
+    private static final int MAX_BOOMS = 12;
     static final int ECHO_DELAY_TICKS = 10;
     static final double ECHO_FRACTION = 0.5;
     /** How far outside a mob's box the wave still catches it. */
@@ -358,13 +361,14 @@ final class WeaponResonance {
             DisplayFx.beam(from, end, echo ? Material.AMETHYST_BLOCK : Material.SEA_LANTERN, null,
                     echo ? 0.08f : 0.14f, echo ? 1 : 3);
         }
-        double step = 1.5;
+        double step = Math.max(1.5, line.length() / MAX_RINGS);
         for (double distance = 1.2; distance <= line.length(); distance += step) {
-            double radius = (echo ? 0.45 : 0.6) + distance * 0.03;
+            double radius = (echo ? 0.45 : 0.6) + Math.min(distance, 15) * 0.03;
             DisplayFx.ring(line.at(distance), line.direction(), radius, shard, echo ? 5 : 6, echo ? 0.26f : 0.34f,
-                    (int) (distance / 3.5));
+                    (int) Math.min(12, distance / 3.5));
         }
-        for (double distance = 1.5; distance <= line.length(); distance += echo ? 3 : 2) {
+        double boomStep = Math.max(echo ? 3 : 2, line.length() / (echo ? MAX_BOOMS / 2 : MAX_BOOMS));
+        for (double distance = 1.5; distance <= line.length(); distance += boomStep) {
             world.spawnParticle(Particle.SONIC_BOOM, line.at(distance), 1, 0, 0, 0, 0);
         }
         if (line.wall() != null) {
