@@ -110,7 +110,29 @@ final class MobPlanner {
             fight.waves.add(planWave(random, run, room.grade, budget, headCap, i, i == waves - 1));
         }
         splitSilver(fight, run, room);
+        fight.plannedParty = run.partySize;
         return fight;
+    }
+
+    /**
+     * The party got smaller while the room was being fought: the waves not out yet lose mobs in proportion to
+     * the party's head count factor, never below one each; their silver goes to the room's leftovers, so the
+     * room still pays what it would have. Mobs already out stay.
+     */
+    static void rescale(MobFight fight, DungeonRun run) {
+        if (run.partySize >= fight.plannedParty) {
+            return;
+        }
+        double ratio = partyCount(run) / (1 + PARTY_COUNT * (fight.plannedParty - 1));
+        fight.plannedParty = run.partySize;
+        int first = fight.phase == MobFight.Phase.WARNING ? fight.index : fight.index + 1;
+        for (int i = first; i < fight.waves.size(); i++) {
+            List<MobFight.Planned> wave = fight.waves.get(i);
+            int keep = Math.max(1, (int) Math.round(wave.size() * ratio));
+            while (wave.size() > keep) {
+                fight.pool += wave.removeLast().silver;
+            }
+        }
     }
 
     private static List<MobFight.Planned> planWave(Random random, DungeonRun run, Room.Grade grade, int budget,

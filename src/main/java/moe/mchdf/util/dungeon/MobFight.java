@@ -54,6 +54,8 @@ final class MobFight {
     int clearSilver;
     /** When a mob of the room last took damage (or the wave appeared). */
     int lastDamageTick;
+    /** The party size the waves were planned for; they shrink when it goes down ({@link MobPlanner#rescale}). */
+    int plannedParty;
     /** Mobs the wave that is out brought in, for the wave bar's share of it that is dead. */
     int spawned;
     /** The waves' progress bar of a room with more than one wave, and who sees it. */

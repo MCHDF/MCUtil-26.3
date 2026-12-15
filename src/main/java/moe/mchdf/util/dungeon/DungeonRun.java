@@ -19,8 +19,8 @@ final class DungeonRun {
     final int slot;
     /** Players still inside. Dying, giving up or quitting takes a player out for good. */
     final List<UUID> members = new ArrayList<>();
-    /** Party size at entry; difficulty keeps to it even when someone drops out. */
-    final int partySize;
+    /** Party size the difficulty is scaled to: the entry's, then the players still inside when someone leaves. */
+    int partySize;
     final Map<UUID, PlayerState> states = new HashMap<>();
 
     /** Tells this entry's mobs and silver from another party's ({@link DungeonKeys#RUN}); the slot, for now. */

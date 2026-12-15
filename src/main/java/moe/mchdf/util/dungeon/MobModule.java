@@ -385,6 +385,12 @@ final class MobModule implements DungeonModule, Listener, Services.MobSpawns {
     @Override
     public void onLeave(DungeonRun run, Player player, PlayerState state) {
         struck.remove(player.getUniqueId());
+        for (Room room : run.rooms) {
+            MobFight fight = fight(room);
+            if (fight != null) {
+                MobPlanner.rescale(fight, run);
+            }
+        }
     }
 
     @Override

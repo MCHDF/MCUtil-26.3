@@ -165,10 +165,10 @@ abstract class BossFight {
     final World world;
     final Set<BossTrait> traits;
 
-    final double maxHealth;
+    double maxHealth;
     double health;
     double shield;
-    private final double baseAttack;
+    private double baseAttack;
     /** Health fractions where the next phase begins; {@code phases} is one more than its length. */
     private final double[] bounds;
     final int phases;
@@ -218,6 +218,8 @@ abstract class BossFight {
     private double staggerNeed = -1;
     /** The boss is stunned by 그로기 (not by a wall it ran into). */
     private boolean groggy;
+    /** The party size the health and attack are scaled to right now. */
+    private int scaledParty;
     private int thornsAt;
     private int lastHurtSound;
     private Location anchor;
@@ -276,6 +278,7 @@ abstract class BossFight {
         this.health = maxHealth;
         this.baseAttack = BossZone.attack(here) * Math.pow(BossZone.ATTACK_PER_FLOOR, Depth.floorInZone(depth) - 1)
                 * BossZone.runAttack(run.run) * BossZone.partyAttack(run.partySize);
+        this.scaledParty = run.partySize;
         this.telegraph = BossZone.telegraph(here);
         this.barColor = BossZone.color(healthZone);
         this.enrageAt = BossZone.enrage(here);
@@ -1578,6 +1581,29 @@ abstract class BossFight {
         }
         startPhaseTraits();
         onPhase(phase);
+        updateBar();
+    }
+
+    /**
+     * The party got smaller mid-fight ({@link DungeonRun#partySize} went down): health, the shield, the
+     * 그로기 gauge and the attack are scaled down to the new size, keeping the share of health already taken.
+     */
+    final void rescaleParty() {
+        int now = run.partySize;
+        if (now >= scaledParty || state == State.DYING || state == State.DONE) {
+            return;
+        }
+        double health = BossZone.partyHealth(now) / BossZone.partyHealth(scaledParty);
+        double attack = BossZone.partyAttack(now) / BossZone.partyAttack(scaledParty);
+        scaledParty = now;
+        maxHealth *= health;
+        this.health *= health;
+        shield *= health;
+        if (staggerNeed > 0) {
+            staggerNeed *= health;
+            stagger *= health;
+        }
+        baseAttack *= attack;
         updateBar();
     }
 

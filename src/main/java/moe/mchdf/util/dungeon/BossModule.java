@@ -234,6 +234,7 @@ final class BossModule implements DungeonModule, Listener {
         for (BossFight fight : fights.values()) {
             if (fight.run == run) {
                 fight.forget(player);
+                fight.rescaleParty();
             }
         }
     }

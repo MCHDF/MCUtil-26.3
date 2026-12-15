@@ -1650,6 +1650,12 @@ public final class DungeonManager implements Listener, DungeonApi {
         if (run.bossBar != null) {
             player.hideBossBar(run.bossBar);
         }
+        int before = run.partySize;
+        if (!run.members.isEmpty() && run.members.size() < run.partySize && !shuttingDown) {
+            // Someone left (quit, gave up, died out of the entry): what comes next is scaled to who is left,
+            // and the modules rescale what is already running in their onLeave.
+            run.partySize = run.members.size();
+        }
         PlayerState state = run.states.get(player.getUniqueId());
         // What a failed or abandoned run still gives; a cleared run has already been paid in full.
         state.seals += run.bossesBeaten;
@@ -1676,6 +1682,11 @@ public final class DungeonManager implements Listener, DungeonApi {
             watch(run);
             if (run.runCleared) {
                 checkContinue(run);
+            }
+            if (run.partySize < before) {
+                for (Player member : players(run)) {
+                    info(member, player.getName() + "님이 나가서 난이도를 " + run.partySize + "명 기준으로 다시 맞췄어요.");
+                }
             }
         }
         return state;
