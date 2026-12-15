@@ -1,5 +1,6 @@
 package moe.mchdf.util.gacha;
 
+import moe.mchdf.util.Maintenance;
 import moe.mchdf.util.custom.Backpacks;
 import moe.mchdf.util.custom.CustomItem;
 import moe.mchdf.util.store.PlayerStore;
@@ -261,6 +262,9 @@ public final class GachaManager implements Listener {
             return;
         }
         Player player = event.getPlayer();
+        if (Maintenance.blocks(player, Maintenance.Feature.GACHA)) {
+            return;
+        }
         // Holding right-click repeats the click every few ticks; without a pause that spends keys in a burst.
         int now = Bukkit.getCurrentTick();
         Integer last = lastPull.get(player.getUniqueId());

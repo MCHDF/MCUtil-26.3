@@ -1,5 +1,6 @@
 package moe.mchdf.util.dungeon;
 
+import moe.mchdf.util.Maintenance;
 import com.destroystokyo.paper.event.player.PlayerStartSpectatingEntityEvent;
 import com.destroystokyo.paper.event.player.PlayerStopSpectatingEntityEvent;
 import moe.mchdf.util.custom.CustomItem;
@@ -775,11 +776,19 @@ public final class DungeonManager implements Listener, DungeonApi {
             error(leader, "파티장만 입장을 시작할 수 있어요.");
             return;
         }
+        if (Maintenance.blocks(leader, Maintenance.Feature.DUNGEON)) {
+            return;
+        }
         List<Player> players = new ArrayList<>();
         for (UUID id : partyMembers(leader)) {
             Player member = Bukkit.getPlayer(id);
             if (member == null || member.isDead()) {
                 error(leader, "파티원이 모두 접속해 있어야 해요.");
+                return;
+            }
+            // An admin leader passes maintenance, but that doesn't take the party in with them.
+            if (!Maintenance.allows(member, Maintenance.Feature.DUNGEON)) {
+                error(leader, "던전 점검 중이라 " + member.getName() + "님은 입장할 수 없어요.");
                 return;
             }
             if (inRun(member) || Dungeons.inDungeon(member) || saved.exists(id)) {

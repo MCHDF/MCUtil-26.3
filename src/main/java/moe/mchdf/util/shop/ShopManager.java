@@ -1,5 +1,6 @@
 package moe.mchdf.util.shop;
 
+import moe.mchdf.util.Maintenance;
 import com.destroystokyo.paper.profile.PlayerProfile;
 import io.papermc.paper.datacomponent.item.ResolvableProfile;
 import io.papermc.paper.event.player.PlayerPurchaseEvent;
@@ -275,6 +276,9 @@ public final class ShopManager implements Listener {
 
     /** Opens the shop for a player, with this week's remaining uses on each trade. */
     public void open(Player player, Shop shop) {
+        if (Maintenance.blocks(player, Maintenance.Feature.SHOP)) {
+            return;
+        }
         if (shop.trades().isEmpty()) {
             player.sendMessage(Component.text("아직 거래가 없는 상점입니다.", NamedTextColor.RED));
             return;
@@ -298,6 +302,20 @@ public final class ShopManager implements Listener {
             recipes.add(recipe(trade, 0, player));
         }
         openWindow(player, title.append(Component.text(" (미리 보기)", NamedTextColor.GRAY)), recipes, new OpenShop(trades, onClose));
+    }
+
+    /** Closes the trade windows (not editor previews) of players without maintenance bypass. Returns how many. */
+    public int closeForMaintenance() {
+        int closed = 0;
+        for (Map.Entry<UUID, OpenShop> entry : List.copyOf(open.entrySet())) {
+            Player player = Bukkit.getPlayer(entry.getKey());
+            if (player != null && entry.getValue().onClose() == null
+                    && !Maintenance.allows(player, Maintenance.Feature.SHOP)) {
+                player.closeInventory();
+                closed++;
+            }
+        }
+        return closed;
     }
 
     private void openWindow(Player player, Component title, List<MerchantRecipe> recipes, OpenShop session) {

@@ -12,6 +12,7 @@ import moe.mchdf.util.command.GachaCommand;
 import moe.mchdf.util.command.CharmCommand;
 import moe.mchdf.util.command.ClaimCommand;
 import moe.mchdf.util.command.DungeonCommand;
+import moe.mchdf.util.command.MaintenanceCommand;
 import moe.mchdf.util.command.ShardCommand;
 import moe.mchdf.util.custom.BackpackListener;
 import moe.mchdf.util.custom.BindingListener;
@@ -138,6 +139,9 @@ public final class Util extends JavaPlugin {
         dungeons = new DungeonManager(this, store);
         registerEvents(dungeons);
         registerCommand("dungeon", new DungeonCommand(dungeons));
+
+        Maintenance.load(this);
+        registerCommand("maintenance", new MaintenanceCommand(shops, shard, dungeons));
     }
 
     /** Shops depend on shops.db; if it can't be opened, the rest of the plugin still runs. */

@@ -1,5 +1,6 @@
 package moe.mchdf.util.command;
 
+import moe.mchdf.util.Maintenance;
 import moe.mchdf.util.custom.Backpacks;
 import moe.mchdf.util.custom.Bound;
 import moe.mchdf.util.custom.CustomItem;
@@ -101,6 +102,9 @@ public final class ShardCommand implements TabExecutor, Listener {
             player.sendMessage(Component.text("던전 안에서는 조각 화면을 열 수 없어요.", NamedTextColor.RED));
             return true;
         }
+        if (Maintenance.blocks(player, Maintenance.Feature.SHARD)) {
+            return true;
+        }
         openDismantle(player);
         return true;
     }
@@ -109,6 +113,23 @@ public final class ShardCommand implements TabExecutor, Listener {
     public List<String> onTabComplete(@NotNull CommandSender sender, @NotNull Command command,
                                       @NotNull String alias, @NotNull String[] args) {
         return List.of();
+    }
+
+    /**
+     * Closes the shard windows of players without maintenance bypass; closing gives back what was put in.
+     * Returns how many were closed.
+     */
+    public int closeForMaintenance() {
+        int closed = 0;
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            Object holder = player.getOpenInventory().getTopInventory().getHolder(false);
+            if ((holder instanceof DismantleMenu || holder instanceof MythicMenu)
+                    && !Maintenance.allows(player, Maintenance.Feature.SHARD)) {
+                player.closeInventory();
+                closed++;
+            }
+        }
+        return closed;
     }
 
     // ---- dismantle window ------------------------------------------------------------
