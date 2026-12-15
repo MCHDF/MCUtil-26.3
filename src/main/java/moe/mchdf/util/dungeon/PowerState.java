@@ -14,7 +14,7 @@ import java.util.Set;
 /** One player's power-ups in a dungeon entry, with the timers and once-a-floor flags their effects need. */
 final class PowerState {
 
-    /** One "pick n of these" offer in progress: rolled once, the same every time its window is reopened. */
+    /** One "pick n of these" offer in progress: rolled once, the same every time it is opened again. */
     static final class Pick {
         /** The options by position; a taken one becomes null so the others keep their place. */
         final List<@Nullable PowerType> options = new ArrayList<>();
@@ -24,6 +24,8 @@ final class PowerState {
         Services.PickSpec spec;
         int picksLeft;
         boolean rerolled;
+        /** The player has watched these options being revealed: opened again, they show at once. */
+        boolean revealed;
 
         Pick(Services.PickSpec spec, Depth.Zone zone) {
             this.spec = spec;

@@ -524,6 +524,9 @@ final class BossModule implements DungeonModule, Listener {
         if (event.getHand() != EquipmentSlot.HAND || api.run(player) == null || api.isDown(player)) {
             return;
         }
+        if (Services.powerUps != null && Services.powerUps.choosing(player)) {
+            return;
+        }
         if (Services.powerUps == null) {
             api.error(player, "지금은 보상을 고를 수 없어요.");
             return;
@@ -531,6 +534,6 @@ final class BossModule implements DungeonModule, Listener {
         String[] parts = reward.split(":");
         boolean strong = parts.length > 1 && parts[1].equals("1");
         Services.powerUps.openPick(player, new Services.PickSpec("boss:" + parts[0], strong ? OPTIONS_STRONG : OPTIONS,
-                1, 1, 0, false, true, true, null));
+                1, 1, 0, false, true, true, null), altar.getLocation());
     }
 }

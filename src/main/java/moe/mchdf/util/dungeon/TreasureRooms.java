@@ -727,7 +727,7 @@ final class TreasureRooms implements RoomHandler {
             remove(pedestal);
             return;
         }
-        Services.powerUps.openPick(player, pedestal.offer.spec);
+        Services.powerUps.openPick(player, pedestal.offer.spec, pedestal.hit.getLocation());
     }
 
     /** Why the player cannot take the offer right now, or null. Checked before the first click and again on the second. */

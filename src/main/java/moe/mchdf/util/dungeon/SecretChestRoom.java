@@ -133,7 +133,7 @@ final class SecretChestRoom extends SecretRoom {
                 }
             } else if (box.result == Result.POWER_UP && id.equals(box.opener) && Services.powerUps != null
                     && !Services.powerUps.picked(player, pick(object).key())) {
-                Services.powerUps.openPick(player, pick(object));
+                Services.powerUps.openPick(player, pick(object), spot(SIDES[object], 0, 1));
             } else {
                 module.deny(player, "이미 썼어요.");
             }
@@ -212,7 +212,7 @@ final class SecretChestRoom extends SecretRoom {
             case POWER_UP -> {
                 if (here && Services.powerUps != null) {
                     api.info(opener, "열어 보니 파워업이 나왔어요. 하나를 골라요.");
-                    Services.powerUps.openPick(opener, pick(index));
+                    Services.powerUps.openPick(opener, pick(index), spot(SIDES[index], 0, 1));
                 }
                 sound(top, Sound.ENTITY_PLAYER_LEVELUP, 1.2f);
                 result = "power-up pick";

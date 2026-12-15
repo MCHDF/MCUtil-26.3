@@ -85,7 +85,7 @@ enum PowerType {
     SLOW_HEART("slow_heart", "느린 심장", Category.TRADE, Rarity.TRADE, 1, null,
             "최대 체력 +8(하트 4칸). 대신 이동 속도 -15%");
 
-    /** The sections of the indicator's list; also decides the icon in the pick window. */
+    /** The sections of the indicator's list; also decides the icon of a candidate. */
     enum Category {
         ATTACK("공격", Material.BLAZE_POWDER),
         DEFENSE("방어·회복", Material.GLISTERING_MELON_SLICE),
@@ -166,7 +166,7 @@ enum PowerType {
     final int max;
     /** The weapon family this one belongs to ("sword", "axe", ...), or null for any weapon. */
     final @Nullable String family;
-    /** The full effect, as shown in the pick window and the chat list. */
+    /** The full effect, as shown in the shop and the chat list. */
     final String text;
 
     PowerType(String id, String label, Category category, Rarity rarity, int max, @Nullable String family,
@@ -227,6 +227,86 @@ enum PowerType {
         };
     }
 
+    /** One short sentence for the card of the pick stage; the numbers follow from {@link #valueLabel}. */
+    String blurb() {
+        return switch (this) {
+            case SHARP_BLADE -> "모든 무기 피해가 늘어요";
+            case CRITICAL -> "치명타는 피해 1.5배로 들어가요";
+            case GIANT_HUNTER -> "엘리트 몹과 보스에게 더 아파요";
+            case EXECUTIONER -> "체력 25% 이하인 적에게 더 아파요. 보스에게는 절반";
+            case BERSERK -> "내 체력이 절반 이하면 피해 +25%, 공격 속도 +15%";
+            case ECHO -> "적중하면 0.4초 뒤 같은 피해의 60%가 한 번 더 들어가요";
+            case THICK_SKIN -> "고르는 순간 늘어난 만큼 회복해요";
+            case IRON_CLAD -> "받는 피해가 줄어요";
+            case THORNS -> "근접 공격을 받으면 피해를 되돌려요";
+            case LIFESTEAL -> "준 피해만큼 체력을 회복해요";
+            case SHIELD -> "전투 방에 들어갈 때 흡수 체력을 받아요";
+            case SECOND_WIND -> "죽을 피해를 받으면 하트 3칸으로 버티고 1.5초 무적. 층마다 1번";
+            case LIGHT_FOOT -> "발이 빨라져요";
+            case DASH -> "웅크리기를 두 번 누르면 보는 방향으로 돌진해요";
+            case SOUL_HARVEST -> "적을 처치하면 회복해요";
+            case KILL_EXPLOSION -> "처치한 자리에서 폭발해 주변 적을 때려요";
+            case POISON_CLOUD -> "처치한 자리에 독 구름이 남아요";
+            case CHAIN_LIGHTNING -> "처치하면 가까운 적 3마리에게 번개가 튀어요";
+            case SWORD_WAVE -> "게이지가 다 찬 채 휘두르면 검기가 7블록 날아가요";
+            case AXE_SLAM -> "떨어지며 공격하면 반경 3 충격파가 터져요";
+            case SPLIT_ARROW -> "다 당긴 화살이 여러 갈래로 나가요";
+            case PIERCING_BOLT -> "볼트가 적 3마리를 뚫고, 뚫을 때마다 피해 +15%";
+            case TIDAL -> "삼지창이 닿은 자리에 물보라가 터져요";
+            case WAR_CRY -> "나와 12블록 안 파티원의 피해가 늘어요";
+            case GUARDIAN_BOND -> "8블록 안 파티원 피해의 15%를 대신 받고, 내가 받는 피해 -10%";
+            case REVIVE_OATH -> "파티원이 죽을 피해를 받으면 체력 4로 버티게 해요. 층마다 1번";
+            case BLOOD_PACT, GLASS_CANNON, GREED, SLOW_HEART -> text;
+        };
+    }
+
+    /** What the number of this power-up measures ("피해"), or null when it has none that grows with stacks. */
+    @Nullable String valueLabel() {
+        return switch (this) {
+            case SHARP_BLADE, GIANT_HUNTER, EXECUTIONER, WAR_CRY -> "피해";
+            case CRITICAL -> "치명타 확률";
+            case ECHO, CHAIN_LIGHTNING -> "확률";
+            case THICK_SKIN -> "최대 체력";
+            case IRON_CLAD -> "받는 피해";
+            case THORNS -> "반사";
+            case LIFESTEAL -> "흡혈";
+            case SHIELD -> "흡수 체력";
+            case LIGHT_FOOT -> "이동 속도";
+            case DASH -> "쿨다운";
+            case SOUL_HARVEST -> "처치 회복";
+            case KILL_EXPLOSION -> "무기 피해";
+            case POISON_CLOUD -> "독 구름";
+            case SPLIT_ARROW -> "화살";
+            default -> null;
+        };
+    }
+
+    /** The number of {@link #valueLabel} with {@code stacks} of this power-up: "+16%". */
+    String valueAmount(int stacks) {
+        int n = Math.clamp(stacks, 1, max);
+        return switch (this) {
+            case SHARP_BLADE -> "+" + percent(BLADE_DAMAGE * n);
+            case GIANT_HUNTER -> "+" + percent(GIANT_DAMAGE * n);
+            case EXECUTIONER -> "+" + percent(EXECUTE_DAMAGE * n);
+            case WAR_CRY -> "+" + percent(WAR_CRY_DAMAGE * n);
+            case CRITICAL -> percent(CRIT_CHANCE * n);
+            case ECHO -> percent(ECHO_CHANCE * n);
+            case CHAIN_LIGHTNING -> percent(PowerEffects.LIGHTNING_CHANCE * n);
+            case THICK_SKIN -> "+" + number(SKIN_HEALTH * n);
+            case IRON_CLAD -> "-" + percent(IRON_REDUCTION * n);
+            case THORNS -> percent(THORNS_FRACTION * n);
+            case LIFESTEAL -> percent(LIFESTEAL_FRACTION * n);
+            case SHIELD -> number(SHIELD_ABSORPTION * n);
+            case LIGHT_FOOT -> "+" + percent(FOOT_SPEED * n);
+            case DASH -> (PowerEffects.dashCooldownTicks(n, false) / 20) + "초";
+            case SOUL_HARVEST -> "체력 " + number(SOUL_HEAL * n);
+            case KILL_EXPLOSION -> percent(PowerEffects.explosionFraction(n));
+            case POISON_CLOUD -> PowerEffects.cloudSeconds(n) + "초";
+            case SPLIT_ARROW -> (1 + 2 * n) + "갈래";
+            default -> "";
+        };
+    }
+
     /** 0.24 → "24%". */
     static String percent(double fraction) {
         return Math.round(fraction * 100) + "%";
@@ -252,7 +332,7 @@ enum PowerType {
         };
     }
 
-    /** The pick-window icon: the category's item, or the weapon itself for a weapon-specific power-up. */
+    /** The icon of a candidate and in the shop: the category's item, or the weapon itself for a weapon-specific power-up. */
     Material icon() {
         if (family == null) {
             return category.icon;

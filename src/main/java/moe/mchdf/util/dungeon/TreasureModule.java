@@ -350,6 +350,9 @@ final class TreasureModule implements DungeonModule, Listener, Services.Treasure
         if (event.getAction() != Action.RIGHT_CLICK_AIR && event.getAction() != Action.RIGHT_CLICK_BLOCK) {
             return;
         }
+        if (Services.powerUps != null && Services.powerUps.choosing(event.getPlayer())) {
+            return;
+        }
         ItemStack item = event.getItem();
         if (tagged(item, RelicType.TAG)) {
             event.setUseItemInHand(Event.Result.DENY);
@@ -427,7 +430,8 @@ final class TreasureModule implements DungeonModule, Listener, Services.Treasure
             return;
         }
         event.setCancelled(true);
-        if (event.getHand() == EquipmentSlot.HAND) {
+        if (event.getHand() == EquipmentSlot.HAND
+                && (Services.powerUps == null || !Services.powerUps.choosing(event.getPlayer()))) {
             rooms.click(event.getPlayer(), event.getRightClicked());
         }
     }

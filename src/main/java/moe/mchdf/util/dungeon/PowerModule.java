@@ -2,9 +2,10 @@ package moe.mchdf.util.dungeon;
 
 import io.papermc.paper.event.player.PlayerArmSwingEvent;
 import moe.mchdf.util.dungeon.Stats.Stat;
+import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
-import org.bukkit.Sound;
+import org.bukkit.block.Block;
 import org.bukkit.entity.AbstractArrow;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Trident;
@@ -13,13 +14,15 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityShootBowEvent;
 import org.bukkit.event.entity.ProjectileHitEvent;
-import org.bukkit.event.inventory.InventoryClickEvent;
-import org.bukkit.event.inventory.InventoryDragEvent;
+import org.bukkit.event.player.PlayerInteractEntityEvent;
+import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerToggleSneakEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -30,8 +33,8 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * The power-ups of a dungeon entry: who holds what, the offers and the pick window, and the wiring of the
- * effects into the core's hooks. Flat and percentage changes go into {@link PlayerState#stats} under sources
+ * The power-ups of a dungeon entry: who holds what, the offers and the stage a pick is made on
+ * ({@link PowerStage}), and the wiring of the effects into the core's hooks. Flat and percentage changes go into {@link PlayerState#stats} under sources
  * starting with {@code power:}; the fight effects are in {@link PowerEffects}, the texts in {@link PowerDisplay}.
  */
 final class PowerModule implements DungeonModule, Listener, Services.PowerUps {
@@ -52,6 +55,8 @@ final class PowerModule implements DungeonModule, Listener, Services.PowerUps {
     private final PowerEffects effects;
     private final PowerDisplay display;
     private final Map<UUID, PowerState> states = new HashMap<>();
+    /** The pick each player is in the middle of. */
+    private final Map<UUID, PowerStage> stages = new HashMap<>();
     /** Entries whose next floor is the first of a new run. */
     private final Set<DungeonRun> runBonusDue = new HashSet<>();
 
@@ -164,13 +169,16 @@ final class PowerModule implements DungeonModule, Listener, Services.PowerUps {
 
     // ---- giving -------------------------------------------------------------------------------------
 
-    /** Adds one stack with everything that follows: stats, combos, feedback, the indicator. False if maxed. */
-    private boolean give(Player player, PowerType type) {
+    /**
+     * Adds one stack and applies it (stats, combos, the heal of 단단한 피부), without any feedback. Returns the
+     * combos this stack switched on, or null if the power-up is maxed or the player is not in an entry.
+     */
+    private @Nullable EnumSet<PowerCombo> add(Player player, PowerType type) {
         DungeonRun run = api.run(player);
         PlayerState state = api.state(player);
         PowerState ps = state(player);
         if (run == null || state == null || ps == null || ps.count(type) >= type.max) {
-            return false;
+            return null;
         }
         double healthBefore = healthBonus(ps);
         ps.counts.merge(type, 1, Integer::sum);
@@ -181,6 +189,17 @@ final class PowerModule implements DungeonModule, Listener, Services.PowerUps {
         applyStats(run, player, ps, state);
         if (type == PowerType.THICK_SKIN) {
             heal(player, ps, healthBonus(ps) - healthBefore);
+        }
+        return fresh;
+    }
+
+    /** Adds one stack with everything that follows at once: stats, combos, feedback, the indicator. False if maxed. */
+    private boolean give(Player player, PowerType type) {
+        EnumSet<PowerCombo> fresh = add(player, type);
+        DungeonRun run = api.run(player);
+        PowerState ps = state(player);
+        if (fresh == null || run == null || ps == null) {
+            return false;
         }
         display.picked(run, player, ps, type);
         if (!fresh.isEmpty()) {
@@ -202,7 +221,7 @@ final class PowerModule implements DungeonModule, Listener, Services.PowerUps {
     // ---- Services.PowerUps ------------------------------------------------------------------------------
 
     @Override
-    public void openPick(Player player, Services.PickSpec spec) {
+    public void openPick(Player player, Services.PickSpec spec, @Nullable Location site) {
         DungeonRun run = api.run(player);
         PowerState ps = state(player);
         if (run == null || ps == null) {
@@ -210,6 +229,9 @@ final class PowerModule implements DungeonModule, Listener, Services.PowerUps {
         }
         if (api.isDown(player)) {
             api.error(player, "쓰러져 있는 동안에는 고를 수 없어요.");
+            return;
+        }
+        if (stages.containsKey(player.getUniqueId())) {
             return;
         }
         if (ps.picked.contains(spec.key())) {
@@ -232,9 +254,19 @@ final class PowerModule implements DungeonModule, Listener, Services.PowerUps {
             api.info(player, "지금은 더 고를 수 있는 파워업이 없어요.");
             return;
         }
-        PowerMenu menu = new PowerMenu(player, spec.key(), pick.picksLeft);
-        menu.render(display, player, pick, run.depth, rerollCost(run), api.silver(player));
-        player.openInventory(menu.getInventory());
+        Room room = api.room(player);
+        List<Block> lamps = room == null || room.origin == null ? List.of()
+                : PowerStageFx.lamps(room.origin, Room.SIZE, Room.HEIGHT, Room.SIZE);
+        PowerStageFrame frame = site == null ? PowerStageFrame.ahead(player) : PowerStageFrame.of(site, player);
+        PowerState.Pick staged = pick;
+        Location where = site == null ? null : site.clone();
+        stages.put(player.getUniqueId(), new PowerStage(api.plugin(), player, frame, lamps, offer(run, player, ps, pick),
+                new StageGame(run, ps, pick), stage -> stageClosed(stage, ps, staged, where)));
+    }
+
+    @Override
+    public boolean choosing(Player player) {
+        return stages.containsKey(player.getUniqueId());
     }
 
     @Override
@@ -291,7 +323,7 @@ final class PowerModule implements DungeonModule, Listener, Services.PowerUps {
         display.showList(player);
     }
 
-    // ---- the pick window --------------------------------------------------------------------------------
+    // ---- the pick stage ---------------------------------------------------------------------------------
 
     private int rerollCost(DungeonRun run) {
         return Depth.silver(REROLL_BASE, run.depth);
@@ -304,113 +336,177 @@ final class PowerModule implements DungeonModule, Listener, Services.PowerUps {
                 ^ Long.rotateLeft(id.getLeastSignificantBits(), 17) ^ (roll * 0xD1B54A32D192ED03L));
     }
 
-    @EventHandler
-    public void onMenuClick(InventoryClickEvent event) {
-        if (!(event.getView().getTopInventory().getHolder() instanceof PowerMenu menu)) {
+    /** What the stage shows of a pick: the options not taken yet, each in its place. */
+    private PowerStageOffer offer(DungeonRun run, Player player, PowerState ps, PowerState.Pick pick) {
+        List<PowerStageOffer.Candidate> candidates = new ArrayList<>();
+        for (int index = 0; index < pick.options.size(); index++) {
+            PowerType type = pick.options.get(index);
+            if (type == null) {
+                continue;
+            }
+            ItemStack icon = new ItemStack(type.icon());
+            if (type.rarity == PowerType.Rarity.MYSTIC) {
+                icon.editMeta(meta -> meta.setEnchantmentGlintOverride(true));
+            }
+            candidates.add(new PowerStageOffer.Candidate(index, type.label, PowerStageLook.of(type.rarity), icon,
+                    PowerStageCard.of(ps, type)));
+        }
+        return new PowerStageOffer(candidates, pick.options.size(), pick.spec.reroll() && !pick.rerolled,
+                rerollCost(run), api.silver(player), pick.revealed);
+    }
+
+    /** What a {@link PowerStage} asks of the game for one pick. */
+    private final class StageGame implements PowerStageOffer.Game {
+        private final DungeonRun run;
+        private final PowerState ps;
+        private final PowerState.Pick pick;
+        /** What the player took last, for the party's chat line. */
+        private @Nullable PowerType taken;
+
+        StageGame(DungeonRun run, PowerState ps, PowerState.Pick pick) {
+            this.run = run;
+            this.ps = ps;
+            this.pick = pick;
+        }
+
+        @Override
+        public PowerStageOffer.@Nullable PickResult pick(Player player, PowerStageOffer.Candidate candidate) {
+            int index = candidate.index();
+            PowerType type = index < pick.options.size() ? pick.options.get(index) : null;
+            if (type == null || state(player) != ps || api.isDown(player)) {
+                return null;
+            }
+            if (ps.count(type) >= type.max) {
+                api.error(player, type.label + PowerDisplay.objectParticle(type.label) + " 이미 최대로 가지고 있어요.");
+                return null;
+            }
+            EnumSet<PowerCombo> fresh = add(player, type);
+            if (fresh == null) {
+                return null;
+            }
+            taken = type;
+            pick.options.set(index, null);
+            pick.picksLeft--;
+            if (pick.picksLeft <= 0 || !pick.hasOptions()) {
+                String key = pick.spec.key();
+                ps.picked.add(key);
+                ps.offers.remove(key);
+                Runnable done = pick.spec.onDone();
+                if (done != null) {
+                    done.run();
+                }
+            }
+            PowerStageOffer.Combo combo = null;
+            for (PowerCombo first : fresh) {
+                combo = new PowerStageOffer.Combo(first.label, first.text);
+                break;
+            }
+            return new PowerStageOffer.PickResult(display.pickedBar(ps, type), combo);
+        }
+
+        @Override
+        public @Nullable PowerStageOffer reroll(Player player) {
+            if (!pick.spec.reroll() || pick.rerolled || state(player) != ps) {
+                return null;
+            }
+            int cost = rerollCost(run);
+            if (!api.spendSilver(player, cost)) {
+                player.sendActionBar(PowerDisplay.line("은화가 모자라요 (" + api.silver(player) + "/" + cost + ")",
+                        NamedTextColor.RED));
+                return null;
+            }
+            pick.rerolled = true;
+            pick.revealed = false;
+            int open = 0;
+            for (PowerType option : pick.options) {
+                if (option != null) {
+                    open++;
+                }
+            }
+            List<PowerType> rolled = PowerRoller.rollOptions(seeded(run, player, pick.spec.key(), 1), ps, family(player),
+                    partyActive(run), pick.zone, open, pick.spec.minRarity(), pick.spec.highSlot(), pick.spec.allowTrade());
+            pick.options.clear();
+            pick.options.addAll(rolled);
+            if (!pick.hasOptions()) {
+                api.info(player, "지금은 더 고를 수 있는 파워업이 없어요.");
+            }
+            return offer(run, player, ps, pick);
+        }
+
+        @Override
+        public void revealed() {
+            pick.revealed = true;
+        }
+
+        @Override
+        public void refreshHotbar(Player player) {
+            if (state(player) == ps) {
+                api.refreshIndicator(player);
+            }
+        }
+
+        @Override
+        public void announce(Player player, PowerStageOffer.Candidate candidate) {
+            if (taken != null) {
+                display.announce(run, player, taken);
+            }
+        }
+    }
+
+    /** A stage is over. When it gave one of several picks, the rest is staged again on the next tick. */
+    private void stageClosed(PowerStage stage, PowerState ps, PowerState.Pick pick, @Nullable Location site) {
+        Player player = stage.player();
+        stages.remove(player.getUniqueId(), stage);
+        if (!stage.finished() || pick.picksLeft <= 0 || !pick.hasOptions() || !api.plugin().isEnabled()) {
+            return;
+        }
+        Bukkit.getScheduler().runTask(api.plugin(), () -> {
+            if (player.isOnline() && state(player) == ps && ps.offers.get(pick.spec.key()) == pick) {
+                openPick(player, pick.spec, site);
+            }
+        });
+    }
+
+    private void closeStage(Player player) {
+        PowerStage stage = stages.get(player.getUniqueId());
+        if (stage != null) {
+            stage.close();
+        }
+    }
+
+    /**
+     * While a pick is staged every right click of the player is the stage's, and nothing else happens: no bow
+     * is drawn, no potion drunk, nothing in the room is used. Air clicks arrive cancelled, so this does not
+     * ignore cancelled events.
+     */
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onStageClick(PlayerInteractEvent event) {
+        PowerStage stage = stages.get(event.getPlayer().getUniqueId());
+        if (stage == null || !event.getAction().isRightClick()) {
             return;
         }
         event.setCancelled(true);
-        if (!(event.getWhoClicked() instanceof Player player)
-                || event.getClickedInventory() != event.getView().getTopInventory()) {
+        if (event.getHand() == EquipmentSlot.HAND) {
+            stage.click();
+        }
+    }
+
+    /** The click boxes of the stage, and whatever else of the room the player's click lands on meanwhile. */
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onStageEntityClick(PlayerInteractEntityEvent event) {
+        PowerStage stage = stages.get(event.getPlayer().getUniqueId());
+        if (stage == null) {
             return;
         }
-        DungeonRun run = api.run(player);
-        PowerState ps = state(player);
-        PowerState.Pick pick = ps == null ? null : ps.offers.get(menu.key);
-        if (run == null || pick == null || !player.getUniqueId().equals(menu.owner) || api.isDown(player)) {
-            closeLater(player);
-            return;
-        }
-        int slot = event.getSlot();
-        if (slot == PowerMenu.CLOSE_SLOT) {
-            closeLater(player);
-        } else if (slot == PowerMenu.REROLL_SLOT) {
-            reroll(run, player, ps, pick, menu);
-        } else {
-            int index = menu.optionAt(slot);
-            if (index >= 0 && index < pick.options.size()) {
-                choose(run, player, ps, pick, menu, index);
-            }
+        event.setCancelled(true);
+        if (event.getHand() == EquipmentSlot.HAND) {
+            stage.click();
         }
     }
 
     @EventHandler
-    public void onMenuDrag(InventoryDragEvent event) {
-        if (event.getView().getTopInventory().getHolder() instanceof PowerMenu) {
-            event.setCancelled(true);
-        }
-    }
-
-    private void choose(DungeonRun run, Player player, PowerState ps, PowerState.Pick pick, PowerMenu menu, int index) {
-        PowerType type = pick.options.get(index);
-        if (type == null) {
-            return;
-        }
-        if (ps.count(type) >= type.max) {
-            player.playSound(player.getLocation(), Sound.ENTITY_VILLAGER_NO, 0.7f, 1f);
-            api.error(player, type.label + objectParticleOf(type) + " 이미 최대로 가지고 있어요.");
-            return;
-        }
-        if (!give(player, type)) {
-            return;
-        }
-        pick.options.set(index, null);
-        pick.picksLeft--;
-        if (pick.picksLeft > 0 && pick.hasOptions()) {
-            menu.render(display, player, pick, run.depth, rerollCost(run), api.silver(player));
-            return;
-        }
-        ps.picked.add(menu.key);
-        ps.offers.remove(menu.key);
-        closeLater(player);
-        Runnable done = pick.spec.onDone();
-        if (done != null) {
-            done.run();
-        }
-    }
-
-    private static String objectParticleOf(PowerType type) {
-        return PowerDisplay.objectParticle(type.label);
-    }
-
-    private void reroll(DungeonRun run, Player player, PowerState ps, PowerState.Pick pick, PowerMenu menu) {
-        if (!pick.spec.reroll() || pick.rerolled) {
-            return;
-        }
-        int cost = rerollCost(run);
-        if (!api.spendSilver(player, cost)) {
-            player.playSound(player.getLocation(), Sound.ENTITY_VILLAGER_NO, 0.7f, 1f);
-            api.error(player, "은화가 부족해요. 다시 굴리려면 " + cost + "은화가 필요해요.");
-            return;
-        }
-        pick.rerolled = true;
-        int open = 0;
-        for (PowerType option : pick.options) {
-            if (option != null) {
-                open++;
-            }
-        }
-        List<PowerType> rolled = PowerRoller.rollOptions(seeded(run, player, menu.key, 1), ps, family(player),
-                partyActive(run), pick.zone, open, pick.spec.minRarity(), pick.spec.highSlot(), pick.spec.allowTrade());
-        pick.options.clear();
-        pick.options.addAll(rolled);
-        player.playSound(player.getLocation(), Sound.BLOCK_ENCHANTMENT_TABLE_USE, 0.8f, 1.2f);
-        if (!pick.hasOptions()) {
-            closeLater(player);
-            return;
-        }
-        menu.render(display, player, pick, run.depth, cost, api.silver(player));
-    }
-
-    /** Closes the player's pick window on the next tick (never inside the click that asked for it). */
-    private void closeLater(Player player) {
-        Bukkit.getScheduler().runTask(api.plugin(), () -> closeMenu(player));
-    }
-
-    private static void closeMenu(Player player) {
-        if (player.isOnline() && player.getOpenInventory().getTopInventory().getHolder() instanceof PowerMenu) {
-            player.closeInventory();
-        }
+    public void onQuit(PlayerQuitEvent event) {
+        closeStage(event.getPlayer());
     }
 
     // ---- lifecycle --------------------------------------------------------------------------------------
@@ -423,7 +519,7 @@ final class PowerModule implements DungeonModule, Listener, Services.PowerUps {
 
     @Override
     public void onLeave(DungeonRun run, Player player, PlayerState state) {
-        closeMenu(player);
+        closeStage(player);
         effects.removeShield(player, null);
         state.stats.clearPrefix("power:");
         states.remove(player.getUniqueId());
@@ -501,10 +597,11 @@ final class PowerModule implements DungeonModule, Listener, Services.PowerUps {
     @Override
     public void shutdown() {
         effects.shutdown();
+        List.copyOf(stages.values()).forEach(PowerStage::close);
+        stages.clear();
         for (UUID id : states.keySet()) {
             Player player = Bukkit.getPlayer(id);
             if (player != null) {
-                closeMenu(player);
                 effects.removeShield(player, null);
             }
         }
@@ -572,7 +669,7 @@ final class PowerModule implements DungeonModule, Listener, Services.PowerUps {
 
     @Override
     public void onDown(DungeonRun run, Player player, PlayerState state) {
-        closeMenu(player);
+        closeStage(player);
         effects.removeShield(player, state(player));
     }
 

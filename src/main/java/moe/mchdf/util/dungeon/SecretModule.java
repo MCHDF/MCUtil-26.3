@@ -299,9 +299,14 @@ final class SecretModule implements DungeonModule, RoomHandler, Listener {
             return;
         }
         event.setCancelled(true);
-        if (event.getHand() == EquipmentSlot.HAND) {
+        if (event.getHand() == EquipmentSlot.HAND && !choosing(event.getPlayer())) {
             use(event.getPlayer(), target);
         }
+    }
+
+    /** Whether the player's clicks belong to a power-up pick staged in front of them right now. */
+    private static boolean choosing(Player player) {
+        return Services.powerUps != null && Services.powerUps.choosing(player);
     }
 
     /** The gambling containers are real blocks: their click never opens them, it goes to the room. */
@@ -317,7 +322,7 @@ final class SecretModule implements DungeonModule, RoomHandler, Listener {
         }
         event.setCancelled(true);
         event.setUseInteractedBlock(Event.Result.DENY);
-        if (event.getHand() == EquipmentSlot.HAND) {
+        if (event.getHand() == EquipmentSlot.HAND && !choosing(event.getPlayer())) {
             use(event.getPlayer(), target);
         }
     }

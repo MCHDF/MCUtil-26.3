@@ -22,8 +22,8 @@ import java.util.EnumSet;
 import java.util.List;
 
 /**
- * Everything a player reads about their power-ups: the hotbar-7 indicator, the chat list, the icon of an
- * option in a window and the feedback of a pick.
+ * Everything a player reads about their power-ups: the hotbar-7 indicator, the chat list, the icon of a
+ * power-up in the shop and the feedback of getting one.
  */
 final class PowerDisplay {
 
@@ -273,18 +273,30 @@ final class PowerDisplay {
 
     // ---- pick feedback ----------------------------------------------------------------------
 
-    /** The action bar and sound of a pick, by rarity, and the party's chat line for 신비 and 거래. */
-    void picked(DungeonRun run, Player player, PowerState ps, PowerType type) {
+    /** The action bar of a pick: "+ 이름 (2/5) · 피해 +16% · 파워업 9개". */
+    Component pickedBar(PowerState ps, PowerType type) {
         int count = ps.count(type);
         Component bar = Component.text(type.rarity.label, type.rarity.color)
                 .append(Component.text(" + " + type.label, NamedTextColor.WHITE));
         if (type.rarity == Rarity.TRADE) {
-            bar = bar.append(Component.text(" · " + type.summary(count), NamedTextColor.GRAY));
-        } else {
-            bar = bar.append(Component.text(" (" + count + "/" + type.max + ") · " + type.summary(count)
-                    + " · 파워업 " + ps.total() + "개", NamedTextColor.GRAY));
+            return bar.append(Component.text(" · " + type.summary(count), NamedTextColor.GRAY));
         }
-        player.sendActionBar(bar);
+        return bar.append(Component.text(" (" + count + "/" + type.max + ") · " + type.summary(count)
+                + " · 파워업 " + ps.total() + "개", NamedTextColor.GRAY));
+    }
+
+    /** Tells the party that the player took a 신비 or a 거래. */
+    void announce(DungeonRun run, Player player, PowerType type) {
+        String who = PlainTextComponentSerializer.plainText().serialize(player.displayName());
+        for (Player member : api.players(run)) {
+            api.info(member, who + " 님이 " + type.rarity.label + " " + type.label + objectParticle(type.label)
+                    + " 골랐어요.");
+        }
+    }
+
+    /** The action bar and sound of a power-up given at once (a purchase), and the party's chat line for 신비 and 거래. */
+    void picked(DungeonRun run, Player player, PowerState ps, PowerType type) {
+        player.sendActionBar(pickedBar(ps, type));
         switch (type.rarity) {
             case COMMON -> player.playSound(player.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1f, 1f);
             case RARE -> player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 1f, 1f);
@@ -297,11 +309,7 @@ final class PowerDisplay {
             case TRADE -> player.playSound(player.getLocation(), Sound.ENTITY_WITHER_AMBIENT, 0.6f, 0.5f);
         }
         if (type.rarity == Rarity.MYSTIC || type.rarity == Rarity.TRADE) {
-            String who = PlainTextComponentSerializer.plainText().serialize(player.displayName());
-            for (Player member : api.players(run)) {
-                api.info(member, who + " 님이 " + type.rarity.label + " " + type.label + objectParticle(type.label)
-                        + " 골랐어요.");
-            }
+            announce(run, player, type);
         }
     }
 
@@ -318,7 +326,7 @@ final class PowerDisplay {
         return Component.text(text, color).decoration(TextDecoration.ITALIC, false);
     }
 
-    /** A plain labelled item for the pick window, with gray lore. */
+    /** A plain labelled item with gray lore. */
     static ItemStack icon(Material type, int amount, String name, TextColor color, String... lore) {
         ItemStack item = new ItemStack(type, Math.clamp(amount, 1, 64));
         item.editMeta(meta -> {

@@ -154,7 +154,8 @@ final class ShopModule implements DungeonModule, Listener {
             return;
         }
         event.setCancelled(true);
-        if (event.getHand() == EquipmentSlot.HAND) {
+        if (event.getHand() == EquipmentSlot.HAND
+                && (Services.powerUps == null || !Services.powerUps.choosing(event.getPlayer()))) {
             menu.open(event.getPlayer());
         }
     }

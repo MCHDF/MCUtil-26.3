@@ -64,7 +64,7 @@ final class Services {
      * One "pick n of these" offer.
      *
      * @param key        identifies the offer: the options are rolled once per (player, key) and stay the same
-     *                   when the window is reopened, and a key that has been picked can't be opened again.
+     *                   when the pick is opened again, and a key that has been picked can't be opened again.
      *                   Keys start with the owning module's name, e.g. {@code "treasure:<room>"},
      *                   {@code "boss:<depth>"}, {@code "altar:<room>"}.
      * @param options    how many options are shown (3, or 4 after a strong boss)
@@ -72,7 +72,7 @@ final class Services {
      * @param zoneShift  0 rolls rarities by the current depth zone, 1 by the zone one deeper (boss rewards)
      * @param minRarity  0 any, 1 at least 귀함 on every slot (rolled 70% 귀함 / 30% 신비), 2 신비 only
      * @param highSlot   one slot is forced one rarity above what it rolled
-     * @param reroll     the window offers one paid reroll (30 × 1.15^(D-1) silver)
+     * @param reroll     the pick offers one paid reroll (30 × 1.15^(D-1) silver)
      * @param allowTrade 거래 power-ups may take a slot
      * @param onDone     run once when the player has taken their picks, or null
      */
@@ -97,8 +97,23 @@ final class Services {
     }
 
     interface PowerUps {
-        /** Opens the pick window, or tells the player why not (already picked). */
-        void openPick(Player player, PickSpec spec);
+        /** Stages the pick in front of the player, or tells them why not (already picked). */
+        default void openPick(Player player, PickSpec spec) {
+            openPick(player, spec, null);
+        }
+
+        /**
+         * Stages the pick, or tells the player why not (already picked). The candidates rise over {@code site},
+         * the middle of the floor under whatever the player clicked (an altar, a pedestal, a chest); null puts
+         * the stage a few blocks in front of them.
+         */
+        void openPick(Player player, PickSpec spec, @Nullable Location site);
+
+        /**
+         * Whether a pick is being staged for the player. While it is, their right clicks belong to the stage:
+         * everything else that reacts to a right click in the dungeon asks here first and stays out.
+         */
+        boolean choosing(Player player);
 
         /** Whether the player has already taken the picks of this key. */
         boolean picked(Player player, String key);

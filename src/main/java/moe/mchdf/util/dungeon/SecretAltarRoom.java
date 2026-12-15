@@ -109,7 +109,7 @@ final class SecretAltarRoom extends SecretRoom {
         UUID id = player.getUniqueId();
         if (owed.contains(id) && Services.powerUps != null) {
             if (!Services.powerUps.picked(player, pick().key())) {
-                Services.powerUps.openPick(player, pick());
+                Services.powerUps.openPick(player, pick(), spot(0, 0, 1));
                 return;
             }
             owed.remove(id);
@@ -160,7 +160,7 @@ final class SecretAltarRoom extends SecretRoom {
             Bukkit.getScheduler().runTask(api.plugin(), () -> {
                 if (!gone && present(player) && Services.powerUps != null) {
                     player.closeInventory();
-                    Services.powerUps.openPick(player, pick());
+                    Services.powerUps.openPick(player, pick(), spot(0, 0, 1));
                 }
             });
         } else {
