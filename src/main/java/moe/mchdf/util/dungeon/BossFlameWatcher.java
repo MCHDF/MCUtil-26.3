@@ -1,6 +1,7 @@
 package moe.mchdf.util.dungeon;
 
 import org.bukkit.Location;
+import org.bukkit.Material;
 import org.bukkit.Particle;
 import org.bukkit.Sound;
 import org.bukkit.attribute.Attribute;
@@ -70,6 +71,7 @@ final class BossFlameWatcher extends BossFight {
 
     BossFlameWatcher(Spec spec) {
         super(spec);
+        debris = Material.MAGMA_BLOCK;
     }
 
     @Override
@@ -210,7 +212,8 @@ final class BossFlameWatcher extends BossFight {
             int ticks = telegraphLength() + i * FIREBALL_GAP;
             strike(spot, FIREBALL_RADIUS, ticks, FIREBALL_DAMAGE, this::burn, () -> {
                 world.playSound(spot, Sound.ENTITY_GENERIC_EXPLODE, 0.6f, 1.6f);
-                world.spawnParticle(Particle.FLAME, spot.clone().add(0, 0.3, 0), 30, FIREBALL_RADIUS * 0.4, 0.3, FIREBALL_RADIUS * 0.4, 0.03);
+                DisplayFx.column(spot, Material.FIRE, FIREBALL_RADIUS * 0.6, 1.6, 4);
+                DisplayFx.burst(spot.clone().add(0, 0.5, 0), Material.BLAZE_POWDER, 6, FIREBALL_RADIUS, 0.7f);
             });
             later(Math.max(0, ticks - FIREBALL_LEAD), () -> throwFireball(spot));
         }
@@ -250,9 +253,10 @@ final class BossFlameWatcher extends BossFight {
             Location spot = i < targets.size() ? onFloor(targets.get(i).getLocation()) : randomSpot(2);
             strike(spot, PILLAR_RADIUS, telegraphLength(), PILLAR_DAMAGE, this::burn, () -> {
                 world.playSound(spot, Sound.ENTITY_BLAZE_SHOOT, 1.2f, 0.6f);
+                DisplayFx.column(spot, Material.FIRE, PILLAR_RADIUS, 4, 10);
                 every(elapsed -> {
                     for (double y = 0.2; y < 4; y += 0.6) {
-                        world.spawnParticle(Particle.FLAME, spot.clone().add(0, y, 0), 5, PILLAR_RADIUS * 0.35, 0.2, PILLAR_RADIUS * 0.35, 0.01);
+                        world.spawnParticle(Particle.FLAME, spot.clone().add(0, y, 0), 2, PILLAR_RADIUS * 0.35, 0.2, PILLAR_RADIUS * 0.35, 0.01);
                     }
                     return elapsed < 10;
                 });

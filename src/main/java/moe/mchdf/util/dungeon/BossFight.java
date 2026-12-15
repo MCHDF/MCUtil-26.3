@@ -216,6 +216,9 @@ abstract class BossFight {
      * class moves it with {@link #walk} and attacks only through patterns.
      */
     boolean puppet;
+    /** What the floor throws up where this boss's attacks land, and what its swings leave in the air. */
+    Material debris = Material.COBBLED_DEEPSLATE;
+    Material blade = Material.WHITE_STAINED_GLASS;
     /** A flyer may rise this many blocks above the floor; negative for no limit. */
     double heightLimit = -1;
     /** A flyer is pushed to the floor for {@code landFor} ticks out of every {@code landEvery}. */
@@ -929,6 +932,7 @@ abstract class BossFight {
         circle(at, radius, ticks, glass, color, true);
         later(ticks, () -> {
             blast(at, radius, factor, onHit);
+            impact(at, radius, glass, color);
             if (onFire != null) {
                 onFire.run();
             }
@@ -937,7 +941,7 @@ abstract class BossFight {
             later(ticks + STEP, () -> circle(at, radius, BossTrait.ECHO_DELAY - STEP, glass, color, true));
             later(ticks + BossTrait.ECHO_DELAY, () -> {
                 blast(at, radius, factor, onHit);
-                world.spawnParticle(Particle.SWEEP_ATTACK, at.clone().add(0, 0.5, 0), 4, radius * 0.4, 0.1, radius * 0.4, 0);
+                impact(at, radius, glass, color);
             });
         }
     }
@@ -960,8 +964,7 @@ abstract class BossFight {
                     onHit.accept(player);
                 }
             }
-            Location middle = at.clone().add(flat.clone().multiply(radius * 0.5)).add(0, 1, 0);
-            world.spawnParticle(Particle.SWEEP_ATTACK, middle, 3, radius * 0.25, 0.2, radius * 0.25, 0);
+            DisplayFx.sweep(at, flat, radius, halfAngle, blade, BossFx.WHITE);
         };
         fan(at, flat, radius, halfAngle, ticks, BossFx.DANGER, BossFx.RED);
         later(ticks, () -> {
@@ -1015,6 +1018,19 @@ abstract class BossFight {
     /** Ticks from the first swing of a {@link #combo} landing to its last. */
     static int comboTicks(int swings, int gap, int pause) {
         return swings <= 1 ? 0 : (swings - 1) * gap + pause;
+    }
+
+    /** What every floor attack shows as it lands: a ring racing out to its edge and the floor breaking up. */
+    final void impact(Location at, double radius, Material glass, Color color) {
+        DisplayFx.shockwave(at, radius, glass, color);
+        DisplayFx.debris(at, radius, debris, (int) Math.clamp(radius * 3, 5, 12));
+    }
+
+    /** A patch of the block lying on the floor for the ticks: what a {@link #hazard} looks like from above. */
+    final void puddle(Location center, double radius, int ticks, Material block) {
+        List<BlockDisplay> plates = DisplayFx.patch(onFloor(center), radius, block, null);
+        plates.forEach(this::prop);
+        later(ticks, () -> plates.forEach(this::discard));
     }
 
     /**
@@ -1476,7 +1492,7 @@ abstract class BossFight {
         }
         world.playSound(at, Sound.ENTITY_ELDER_GUARDIAN_CURSE, 0.8f, 1.3f);
         world.spawnParticle(Particle.EXPLOSION, at.clone().add(0, 1, 0), 3, 0.5, 0.5, 0.5, 0);
-        BossFx.ring(onFloor(at), 3, BossFx.WHITE);
+        DisplayFx.shockwave(onFloor(at), 4, Material.WHITE_STAINED_GLASS, BossFx.WHITE);
         if (awakenedPhase) {
             for (LivingEntity mob : bodies) {
                 modify(mob, Attribute.SCALE, AWAKENED_KEY, AWAKENED_SCALE);

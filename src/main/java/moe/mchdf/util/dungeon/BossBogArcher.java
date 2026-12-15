@@ -51,6 +51,7 @@ final class BossBogArcher extends BossFight {
 
     BossBogArcher(Spec spec) {
         super(spec);
+        debris = Material.MOSS_BLOCK;
     }
 
     @Override
@@ -161,6 +162,7 @@ final class BossBogArcher extends BossFight {
             Location at = onFloor(projectile.getLocation());
             hazard(at, PATCH_RADIUS, PATCH_TICKS, 20, this::poison,
                     spot -> BossFx.disc(spot, PATCH_RADIUS, Particle.SPORE_BLOSSOM_AIR, 4));
+            puddle(at, PATCH_RADIUS, PATCH_TICKS, Material.MOSS_BLOCK);
         }
         if (event.getHitBlock() != null) {
             later(STEP, () -> discard(projectile));
@@ -189,6 +191,9 @@ final class BossBogArcher extends BossFight {
             later(ticks + SPORE_TICKS, () -> discard(mushroom));
             strike(spot, SPORE_RADIUS, ticks, SPORE_DAMAGE, this::poison, () -> {
                 world.playSound(spot, Sound.BLOCK_MOSS_BREAK, 1f, 0.5f);
+                // Mushrooms stand in the moss for as long as the spores hang there.
+                puddle(spot, SPORE_RADIUS, SPORE_TICKS, Material.MOSS_BLOCK);
+                DisplayFx.spikes(spot, SPORE_RADIUS, Material.RED_MUSHROOM, 6, 1.1f, 1f, SPORE_TICKS - 8);
                 hazard(spot, SPORE_RADIUS, SPORE_TICKS, 20, player -> {
                     poison(player);
                     hurt(player, SPORE_DAMAGE);

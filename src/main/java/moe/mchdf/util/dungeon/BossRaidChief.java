@@ -7,6 +7,7 @@ import org.bukkit.Particle;
 import org.bukkit.Sound;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.entity.Arrow;
+import org.bukkit.entity.BlockDisplay;
 import org.bukkit.entity.Evoker;
 import org.bukkit.entity.Mob;
 import org.bukkit.entity.Pillager;
@@ -64,6 +65,7 @@ final class BossRaidChief extends BossFight {
 
     BossRaidChief(Spec spec) {
         super(spec);
+        debris = Material.COBBLESTONE;
     }
 
     @Override
@@ -115,8 +117,7 @@ final class BossRaidChief extends BossFight {
                     Location at = body.getLocation();
                     strike(at, STOMP_RADIUS, telegraphLength(), STOMP_DAMAGE, player -> knock(player, at, 1.0, 0.5), () -> {
                         world.playSound(at, Sound.ENTITY_GENERIC_EXPLODE, 0.8f, 0.6f);
-                        world.spawnParticle(Particle.EXPLOSION, at.clone().add(0, 0.5, 0), 6, STOMP_RADIUS * 0.4, 0.2,
-                                STOMP_RADIUS * 0.4, 0);
+                        DisplayFx.spikes(at, STOMP_RADIUS, Material.COBBLESTONE, 7, 1.3f, 0.6f, 6);
                     });
                 });
     }
@@ -194,8 +195,7 @@ final class BossRaidChief extends BossFight {
                 () -> {
                     Location at = body.getLocation();
                     world.playSound(at, Sound.ENTITY_RAVAGER_STUNNED, 1.5f, 1f);
-                    world.spawnParticle(Particle.BLOCK, at.clone().add(0, 1, 0), 40, 0.7, 0.6, 0.7, 0,
-                            Material.STONE.createBlockData());
+                    DisplayFx.debris(at, 2.5, Material.COBBLESTONE, 12);
                     body.playEffect(EntityEffect.RAVAGER_STUNNED);
                     stun(STUN_TICKS, 1);
                 }, null);
@@ -240,17 +240,28 @@ final class BossRaidChief extends BossFight {
             return;
         }
         world.playSound(rider.getLocation(), Sound.ITEM_CROSSBOW_LOADING_END, 1.4f, 1f);
+        // The aiming line is one thin beam that follows the target until the bolt leaves.
+        BlockDisplay[] sight = new BlockDisplay[1];
         every(elapsed -> {
             if (!rider.isValid() || !valid(target)) {
+                discard(sight[0]);
                 return false;
             }
             Location from = rider.getEyeLocation();
             Location to = target.getLocation().add(0, 1, 0);
             if (elapsed < SHOT_WARNING) {
                 BossFx.dust(from, BossFx.GREEN, 6, 0.25);
-                BossFx.line(from, to, BossFx.GREEN, 0.8);
+                if (sight[0] == null) {
+                    BlockDisplay made = DisplayFx.ray(from, to, Material.LIME_STAINED_GLASS, BossFx.GREEN, 0.06f);
+                    if (made != null) {
+                        sight[0] = prop(made);
+                    }
+                } else {
+                    DisplayFx.aim(sight[0], from, to, 0.06f, STEP);
+                }
                 return true;
             }
+            discard(sight[0]);
             Vector aim = to.toVector().subtract(from.toVector());
             if (aim.lengthSquared() > 0.01) {
                 Arrow bolt = shoot(rider, Arrow.class, aim.normalize().multiply(SHOT_SPEED), "bolt", SHOT_DAMAGE,

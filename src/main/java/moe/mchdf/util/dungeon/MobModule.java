@@ -249,6 +249,8 @@ final class MobModule implements DungeonModule, Listener, Services.MobSpawns {
     void blast(DungeonRun run, Location at, double radius, double damage, @Nullable LivingEntity source) {
         World world = at.getWorld();
         world.spawnParticle(Particle.EXPLOSION, at, 3, radius / 4, radius / 4, radius / 4, 0);
+        DisplayFx.shockwave(at, radius, Material.ORANGE_STAINED_GLASS, Color.ORANGE);
+        DisplayFx.debris(at, radius, Material.COBBLED_DEEPSLATE, 8);
         world.playSound(at, Sound.ENTITY_GENERIC_EXPLODE, 1f, 1.1f);
         for (Player player : api.alive(run)) {
             if (!player.getWorld().equals(world)) {
@@ -752,6 +754,7 @@ final class MobModule implements DungeonModule, Listener, Services.MobSpawns {
         if (data.has(MobKind.Trait.FIRE_SPLIT)) {
             record(data.run).effects.add(new Effect(false, data.room, event.getEntity().getLocation().add(0, 0.2, 0),
                     now + FIRE_PATCH_TICKS, 0));
+            DisplayFx.patch(event.getEntity().getLocation(), FIRE_PATCH_RADIUS, Material.MAGMA_BLOCK, null, FIRE_PATCH_TICKS);
         }
     }
 
@@ -812,6 +815,8 @@ final class MobModule implements DungeonModule, Listener, Services.MobSpawns {
         if (data.affixes.contains(MobAffix.BLAST)) {
             record(data.run).effects.add(new Effect(true, data.room, at.clone().add(0, 0.5, 0),
                     now + MobAffix.BLAST_DELAY, MobAffix.BLAST_DAMAGE * MobPlanner.attackFactor(data.run)));
+            // The warning is a red patch the size of the blast, there until it goes off.
+            DisplayFx.patch(at, MobAffix.BLAST_RADIUS, Material.RED_STAINED_GLASS, Color.RED, MobAffix.BLAST_DELAY);
         }
         if (data.reward) {
             boolean last = !leavesMore && fight != null && fight.phase == MobFight.Phase.ACTIVE && fight.lastWave()

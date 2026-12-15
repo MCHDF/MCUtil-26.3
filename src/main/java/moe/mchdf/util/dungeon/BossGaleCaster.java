@@ -1,6 +1,7 @@
 package moe.mchdf.util.dungeon;
 
 import org.bukkit.Location;
+import org.bukkit.Material;
 import org.bukkit.Particle;
 import org.bukkit.Sound;
 import org.bukkit.attribute.Attribute;
@@ -45,6 +46,7 @@ final class BossGaleCaster extends BossFight {
 
     BossGaleCaster(Spec spec) {
         super(spec);
+        debris = Material.CALCITE;
     }
 
     @Override
@@ -138,7 +140,8 @@ final class BossGaleCaster extends BossFight {
                         at.getZ() + Math.sin(angle) * 0.6, 1, 0, 0, 0, 0);
             }
             if (elapsed % 10 == 0) {
-                BossFx.ring(at, PILLAR_RADIUS, BossFx.WHITE);
+                // A ring of wind climbs the pillar, one height at a time.
+                DisplayFx.pulse(at.clone().add(0, (elapsed / 10) % 4, 0), PILLAR_RADIUS, Material.WHITE_STAINED_GLASS, BossFx.WHITE);
             }
             for (Player player : targets()) {
                 Location feet = player.getLocation();
@@ -175,7 +178,8 @@ final class BossGaleCaster extends BossFight {
     private void explode(Location middle) {
         world.playSound(middle, Sound.ENTITY_GENERIC_EXPLODE, 1.5f, 1.2f);
         world.spawnParticle(Particle.GUST_EMITTER_LARGE, middle.clone().add(0, 1, 0), 1, 0, 0, 0, 0);
-        world.spawnParticle(Particle.EXPLOSION, middle.clone().add(0, 1, 0), 8, 2, 0.5, 2, 0);
+        DisplayFx.burst(middle.clone().add(0, 1, 0), Material.WIND_CHARGE, 10, VORTEX_RADIUS, 1.2f);
+        DisplayFx.shockwave(middle.clone().add(0, 1.2, 0), VORTEX_RADIUS * 1.5, Material.WHITE_STAINED_GLASS, BossFx.WHITE);
         if (awakened) {
             Location from = middle.clone().add(0, 1.2, 0);
             for (int i = 0; i < 8; i++) {

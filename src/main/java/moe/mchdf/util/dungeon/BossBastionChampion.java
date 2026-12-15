@@ -70,6 +70,8 @@ final class BossBastionChampion extends BossFight {
 
     BossBastionChampion(Spec spec) {
         super(spec);
+        debris = Material.GILDED_BLACKSTONE;
+        blade = Material.ORANGE_STAINED_GLASS;
     }
 
     @Override
@@ -135,7 +137,8 @@ final class BossBastionChampion extends BossFight {
             modify(body, Attribute.MOVEMENT_SPEED, BERSERK_KEY, BERSERK_SPEED);
             Location at = body.getLocation();
             world.playSound(at, Sound.ITEM_SHIELD_BREAK, 1.5f, 0.7f);
-            world.spawnParticle(Particle.BLOCK, at.clone().add(0, 1.2, 0), 40, 0.5, 0.6, 0.5, 0, Material.GOLD_BLOCK.createBlockData());
+            DisplayFx.debris(at, 2.5, Material.GOLD_BLOCK, 12);
+            DisplayFx.burst(at.clone().add(0, 1.2, 0), Material.SHIELD, 1, 1.5, 1.6f);
             actionBar("투사가 방패를 버리고 광폭해졌어요!", NamedTextColor.RED);
         }
     }
@@ -241,7 +244,7 @@ final class BossBastionChampion extends BossFight {
         Location at = landing;
         strike(at, LEAP_RADIUS, telegraphLength(), LEAP_DAMAGE, player -> knock(player, at, 0.9, 0.5), () -> {
             world.playSound(at, Sound.ENTITY_GENERIC_EXPLODE, 0.9f, 0.7f);
-            world.spawnParticle(Particle.EXPLOSION, at.clone().add(0, 0.5, 0), 5, LEAP_RADIUS * 0.4, 0.2, LEAP_RADIUS * 0.4, 0);
+            DisplayFx.spikes(at, LEAP_RADIUS, Material.GILDED_BLACKSTONE, 6, 1.4f, 0.5f, 6);
         });
     }
 }

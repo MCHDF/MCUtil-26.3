@@ -88,6 +88,7 @@ final class BossPaleTree extends BossFight {
 
     BossPaleTree(Spec spec) {
         super(spec);
+        debris = Material.PALE_OAK_WOOD;
     }
 
     @Override
@@ -191,7 +192,7 @@ final class BossPaleTree extends BossFight {
         heart.health -= event.getFinalDamage();
         Location at = heartSpot(heart.pillar).add(0, 0.5, 0);
         world.playSound(at, Sound.BLOCK_CREAKING_HEART_HURT, 1.4f, 1f);
-        world.spawnParticle(Particle.BLOCK, at, 12, 0.3, 0.3, 0.3, 0, Material.CREAKING_HEART.createBlockData());
+        DisplayFx.debris(at, 1, Material.CREAKING_HEART, 4);
         if (heart.health <= 0) {
             removeHeart(heart);
             actionBar("심장이 부서졌어요!", NamedTextColor.GOLD);
@@ -204,11 +205,13 @@ final class BossPaleTree extends BossFight {
         hearts.remove(heart);
         Location at = heartSpot(heart.pillar);
         world.playSound(at, Sound.BLOCK_CREAKING_HEART_BREAK, 1.6f, 0.8f);
-        world.spawnParticle(Particle.BLOCK, at.clone().add(0, 0.5, 0), 50, 0.4, 0.4, 0.4, 0, Material.CREAKING_HEART.createBlockData());
+        DisplayFx.debris(at.clone().add(0, 0.5, 0), 2.5, Material.CREAKING_HEART, 12);
+        DisplayFx.burst(at.clone().add(0, 0.5, 0), Material.RESIN_CLUMP, 8, 2, 0.7f);
         dismiss(heart.box);
         discard(heart.block);
         if (awakened) {
             Location roots = pillars.get(heart.pillar);
+            puddle(roots, ROOT_FIELD_RADIUS, ROOT_FIELD_TICKS, Material.PALE_MOSS_BLOCK);
             hazard(roots, ROOT_FIELD_RADIUS, ROOT_FIELD_TICKS, 20, player -> {
                 player.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 30, 1));
                 hurt(player, ROOT_FIELD_DAMAGE);
@@ -240,7 +243,7 @@ final class BossPaleTree extends BossFight {
             Location to = heartSpot(heart.pillar);
             heart.box.teleport(to);
             heart.block.teleport(to.clone().add(-0.5, 0, -0.5));
-            BossFx.line(from, to.clone().add(0, 0.5, 0), HEART_GLOW, 0.5);
+            DisplayFx.beam(from, to.clone().add(0, 0.5, 0), Material.ORANGE_STAINED_GLASS, HEART_GLOW, 0.15f, 6);
         }
         if (hearts.isEmpty()) {
             // Heartless: it ignores every look from now on, so the class walks it.
@@ -327,8 +330,7 @@ final class BossPaleTree extends BossFight {
         world.playSound(at, Sound.BLOCK_MOSS_CARPET_PLACE, 1.4f, 0.6f);
         strike(at, ROOT_RADIUS, telegraph, ROOT_DAMAGE,
                 caught -> caught.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, ROOT_SLOW_TICKS, 4)),
-                () -> world.spawnParticle(Particle.BLOCK, at.clone().add(0, 0.3, 0), 40, ROOT_RADIUS * 0.4, 0.2, ROOT_RADIUS * 0.4, 0,
-                        Material.PALE_MOSS_CARPET.createBlockData()));
+                () -> DisplayFx.spikes(at, ROOT_RADIUS, Material.PALE_OAK_WOOD, 7, 1.8f, 0.3f, 16));
     }
 
     // ---- 심장이 없는 마지막 페이즈 ---------------------------------------------------------

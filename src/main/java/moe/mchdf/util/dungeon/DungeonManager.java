@@ -259,6 +259,7 @@ public final class DungeonManager implements Listener, DungeonApi {
             endRun(run);
         }
         silver.clearAll();
+        DisplayFx.clear();
         each("shutdown", DungeonModule::shutdown);
     }
 

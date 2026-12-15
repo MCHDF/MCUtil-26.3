@@ -68,6 +68,7 @@ final class BossSwampWitch extends BossFight {
 
     BossSwampWitch(Spec spec) {
         super(spec);
+        debris = Material.MUD;
     }
 
     @Override
@@ -220,17 +221,22 @@ final class BossSwampWitch extends BossFight {
         }
         Location at = onFloor(projectile.getLocation());
         switch (kind.charAt(kind.length() - 1) - '0') {
-            case GREEN -> hazard(at, POOL_RADIUS, POOL_TICKS, 20, player -> {
-                player.addPotionEffect(new PotionEffect(PotionEffectType.POISON, 40, 0));
-                hurt(player, POOL_DAMAGE);
-            }, spot -> BossFx.dust(spot.clone().add(0, 0.2, 0), BossFx.GREEN, 10, POOL_RADIUS * 0.5));
+            case GREEN -> {
+                puddle(at, POOL_RADIUS, POOL_TICKS, Material.SLIME_BLOCK);
+                hazard(at, POOL_RADIUS, POOL_TICKS, 20, player -> {
+                    player.addPotionEffect(new PotionEffect(PotionEffectType.POISON, 40, 0));
+                    hurt(player, POOL_DAMAGE);
+                }, spot -> BossFx.dust(spot.clone().add(0, 0.2, 0), BossFx.GREEN, 10, POOL_RADIUS * 0.5));
+            }
             case GREY -> {
                 BossFx.dust(at.clone().add(0, 0.5, 0), Color.GRAY, 30, SPLASH_RADIUS * 0.5);
+                DisplayFx.shockwave(at, SPLASH_RADIUS, Material.LIGHT_GRAY_STAINED_GLASS, Color.GRAY);
                 blast(at, SPLASH_RADIUS, SLOW_DAMAGE, player ->
                         player.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 80, 1)));
             }
             default -> {
                 BossFx.dust(at.clone().add(0, 0.5, 0), BossFx.RED, 30, SPLASH_RADIUS * 0.5);
+                DisplayFx.shockwave(at, SPLASH_RADIUS, Material.RED_STAINED_GLASS, BossFx.RED);
                 blast(at, SPLASH_RADIUS, HARM_DAMAGE, null);
             }
         }
@@ -245,6 +251,7 @@ final class BossSwampWitch extends BossFight {
             strike(at, CAULDRON_RADIUS, telegraphLength(), CAULDRON_DAMAGE, Material.PURPLE_STAINED_GLASS, BossFx.PURPLE, null, () -> {
                 world.playSound(at, Sound.ENTITY_GENERIC_EXPLODE, 0.7f, 1.5f);
                 world.spawnParticle(Particle.WITCH, at.clone().add(0, 0.5, 0), 60, CAULDRON_RADIUS * 0.5, 0.5, CAULDRON_RADIUS * 0.5, 0.05);
+                DisplayFx.burst(at.clone().add(0, 0.5, 0), Material.FERMENTED_SPIDER_EYE, 8, CAULDRON_RADIUS, 0.8f);
             });
         }
     }

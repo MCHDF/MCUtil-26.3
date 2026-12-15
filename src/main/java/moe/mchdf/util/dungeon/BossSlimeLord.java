@@ -1,6 +1,7 @@
 package moe.mchdf.util.dungeon;
 
 import org.bukkit.Location;
+import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Particle;
 import org.bukkit.Sound;
@@ -40,6 +41,7 @@ final class BossSlimeLord extends BossFight {
 
     BossSlimeLord(Spec spec) {
         super(spec);
+        debris = awakened ? Material.MAGMA_BLOCK : Material.SLIME_BLOCK;
     }
 
     @Override
@@ -75,9 +77,9 @@ final class BossSlimeLord extends BossFight {
         Location at = landing;
         strike(at, SLAM_RADIUS, telegraphLength(), SLAM_DAMAGE, player -> knock(player, at, 0.7, 0.55), () -> {
             world.playSound(at, awakened ? Sound.ENTITY_MAGMA_CUBE_SQUISH : Sound.ENTITY_SLIME_ATTACK, 1.6f, 0.5f);
-            world.spawnParticle(awakened ? Particle.LAVA : Particle.ITEM_SLIME, at.clone().add(0, 0.3, 0), 50,
-                    SLAM_RADIUS * 0.5, 0.2, SLAM_RADIUS * 0.5, 0);
+            DisplayFx.burst(at.clone().add(0, 0.4, 0), awakened ? Material.MAGMA_CREAM : Material.SLIME_BALL, 12, SLAM_RADIUS, 0.8f);
             if (awakened) {
+                puddle(at, SLAM_RADIUS, FIRE_TICKS, Material.MAGMA_BLOCK);
                 hazard(at, SLAM_RADIUS, FIRE_TICKS, 20, player -> {
                     player.setFireTicks(Math.max(player.getFireTicks(), 40));
                     hurt(player, FIRE_DAMAGE);
@@ -108,6 +110,7 @@ final class BossSlimeLord extends BossFight {
     private void split() {
         Location at = body.getLocation().add(0, 0.5, 0);
         world.playSound(at, Sound.ENTITY_SLIME_SQUISH_SMALL, 1.5f, 0.8f);
+        DisplayFx.burst(at, awakened ? Material.MAGMA_CREAM : Material.SLIME_BALL, 6, 1.5, 0.6f);
         for (int i = 0; i < SPLIT_COUNT; i++) {
             AbstractCubeMob small = summon(cube(), at, awakened ? "용암 조각" : "끈적 조각", 0.5, SPLIT_DAMAGE,
                     slime -> slime.setSize(SPLIT_SIZE));

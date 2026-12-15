@@ -81,6 +81,8 @@ final class BossBlackKnight extends BossFight {
 
     BossBlackKnight(Spec spec) {
         super(spec);
+        debris = Material.BLACKSTONE;
+        blade = Material.GRAY_STAINED_GLASS;
     }
 
     @Override
@@ -112,7 +114,7 @@ final class BossBlackKnight extends BossFight {
                         knock(player, at, 0.7, 0.35);
                     }, () -> {
                         world.playSound(at, Sound.ENTITY_PLAYER_ATTACK_SWEEP, 1.6f, 0.5f);
-                        world.spawnParticle(Particle.SWEEP_ATTACK, at.clone().add(0, 1, 0), 10, SPIN_RADIUS * 0.5, 0.2, SPIN_RADIUS * 0.5, 0);
+                        DisplayFx.spin(at, SPIN_RADIUS, blade, BossFx.WHITE);
                     });
                 });
         pattern("skulls", "위더 해골").weight(3).cooldown(100).glow(BossPattern.RANGED)
@@ -195,7 +197,7 @@ final class BossBlackKnight extends BossFight {
             int ticks = telegraphLength() + i * SKULL_GAP;
             strike(spot, SKULL_RADIUS, ticks, SKULL_DAMAGE, this::wither, () -> {
                 world.playSound(spot, Sound.ENTITY_GENERIC_EXPLODE, 0.8f, 1.2f);
-                world.spawnParticle(Particle.EXPLOSION, spot.clone().add(0, 0.5, 0), 3, 0.6, 0.3, 0.6, 0);
+                DisplayFx.burst(spot.clone().add(0, 0.6, 0), Material.WITHER_SKELETON_SKULL, 5, SKULL_RADIUS, 0.9f);
                 world.spawnParticle(Particle.SMOKE, spot.clone().add(0, 0.5, 0), 30, SKULL_RADIUS * 0.4, 0.4, SKULL_RADIUS * 0.4, 0.02);
             });
             later(Math.max(0, ticks - SKULL_LEAD), () -> throwSkull(spot));
@@ -320,6 +322,7 @@ final class BossBlackKnight extends BossFight {
         dashFrom = body.getLocation();
         world.playSound(dashFrom, Sound.ENTITY_ENDERMAN_TELEPORT, 1.4f, 0.5f);
         world.spawnParticle(Particle.LARGE_SMOKE, dashFrom.clone().add(0, 1, 0), 20, 0.4, 0.8, 0.4, 0.02);
+        DisplayFx.pulse(onFloor(dashFrom), 1.5, Material.BLACK_STAINED_GLASS, BossFx.PURPLE);
         dash(direction, SHADOW_SPEED, SHADOW_TICKS, 0.9, SHADOW_DAMAGE, this::wither, this::leaveTrail, this::leaveTrail);
     }
 
@@ -338,6 +341,7 @@ final class BossBlackKnight extends BossFight {
                 hurt(player, TRAIL_DAMAGE);
             }, spot -> world.spawnParticle(Particle.SQUID_INK, spot.clone().add(0, 0.4, 0), 6, TRAIL_RADIUS * 0.4, 0.2,
                     TRAIL_RADIUS * 0.4, 0.01));
+            puddle(at, TRAIL_RADIUS, TRAIL_TICKS, Material.BLACK_CONCRETE_POWDER);
         }
         dashFrom = null;
     }

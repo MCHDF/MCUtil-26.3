@@ -132,6 +132,7 @@ final class BossDeepWarden extends BossFight {
 
     BossDeepWarden(Spec spec) {
         super(spec);
+        debris = Material.SCULK;
     }
 
     @Override
@@ -274,6 +275,8 @@ final class BossDeepWarden extends BossFight {
         clearLine();
         body.playEffect(EntityEffect.WARDEN_SONIC_ATTACK);
         world.playSound(from, Sound.ENTITY_WARDEN_SONIC_BOOM, 2f, 1f);
+        DisplayFx.beam(from.clone().add(0, 1.6, 0), from.clone().add(direction.clone().multiply(length)).add(0, 1.6, 0),
+                Material.CYAN_STAINED_GLASS, TEAL, (float) SONIC_WIDTH * 0.5f, 4);
         for (double d = 1.5; d <= length; d += 1.5) {
             world.spawnParticle(Particle.SONIC_BOOM, from.clone().add(direction.clone().multiply(d)).add(0, 1.6, 0), 1, 0, 0, 0, 0);
         }
@@ -305,12 +308,15 @@ final class BossDeepWarden extends BossFight {
     /** A ring that widens across the floor and hurts whoever it passes on the ground, once. */
     private void ring(Location middle) {
         Set<UUID> hit = new HashSet<>();
+        DisplayFx.Ring wave = new DisplayFx.Ring(middle, Material.CYAN_STAINED_GLASS, TEAL, 20, 0.3, 0.3f, 0.3f);
+        wave.segments().forEach(this::prop);
         every(elapsed -> {
             double radius = RING_SPEED * elapsed;
             if (radius > RING_MAX) {
+                wave.segments().forEach(this::discard);
                 return false;
             }
-            BossFx.ring(middle, radius, TEAL);
+            wave.set(Math.max(0.3, radius), 0.3f, 0.3f, STEP);
             world.spawnParticle(Particle.SCULK_SOUL, middle.clone().add(0, 0.2, 0), 2, radius * 0.5, 0, radius * 0.5, 0.01);
             if (radius < RING_FROM) {
                 return true;
@@ -358,7 +364,8 @@ final class BossDeepWarden extends BossFight {
         strike(spot, ECHO_RADIUS, ticks, ECHO_DAMAGE, null, () -> {
             world.playSound(spot, Sound.ENTITY_WARDEN_SONIC_BOOM, 1.2f, 1.4f);
             world.spawnParticle(Particle.SONIC_BOOM, spot.clone().add(0, 1, 0), 1, 0, 0, 0, 0);
-            BossFx.line(body.getLocation().add(0, 1.8, 0), spot.clone().add(0, 1, 0), TEAL, 0.6);
+            DisplayFx.beam(body.getLocation().add(0, 1.8, 0), spot.clone().add(0, 1, 0), Material.CYAN_STAINED_GLASS, TEAL, 0.2f, 3);
+            DisplayFx.burst(spot.clone().add(0, 1, 0), Material.ECHO_SHARD, 6, ECHO_RADIUS, 0.8f);
         });
     }
 
@@ -521,6 +528,7 @@ final class BossDeepWarden extends BossFight {
             Location at = ward.box.getLocation();
             world.playSound(at, Sound.BLOCK_SCULK_SHRIEKER_SHRIEK, 1f, 1.2f);
             world.spawnParticle(Particle.SCULK_SOUL, at.clone().add(0, 0.8, 0), 12, 0.3, 0.5, 0.3, 0.05);
+            DisplayFx.pulse(onFloor(at), 2.5, Material.BLACK_STAINED_GLASS, TEAL);
         }
         for (Player player : targets()) {
             player.addPotionEffect(new PotionEffect(PotionEffectType.DARKNESS, WARD_DARK_TICKS, 0));
@@ -548,7 +556,7 @@ final class BossDeepWarden extends BossFight {
         ward.hits += shot ? WARD_HITS : 1;
         Location at = summon.getLocation().add(0, 0.5, 0);
         world.playSound(at, Sound.BLOCK_SCULK_SHRIEKER_HIT, 1.6f, 1f);
-        world.spawnParticle(Particle.BLOCK, at, 12, 0.3, 0.3, 0.3, 0, Material.SCULK_SHRIEKER.createBlockData());
+        DisplayFx.debris(at, 1.2, Material.SCULK, 5);
         if (ward.hits >= WARD_HITS) {
             wards.remove(ward);
             world.playSound(at, Sound.BLOCK_SCULK_SHRIEKER_BREAK, 1.8f, 0.8f);
@@ -588,7 +596,7 @@ final class BossDeepWarden extends BossFight {
         for (int i = 0; i < BEATS.length; i++) {
             if (BEATS[i] == elapsed) {
                 world.playSound(body.getLocation(), Sound.ENTITY_WARDEN_HEARTBEAT, 3f, 0.7f + 0.08f * i);
-                BossFx.ring(onFloor(body.getLocation()), 1.5 + i * 0.5, BossFx.RED);
+                DisplayFx.pulse(onFloor(body.getLocation()), 1.5 + i * 0.5, Material.RED_STAINED_GLASS, BossFx.RED);
             }
         }
     }
@@ -598,6 +606,8 @@ final class BossDeepWarden extends BossFight {
         world.playSound(middle, Sound.ENTITY_WARDEN_SONIC_BOOM, 2.5f, 0.6f);
         world.playSound(middle, Sound.ENTITY_WARDEN_ROAR, 2f, 0.8f);
         world.spawnParticle(Particle.SONIC_BOOM, middle.clone().add(0, 1.5, 0), 12, 6, 1, 6, 0);
+        DisplayFx.shockwave(middle, Room.SIZE / 2.0, Material.CYAN_STAINED_GLASS, TEAL);
+        DisplayFx.shockwave(middle.clone().add(0, 1.2, 0), Room.SIZE / 2.0, Material.CYAN_STAINED_GLASS, TEAL);
         for (Player player : targets()) {
             Location feet = player.getLocation();
             boolean safe = false;

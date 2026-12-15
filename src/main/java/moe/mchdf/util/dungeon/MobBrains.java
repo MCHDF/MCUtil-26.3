@@ -138,11 +138,7 @@ final class MobBrains {
         World world = mob.getWorld();
         Location feet = mob.getLocation();
         if (data.has(MobKind.Trait.AURA)) {
-            for (int i = 0; i < 20; i++) {
-                double angle = Math.PI * 2 * i / 20;
-                world.spawnParticle(Particle.DUST, feet.getX() + Math.cos(angle) * AURA_RANGE, feet.getY() + 0.2,
-                        feet.getZ() + Math.sin(angle) * AURA_RANGE, 1, 0, 0, 0, 0, PURPLE);
-            }
+            DisplayFx.pulse(feet, AURA_RANGE, Material.PURPLE_STAINED_GLASS, PURPLE.getColor());
         }
         if (now < data.stunnedUntil) {
             world.spawnParticle(Particle.CRIT, feet.clone().add(0, mob.getHeight() + 0.3, 0), 6, 0.3, 0.1, 0.3, 0.02);
@@ -214,6 +210,7 @@ final class MobBrains {
                     mob.setVelocity(new Vector());
                     world.playSound(mob.getLocation(), Sound.ENTITY_RAVAGER_STUNNED, 1f, 1f);
                     world.spawnParticle(Particle.CRIT, chest, 20, 0.5, 0.5, 0.5, 0.2);
+                    DisplayFx.debris(mob.getLocation(), 1.5, Material.COBBLESTONE, 8);
                     return;
                 }
                 mob.setVelocity(direction.clone().multiply(CHARGE_SPEED).setY(mob.getVelocity().getY()));
@@ -281,11 +278,9 @@ final class MobBrains {
         World world = mob.getWorld();
         Location from = mob.getLocation().add(0, mob.getHeight() * 0.7, 0);
         Vector line = best.getLocation().add(0, best.getHeight() / 2, 0).toVector().subtract(from.toVector());
-        int points = Math.max(2, (int) (line.length() * 3));
-        for (int i = 0; i <= points; i++) {
-            Vector point = from.toVector().add(line.clone().multiply((double) i / points));
-            world.spawnParticle(Particle.HAPPY_VILLAGER, point.getX(), point.getY(), point.getZ(), 1, 0, 0, 0, 0);
-        }
+        Location to = from.clone().add(line);
+        DisplayFx.beam(from, to, Material.LIME_STAINED_GLASS, Color.fromRGB(0x50C850), 0.12f, 5);
+        world.spawnParticle(Particle.HAPPY_VILLAGER, to, 6, 0.3, 0.4, 0.3, 0);
         world.playSound(best.getLocation(), Sound.BLOCK_AMETHYST_BLOCK_CHIME, 1f, 1.4f);
     }
 
@@ -358,6 +353,7 @@ final class MobBrains {
         data.nextAbility = now + ROAR_PERIOD;
         mob.getWorld().playSound(mob.getLocation(), Sound.ENTITY_RAVAGER_ROAR, 1.3f, 1f);
         mob.getWorld().spawnParticle(Particle.POOF, mob.getLocation().add(0, 1, 0), 30, 1.5, 0.4, 1.5, 0.1);
+        DisplayFx.shockwave(mob.getLocation(), ROAR_RANGE, Material.WHITE_STAINED_GLASS, Color.WHITE);
     }
 
     /** Below half health: up into the air every 2 seconds. */
@@ -369,6 +365,7 @@ final class MobBrains {
         if (mob.getHealth() < api.maxHealth(mob) * 0.5) {
             mob.setVelocity(mob.getVelocity().setY(0.9));
             mob.getWorld().spawnParticle(Particle.FLAME, mob.getLocation(), 12, 0.3, 0.1, 0.3, 0.05);
+            DisplayFx.burst(mob.getLocation().add(0, 0.3, 0), Material.BLAZE_POWDER, 4, 1, 0.5f);
         }
     }
 

@@ -39,6 +39,7 @@ final class BossSandKing extends BossFight {
 
     BossSandKing(Spec spec) {
         super(spec);
+        debris = Material.SANDSTONE;
     }
 
     @Override
@@ -82,8 +83,7 @@ final class BossSandKing extends BossFight {
                     Location at = body.getLocation();
                     strike(at, SLAM_RADIUS, telegraphLength(), SLAM_DAMAGE, player -> knock(player, at, 0.9, 0.45), () -> {
                         world.playSound(at, Sound.ENTITY_GENERIC_EXPLODE, 0.8f, 0.7f);
-                        world.spawnParticle(Particle.BLOCK, at.clone().add(0, 0.2, 0), 60, SLAM_RADIUS * 0.5, 0.2,
-                                SLAM_RADIUS * 0.5, 0, Material.SAND.createBlockData());
+                        DisplayFx.spikes(at, SLAM_RADIUS, Material.SANDSTONE, 7, 1.6f, 0.5f, 6);
                     });
                 });
     }
@@ -96,6 +96,9 @@ final class BossSandKing extends BossFight {
                 // They crawl out of the ground: a second of sand first.
                 every(elapsed -> {
                     world.spawnParticle(Particle.BLOCK, at.clone().add(0, 0.2, 0), 8, 0.3, 0.1, 0.3, 0, Material.SAND.createBlockData());
+                    if (elapsed % 8 == 0) {
+                        DisplayFx.debris(at, 0.8, Material.SAND, 3);
+                    }
                     if (elapsed < 20) {
                         return true;
                     }
@@ -132,7 +135,7 @@ final class BossSandKing extends BossFight {
                 () -> {
                     Location at = body.getLocation();
                     world.playSound(at, Sound.BLOCK_ANVIL_LAND, 1f, 0.6f);
-                    world.spawnParticle(Particle.BLOCK, at.clone().add(0, 1, 0), 40, 0.5, 0.6, 0.5, 0, Material.SANDSTONE.createBlockData());
+                    DisplayFx.debris(at, 2, Material.SANDSTONE, 12);
                     sandstorm(at);
                     stun(STUN_TICKS, STUN_TAKEN);
                 }, () -> sandstorm(body.getLocation()));
@@ -151,6 +154,7 @@ final class BossSandKing extends BossFight {
                 player.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 30, 1));
                 hurt(player, STORM_DAMAGE);
             }, spot -> BossFx.dust(spot.clone().add(0, 0.6, 0), BossFx.SAND, 8, STORM_RADIUS * 0.5));
+            puddle(at, STORM_RADIUS, STORM_TICKS, Material.SAND);
         }
         chargeFrom = null;
     }

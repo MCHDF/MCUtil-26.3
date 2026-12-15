@@ -58,6 +58,7 @@ final class BossFrostHunter extends BossFight {
 
     BossFrostHunter(Spec spec) {
         super(spec);
+        debris = Material.PACKED_ICE;
     }
 
     @Override
@@ -146,6 +147,7 @@ final class BossFrostHunter extends BossFight {
     private void snipe() {
         Vector direction = line.direction.clone();
         Location from = line.from.clone().add(0, 1.2, 0).add(direction.clone().multiply(0.8));
+        DisplayFx.beam(from, from.clone().add(direction.clone().multiply(line.length)), Material.LIGHT_BLUE_STAINED_GLASS, BossFx.BLUE, 0.15f, 2);
         clearLine();
         Arrow arrow = shootFrom(from, Arrow.class, direction.multiply(SNIPE_SPEED), "snipe", SNIPE_DAMAGE, shot -> {
             shot.setGravity(false);
@@ -171,6 +173,7 @@ final class BossFrostHunter extends BossFight {
             if (awakened) {
                 Location at = onFloor(projectile.getLocation());
                 world.playSound(at, Sound.BLOCK_GLASS_BREAK, 1f, 1.4f);
+                DisplayFx.spikes(at, SPIKE_RADIUS, Material.PACKED_ICE, 7, 1.5f, 0.35f, SPIKE_TICKS - 8);
                 hazard(at, SPIKE_RADIUS, SPIKE_TICKS, 20, player -> hurt(player, SPIKE_DAMAGE), spot -> {
                     BossFx.ring(spot, SPIKE_RADIUS, BossFx.BLUE);
                     world.spawnParticle(Particle.BLOCK, spot.clone().add(0, 0.4, 0), 10, SPIKE_RADIUS * 0.5, 0.3, SPIKE_RADIUS * 0.5, 0,
@@ -218,6 +221,8 @@ final class BossFrostHunter extends BossFight {
                 }
             }
             world.spawnParticle(Particle.SNOWFLAKE, patch.clone().add(0, 0.3, 0), 30, radius * 0.5, 0.1, radius * 0.5, 0.02);
+            DisplayFx.burst(patch.clone().add(0, 0.4, 0), Material.SNOWBALL, 6, radius, 0.7f);
+            DisplayFx.shockwave(patch, radius, Material.LIGHT_BLUE_STAINED_GLASS, BossFx.BLUE);
         }
         icePatches.clear();
     }
