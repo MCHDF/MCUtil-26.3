@@ -43,15 +43,18 @@ final class ShopMenu {
     private static final int CONFIRM_ITEM = 2;
     private static final int CONFIRM_CANCEL = 4;
 
-    /** Base prices, before {@link Depth#price}. */
-    private static final int HEAL_PRICE = 30;
+    /**
+     * Base prices, before {@link Depth#price}. A floor pays one player about 100 silver at D1 (combat rooms 66,
+     * the boss 20, the rest from treasure and secret rooms), and the shop is usually met halfway through it.
+     */
+    private static final int HEAL_PRICE = 15;
     /** By {@link Services.Consumables.Rarity}: 흔함, 드묾, 희귀. */
-    private static final int[] CONSUMABLE_PRICE = {25, 40, 60};
-    private static final int POWER_PRICE = 150;
+    private static final int[] CONSUMABLE_PRICE = {15, 25, 40};
+    private static final int POWER_PRICE = 80;
     /** A power-up costs this much more per rarity step. */
     private static final double POWER_RARITY_FACTOR = 1.5;
     /** The first reroll; every further one in the same shop costs this much more. */
-    private static final int REROLL_PRICE = 15;
+    private static final int REROLL_PRICE = 10;
     /** Chance that one weapon or consumable entry of a shop is on sale, and how much is taken off. */
     private static final double SALE_CHANCE = 0.3;
     private static final double SALE_OFF = 0.3;

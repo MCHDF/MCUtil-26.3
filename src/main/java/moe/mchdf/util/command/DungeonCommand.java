@@ -19,8 +19,8 @@ import java.util.Locale;
  * /dungeon (/던전): 입장 (start a run for the party, or alone), 초대 &lt;플레이어&gt; · 수락 · 거절 · 탈퇴 · 파티
  * (the party of up to three), 포기 (give up the run in progress).
  * Admins: 템플릿 틀 (build a blank room shell here), 템플릿 미리보기 &lt;종류&gt; [이름|층] (build a saved
- * template or the built-in room here, markers kept, to edit and save again), 템플릿 치우기 [전부] (put back what a shell or preview overwrote), 템플릿 저장 &lt;종류&gt; &lt;이름&gt; (save the room
- * around you), 템플릿 목록 [종류], 템플릿 삭제 &lt;종류&gt; &lt;이름&gt;, 현황 (runs in progress).
+ * template or the built-in room here, markers kept, to edit and save again), 템플릿 치우기 [전부] (put back what a shell or preview overwrote), 템플릿 저장 &lt;종류&gt; &lt;이름&gt; [층|전체] (save the room
+ * around you, for some floors of a run or all), 템플릿 목록 [종류], 템플릿 삭제 &lt;종류&gt; &lt;이름&gt;, 현황 (runs in progress).
  */
 public final class DungeonCommand implements TabExecutor {
 
@@ -93,7 +93,7 @@ public final class DungeonCommand implements TabExecutor {
         player.sendMessage(Component.text("혼자 또는 2~3명 파티로 입장해요. 파티장이 /" + label + " 입장을 입력하면 시작해요.",
                 NamedTextColor.GRAY));
         if (admin) {
-            player.sendMessage(Component.text("관리: /" + label + " 템플릿 <틀|미리보기 <종류> [이름|층]|치우기 [전부]|저장 <종류> <이름>|목록 [종류]|삭제 <종류> <이름>>, /"
+            player.sendMessage(Component.text("관리: /" + label + " 템플릿 <틀|미리보기 <종류> [이름|층]|치우기 [전부]|저장 <종류> <이름> [층|전체]|목록 [종류]|삭제 <종류> <이름>>, /"
                     + label + " 현황", NamedTextColor.GRAY));
         }
     }
@@ -105,9 +105,10 @@ public final class DungeonCommand implements TabExecutor {
             case "저장", "save" -> {
                 if (args.length < 4) {
                     player.sendMessage(Component.text("사용법: /" + label + " 템플릿 저장 <"
-                            + String.join("|", dungeons.roomTypeWords()) + "> <이름> (방 가운데 바닥에 서서)", NamedTextColor.RED));
+                            + String.join("|", dungeons.roomTypeWords()) + "> <이름> [층|전체] (방 가운데 바닥에 서서 · 층은 3 또는 3-4)",
+                            NamedTextColor.RED));
                 } else {
-                    dungeons.saveTemplate(player, args[2], args[3]);
+                    dungeons.saveTemplate(player, args[2], args[3], args.length > 4 ? args[4] : null);
                 }
             }
             case "미리보기", "preview" -> {
@@ -128,7 +129,7 @@ public final class DungeonCommand implements TabExecutor {
                     if (args.length > 2 && !args[2].equals(type)) {
                         continue;
                     }
-                    List<String> names = dungeons.templateNames(type);
+                    List<String> names = dungeons.templateLabels(type);
                     player.sendMessage(Component.text(type + " (" + names.size() + "): ", NamedTextColor.GOLD)
                             .append(Component.text(names.isEmpty() ? "없음 · 기본 방 사용" : String.join(", ", names),
                                     NamedTextColor.GRAY)));
@@ -171,6 +172,8 @@ public final class DungeonCommand implements TabExecutor {
                 options.addAll(dungeons.roomTypeWords());
             } else if (args.length == 4 && (args[1].equals("삭제") || args[1].equals("미리보기"))) {
                 options.addAll(dungeons.templateNames(args[2]));
+            } else if (args.length == 5 && args[1].equals("저장")) {
+                options.addAll(List.of("전체", "1", "2", "3", "4", "5"));
             }
         }
         String prefix = args[args.length - 1].toLowerCase(Locale.ROOT);

@@ -62,6 +62,8 @@ final class Room {
     int clearedTick;
     /** The room's handler has been told it is going away and its entities are gone. */
     boolean retired;
+    /** A standing member of the party has been inside; the minimap shows what the room is from then on. */
+    boolean visited;
 
     Room(int gx, int gz) {
         this.gx = gx;

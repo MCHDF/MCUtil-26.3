@@ -39,7 +39,7 @@ final class WeaponSpec implements Services.WeaponOffer {
     private static final TextColor[] TIER_COLORS = {NamedTextColor.GRAY, NamedTextColor.BLUE, NamedTextColor.YELLOW,
             NamedTextColor.GOLD};
     /** Shop price before depth scaling; the starting tier is never sold. */
-    private static final int[] BASE_PRICE = {0, 100, 170, 280};
+    private static final int[] BASE_PRICE = {0, 50, 90, 150};
     /** From this tier on a weapon carries traits (and glints). */
     static final int TRAIT_TIER = 3;
 

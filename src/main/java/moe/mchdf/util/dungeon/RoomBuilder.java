@@ -23,7 +23,11 @@ final class RoomBuilder {
 
     /** Marks a mob spawn point in a template; read when the room is placed, then removed. */
     static final Material MARKER = Material.MAGENTA_WOOL;
-    static final Material DOOR_LOCK = Material.IRON_BARS;
+    /**
+     * Fills a doorway while its room is being fought. A full block: doors are placed without block updates, so
+     * iron bars never joined up and left gaps a player could walk through.
+     */
+    static final Material DOOR_LOCK = Material.BLACK_STAINED_GLASS;
     static final Material EXIT_BLOCK = Material.LODESTONE;
 
     /** Wall, floor, hidden-door and light blocks per floor of a run (the fourth and later floors share the last). */
@@ -244,7 +248,7 @@ final class RoomBuilder {
         return null;
     }
 
-    /** Closes (iron bars) or opens the room's doors. Doors still disguised as wall are left alone. */
+    /** Closes (black glass) or opens the room's doors. Doors still disguised as wall are left alone. */
     static void setLocked(Room room, boolean locked) {
         for (Dir dir : room.doors) {
             if (!room.hidden.contains(dir)) {
