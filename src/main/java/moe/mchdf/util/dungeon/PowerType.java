@@ -25,7 +25,7 @@ enum PowerType {
     ECHO("echo", "메아리", Category.ATTACK, Rarity.MYSTIC, 2, null,
             "적중 시 20% 확률로 0.4초 뒤 같은 피해의 60%가 한 번 더 들어가요"),
     QUICK_HANDS("quick_hands", "날랜 손", Category.ATTACK, Rarity.COMMON, 4, null,
-            "근접 무기 공격 속도 +10%. 활·공명포에는 효과가 없어요"),
+            "근접 무기 공격 속도·공명포 충전 속도 +10%. 활에는 효과가 없어요"),
     LONG_REACH("long_reach", "긴 팔", Category.ATTACK, Rarity.COMMON, 3, null,
             "근접 공격 사거리 +0.5블록. 활·공명포에는 효과가 없어요"),
     ARCANE_SHOT("arcane_shot", "마력 사격", Category.ATTACK, Rarity.RARE, 2, null,
@@ -194,14 +194,20 @@ enum PowerType {
         return category == Category.PARTY;
     }
 
-    /** Of no use with a bow or a resonance cannon, so never offered to someone holding one. */
-    boolean meleeOnly() {
-        return this == QUICK_HANDS || this == LONG_REACH;
-    }
-
-    /** Works only on hits from afar, so offered only to someone holding a bow, a trident or a resonance cannon. */
-    boolean rangedOnly() {
-        return this == ARCANE_SHOT;
+    /**
+     * Whether this power-up does anything for someone holding a weapon of the family; one that does not is
+     * never offered to them. 날랜 손 speeds melee swings and the resonance cannon's charge but not a bow, 긴 팔
+     * is melee only, 마력 사격 works only on hits from afar.
+     */
+    boolean fitsFamily(String family) {
+        boolean bow = family.equals("bow");
+        boolean resonance = family.equals("resonance");
+        return switch (this) {
+            case QUICK_HANDS -> !bow;
+            case LONG_REACH -> !bow && !resonance;
+            case ARCANE_SHOT -> bow || resonance || family.equals("trident");
+            default -> true;
+        };
     }
 
     /** The {@link Stats} source id of this power-up's share. */
@@ -258,7 +264,7 @@ enum PowerType {
             case EXECUTIONER -> "체력 25% 이하인 적에게 더 아파요. 보스에게는 절반";
             case BERSERK -> "내 체력이 절반 이하면 피해 +25%, 공격 속도 +15%";
             case ECHO -> "적중하면 0.4초 뒤 같은 피해의 60%가 한 번 더 들어가요";
-            case QUICK_HANDS -> "근접 무기를 더 빨리 휘둘러요. 활·공명포에는 효과가 없어요";
+            case QUICK_HANDS -> "근접 무기를 더 빨리 휘두르고 공명포를 더 빨리 모아요. 활에는 효과가 없어요";
             case LONG_REACH -> "근접 공격이 더 멀리 닿아요. 활·공명포에는 효과가 없어요";
             case ARCANE_SHOT -> "원거리 무기가 맞히면 폭발·빙결·번개·출혈·약점 표식 중 하나가 터져요";
             case THICK_SKIN -> "고르는 순간 늘어난 만큼 회복해요";

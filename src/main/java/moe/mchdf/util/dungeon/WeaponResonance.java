@@ -60,6 +60,8 @@ final class WeaponResonance {
     private static final int MAX_BOOMS = 12;
     static final int ECHO_DELAY_TICKS = 10;
     static final double ECHO_FRACTION = 0.5;
+    /** The shortest charge, however fast the player: 0.75 seconds. */
+    static final int MIN_CHARGE_TICKS = 15;
     /** How far outside a mob's box the wave still catches it. */
     private static final double WAVE_RADIUS = 0.35;
     private static final int MAX_TARGETS = 16;
@@ -98,6 +100,17 @@ final class WeaponResonance {
                 .hasConsumeParticles(false)
                 .build());
         item.setData(DataComponentTypes.MAX_STACK_SIZE, 1);
+    }
+
+    /**
+     * Ticks this player must charge this cannon: the tier's time, shortened by the player's attack speed
+     * (날랜 손, 광전사, 빠른 손 card) as it speeds a melee swing, never below {@link #MIN_CHARGE_TICKS}.
+     */
+    private int chargeTicks(Player player, WeaponSpec spec) {
+        PlayerState state = api.state(player);
+        double speed = state == null ? 0 : Math.max(-0.5, state.stats.raw(Stats.Stat.ATTACK_SPEED));
+        int ticks = (int) Math.round(spec.family.chargeTicks(spec.tier) / (1 + speed));
+        return Math.max(MIN_CHARGE_TICKS, ticks);
     }
 
     private static @Nullable WeaponSpec cannon(@Nullable ItemStack item) {
@@ -147,13 +160,13 @@ final class WeaponResonance {
             charge.orbs.add(DisplayFx.orb(center, Material.ECHO_SHARD, 0.2f, null, 2));
         }
         charges.put(player.getUniqueId(), charge);
-        float pitch = (float) Math.clamp(1.0 * WeaponFamily.RESONANCE.chargeTicks(1) / spec.family.chargeTicks(spec.tier), 1, 2);
+        float pitch = (float) Math.clamp(1.0 * WeaponFamily.RESONANCE.chargeTicks(1) / chargeTicks(player, spec), 1, 2);
         player.getWorld().playSound(player.getLocation(), Sound.ENTITY_WARDEN_SONIC_CHARGE, 0.6f, pitch);
         return charge;
     }
 
     private void update(Player player, WeaponSpec spec, Charge charge) {
-        int need = spec.family.chargeTicks(spec.tier);
+        int need = chargeTicks(player, spec);
         int used = player.getActiveItemUsedTime();
         double progress = Math.clamp((double) used / need, 0, 1);
         Location center = orbitCenter(player);
@@ -235,7 +248,7 @@ final class WeaponResonance {
         DungeonRun run = api.run(player);
         boolean able = run != null && !api.isDown(player)
                 && (Services.powerUps == null || !Services.powerUps.choosing(player));
-        if (!able || event.getTicksHeldFor() < spec.family.chargeTicks(spec.tier)) {
+        if (!able || event.getTicksHeldFor() < chargeTicks(player, spec)) {
             cancel(player);
             return;
         }
