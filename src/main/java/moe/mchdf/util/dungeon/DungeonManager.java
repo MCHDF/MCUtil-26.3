@@ -54,6 +54,7 @@ import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.event.player.PlayerTeleportEvent;
+import org.bukkit.event.player.PlayerToggleSneakEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
@@ -121,6 +122,8 @@ public final class DungeonManager implements Listener, DungeonApi {
     private static final int REVIVE_GRACE_TICKS = 40;
     /** Ticks between two left clicks that both move a downed player's view on. */
     private static final int CYCLE_GAP_TICKS = 6;
+    /** Every how many core ticks a downed player is shown whom they watch and how to switch. */
+    private static final int WATCH_HINT_EVERY = 4;
     /** Beyond this distance a downed player is moved next to the member they will watch before the view locks on. */
     private static final double SPECTATE_RANGE = 32;
 
@@ -1302,7 +1305,7 @@ public final class DungeonManager implements Listener, DungeonApi {
         player.setFireTicks(0);
         player.setGameMode(GameMode.SPECTATOR);
         player.playSound(Sound.sound(Key.key("entity.wither.death"), Sound.Source.MASTER, 0.4f, 1.4f), Sound.Emitter.self());
-        info(player, "쓰러졌어요. 파티원 시점으로 관전해요(좌클릭: 다음 파티원). 되살림을 받거나 이 층 보스를 잡고 다음 층으로 가면 되살아나요.");
+        info(player, "쓰러졌어요. 파티원 시점으로 관전해요(Shift: 다음 파티원). 되살림을 받거나 이 층 보스를 잡고 다음 층으로 가면 되살아나요.");
         for (Player member : players(run)) {
             if (!member.equals(player)) {
                 info(member, player.getName() + "님이 쓰러졌어요. 이 층 보스를 잡고 다음 층으로 가면 되살아나요.");
@@ -1355,6 +1358,9 @@ public final class DungeonManager implements Listener, DungeonApi {
                 state.watching = target.getUniqueId();
             }
             spectate(player, target);
+            if (coreTick % WATCH_HINT_EVERY == 0) {
+                sendWatchHint(player, target, alive.size());
+            }
         }
     }
 
@@ -1398,10 +1404,24 @@ public final class DungeonManager implements Listener, DungeonApi {
         }
     }
 
-    /** A downed player's left click moves the view on to the next member on their feet. */
+    /**
+     * A downed player's Shift moves the view on to the next member on their feet. Shift is what leaves a view
+     * in vanilla, and the client sends it while spectating (a right click it does not send at all).
+     */
+    @EventHandler
+    public void onSneak(PlayerToggleSneakEvent event) {
+        if (event.isSneaking()) {
+            cycleView(event.getPlayer());
+        }
+    }
+
+    /** A left click does the same, for those who try it first. */
     @EventHandler
     public void onSwing(PlayerAnimationEvent event) {
-        Player player = event.getPlayer();
+        cycleView(event.getPlayer());
+    }
+
+    private void cycleView(Player player) {
         DungeonRun run = run(player);
         PlayerState state = run == null ? null : run.states.get(player.getUniqueId());
         if (state == null || !state.down || now() - state.lastCycleTick < CYCLE_GAP_TICKS) {
@@ -1410,6 +1430,7 @@ public final class DungeonManager implements Listener, DungeonApi {
         state.lastCycleTick = now();
         List<Player> alive = alive(run);
         if (alive.size() < 2) {
+            player.sendActionBar(Component.text("지금은 관전할 다른 파티원이 없어요", NamedTextColor.GRAY));
             return;
         }
         int index = 0;
@@ -1421,7 +1442,17 @@ public final class DungeonManager implements Listener, DungeonApi {
         Player next = alive.get(index % alive.size());
         state.watching = next.getUniqueId();
         spectate(player, next);
-        player.sendActionBar(Component.text("관전: " + next.getName(), NamedTextColor.GRAY));
+        player.playSound(Sound.sound(Key.key("ui.button.click"), Sound.Source.MASTER, 0.4f, 1.4f), Sound.Emitter.self());
+        sendWatchHint(player, next, alive.size());
+    }
+
+    /** "관전: 이름", with the key to switch when there is someone else to switch to. */
+    private static void sendWatchHint(Player player, Player target, int standing) {
+        Component text = Component.text("관전: ", NamedTextColor.GRAY).append(Component.text(target.getName(), NamedTextColor.WHITE));
+        if (standing >= 2) {
+            text = text.append(Component.text("  ·  Shift: 다음 파티원", NamedTextColor.DARK_GRAY));
+        }
+        player.sendActionBar(text);
     }
 
     // ---- leaving ---------------------------------------------------------------------
