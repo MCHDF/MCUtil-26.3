@@ -212,7 +212,8 @@ final class ShopMenu {
             return stock.weapons[entry].price(stock.depth);
         }
         return switch (entry) {
-            case ShopStock.HEAL -> Depth.price(HEAL_PRICE, stock.depth);
+            // The healing potion keeps its price at every depth.
+            case ShopStock.HEAL -> HEAL_PRICE;
             case ShopStock.CONSUMABLE -> Depth.price(
                     CONSUMABLE_PRICE[Services.consumables.rarity(stock.consumable).ordinal()], stock.depth);
             case ShopStock.ARMOR -> Depth.price(stock.armor.price, stock.depth);
