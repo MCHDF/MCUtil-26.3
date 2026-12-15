@@ -241,7 +241,6 @@ final class BossModule implements DungeonModule, Listener {
     @Override
     public void onRunEnd(DungeonRun run) {
         histories.remove(run);
-        missedPick.remove(run);
         fights.entrySet().removeIf(entry -> {
             if (entry.getValue().run != run) {
                 return false;
@@ -407,41 +406,6 @@ final class BossModule implements DungeonModule, Listener {
         if (fight != null && fight.invulnerable()) {
             hit.damage = 0;
         }
-    }
-
-    /** Who was down when a floor's boss died: they could not use its reward altar. */
-    private final Map<DungeonRun, Set<UUID>> missedPick = new IdentityHashMap<>();
-
-    @Override
-    public void onBossDefeated(DungeonRun run, Room room, List<Player> players) {
-        Set<UUID> missed = new java.util.HashSet<>();
-        for (Player downed : api.downed(run)) {
-            missed.add(downed.getUniqueId());
-        }
-        if (!missed.isEmpty()) {
-            missedPick.put(run, missed);
-        }
-    }
-
-    /** Players who were down for the last boss take its power-up now, on their feet again on the new floor. */
-    @Override
-    public void onFloorStart(DungeonRun run) {
-        Set<UUID> missed = missedPick.remove(run);
-        if (missed == null || Services.powerUps == null) {
-            return;
-        }
-        int bossDepth = run.depth - 1;
-        // The offer is rolled at the new depth; keep the boss's better table unless that would go two zones up.
-        int shift = Depth.zone(bossDepth) == Depth.zone(run.depth) ? 1 : 0;
-        Bukkit.getScheduler().runTaskLater(api.plugin(), () -> {
-            for (Player player : api.alive(run)) {
-                if (missed.contains(player.getUniqueId())) {
-                    api.info(player, "쓰러져 있어서 못 받은 보스 파워업을 지금 골라요.");
-                    Services.powerUps.openPick(player,
-                            new Services.PickSpec("boss:" + bossDepth, 3, 1, shift, 0, false, true, true, null));
-                }
-            }
-        }, 40L);
     }
 
     /**

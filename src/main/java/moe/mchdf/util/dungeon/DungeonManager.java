@@ -1223,8 +1223,8 @@ public final class DungeonManager implements Listener, DungeonApi {
         RoomBuilder.setLocked(room, false);
         boolean boss = room.type == RoomType.BOSS;
         boolean lastFloor = run.floor >= run.floorsInRun;
-        if (boss && lastFloor) {
-            // The boss that ends the run brings the downed back at once, in time for what the run gives.
+        if (boss) {
+            // A beaten boss brings the downed back at once, in time for its reward altar and what the run gives.
             for (Player player : downed(run)) {
                 standUp(run, player, run.states.get(player.getUniqueId()), entrance(room), 1, REVIVE_GRACE_TICKS);
             }
@@ -1305,10 +1305,10 @@ public final class DungeonManager implements Listener, DungeonApi {
         player.setFireTicks(0);
         player.setGameMode(GameMode.SPECTATOR);
         player.playSound(Sound.sound(Key.key("entity.wither.death"), Sound.Source.MASTER, 0.4f, 1.4f), Sound.Emitter.self());
-        info(player, "쓰러졌어요. 파티원 시점으로 관전해요(Shift: 다음 파티원). 되살림을 받거나 이 층 보스를 잡고 다음 층으로 가면 되살아나요.");
+        info(player, "쓰러졌어요. 파티원 시점으로 관전해요(Shift: 다음 파티원). 되살림을 받거나 파티원이 이 층 보스를 잡으면 바로 되살아나요.");
         for (Player member : players(run)) {
             if (!member.equals(player)) {
-                info(member, player.getName() + "님이 쓰러졌어요. 이 층 보스를 잡고 다음 층으로 가면 되살아나요.");
+                info(member, player.getName() + "님이 쓰러졌어요. 이 층 보스를 잡으면 바로 되살아나요.");
             }
         }
         each("onDown", module -> module.onDown(run, player, state));
