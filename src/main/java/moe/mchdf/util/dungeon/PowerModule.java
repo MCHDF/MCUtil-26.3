@@ -41,6 +41,11 @@ final class PowerModule implements DungeonModule, Listener, Services.PowerUps {
 
     /** Whether a new run (회차) starts with a 귀함-or-better pick. */
     static final boolean RUN_BONUS_PICK = true;
+    /** The new run's pick: this many options, this many taken (it stands for the new floor's pick too). */
+    static final int RUN_BONUS_OPTIONS = 4;
+    static final int RUN_BONUS_PICKS = 2;
+    /** Whether every new floor after the entry's first starts with a pick of the current zone. */
+    static final boolean FLOOR_BONUS_PICK = true;
     private static final int RUN_BONUS_DELAY_TICKS = 40;
     /** The reroll costs this much silver × 1.15^(D-1). */
     static final double REROLL_BASE = 30;
@@ -555,15 +560,24 @@ final class PowerModule implements DungeonModule, Listener, Services.PowerUps {
                 api.refreshIndicator(player);
             }
         }
-        if (RUN_BONUS_PICK && runBonusDue.remove(run)) {
-            String key = "power:run:" + run.run;
-            for (Player player : api.alive(run)) {
-                Bukkit.getScheduler().runTaskLater(api.plugin(), () -> {
-                    if (player.isOnline() && api.run(player) == run && !api.isDown(player)) {
-                        openPick(player, new Services.PickSpec(key, 3, 1, 0, 1, false, false, false, null));
-                    }
-                }, RUN_BONUS_DELAY_TICKS);
-            }
+        // Every floor after the first gives a pick; the first floor of a new run gives two of four, 귀함 or better.
+        boolean newRun = RUN_BONUS_PICK && runBonusDue.remove(run);
+        if (!newRun && (!FLOOR_BONUS_PICK || run.depth <= 1)) {
+            return;
+        }
+        Services.PickSpec spec = newRun
+                ? new Services.PickSpec("power:run:" + run.run, RUN_BONUS_OPTIONS, RUN_BONUS_PICKS, 0, 1, false, false, false, null)
+                : new Services.PickSpec("power:floor:" + run.depth, 3, 1, 0, 0, false, false, false, null);
+        String text = newRun
+                ? run.run + "회차 보너스: 귀함 이상 파워업 " + RUN_BONUS_OPTIONS + "개 중 " + RUN_BONUS_PICKS + "개를 골라요."
+                : "새 층 보너스: 파워업 하나를 골라요.";
+        for (Player player : api.alive(run)) {
+            Bukkit.getScheduler().runTaskLater(api.plugin(), () -> {
+                if (player.isOnline() && api.run(player) == run && !api.isDown(player)) {
+                    api.info(player, text);
+                    openPick(player, spec);
+                }
+            }, RUN_BONUS_DELAY_TICKS);
         }
     }
 
