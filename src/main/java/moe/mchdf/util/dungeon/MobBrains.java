@@ -472,7 +472,8 @@ final class MobBrains {
         public void start() {
             until = Bukkit.getCurrentTick() + 50;
             if (destination != null) {
-                mob.getPathfinder().moveTo(destination, 1.3);
+                // Walking pace: a faster retreat read as a sudden jerk rather than as backing away.
+                mob.getPathfinder().moveTo(destination, 1.0);
             }
         }
 
