@@ -54,7 +54,7 @@ import java.util.UUID;
  */
 final class WeaponResonance {
 
-    static final double RANGE = 10;
+    static final double RANGE = 13;
     static final int ECHO_DELAY_TICKS = 10;
     static final double ECHO_FRACTION = 0.5;
     /** How far outside a mob's box the wave still catches it. */

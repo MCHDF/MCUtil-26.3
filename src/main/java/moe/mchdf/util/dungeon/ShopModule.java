@@ -258,6 +258,23 @@ final class ShopModule implements DungeonModule, Listener {
         }
     }
 
+    /**
+     * A player's arrow or thrown trident flies through the party and the players' allies (wolves and the like)
+     * instead of stopping on them: friendly hits do no damage anyway, and a shot lost on a member's back in a
+     * crowded room only punished ranged weapons. First, so nothing else treats it as a hit.
+     */
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    public void onFriendlyHit(ProjectileHitEvent event) {
+        org.bukkit.entity.Entity hit = event.getHitEntity();
+        if (hit == null || !(event.getEntity() instanceof AbstractArrow)
+                || !(event.getEntity().getShooter() instanceof Player shooter) || api.run(shooter) == null) {
+            return;
+        }
+        if (hit instanceof Player || hit.getPersistentDataContainer().has(DungeonKeys.ALLY)) {
+            event.setCancelled(true);
+        }
+    }
+
     @EventHandler(ignoreCancelled = true)
     public void onProjectileHit(ProjectileHitEvent event) {
         if (event.getEntity() instanceof Trident trident) {
