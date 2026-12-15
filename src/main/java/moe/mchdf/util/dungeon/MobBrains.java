@@ -18,6 +18,7 @@ import org.bukkit.attribute.AttributeModifier;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Mob;
 import org.bukkit.entity.Player;
+import org.bukkit.entity.Spider;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.util.Vector;
@@ -36,6 +37,9 @@ final class MobBrains {
 
     /** How often the module calls {@link #tick}, in ticks. */
     static final int STEP = 2;
+    /** How far above the floor a spider may get against a wall, and the fall it is given past that. */
+    private static final double CLIMB_ALLOWED = 1.3;
+    private static final double CLIMB_PUSH = -0.35;
 
     static final int FIRST_CHARGE_DELAY = 60;
     private static final double CHARGE_MIN_RANGE = 3;
@@ -105,6 +109,7 @@ final class MobBrains {
         if (data.frozen && data.chargePhase == 0 && now >= data.stunnedUntil) {
             freeze(mob, data, false);
         }
+        keepOffWalls(mob);
         if (data.has(MobKind.Trait.CHARGE)) {
             charge(mob, data, now);
         }
@@ -130,6 +135,22 @@ final class MobBrains {
         if (now >= data.nextPulse) {
             data.nextPulse = now + PULSE;
             pulse(mob, data, now);
+        }
+    }
+
+    /**
+     * A spider stays on the floor: up a wall it can only be reached with a ranged weapon. The game gives a
+     * spider pressed against a wall an upward speed every tick and has no switch for it, so one that is
+     * climbing with nothing under it within {@link #CLIMB_ALLOWED} blocks is pushed back down here. A step
+     * or a jump of a block still works.
+     */
+    private static void keepOffWalls(Mob mob) {
+        if (!(mob instanceof Spider) || !mob.isClimbing() || mob.isOnGround()) {
+            return;
+        }
+        Location feet = mob.getLocation().add(0, 0.1, 0);
+        if (mob.getWorld().rayTraceBlocks(feet, new Vector(0, -1, 0), CLIMB_ALLOWED, FluidCollisionMode.NEVER, true) == null) {
+            mob.setVelocity(mob.getVelocity().setY(CLIMB_PUSH));
         }
     }
 

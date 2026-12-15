@@ -211,7 +211,7 @@ enum MobKind {
 
     /** Movement speed as a factor of the vanilla value. */
     double speed() {
-        return this == FANG_SPIDER ? 1.10 : this == BLACK_SWORDSMAN ? 1.15 : 1;
+        return this == FANG_SPIDER ? 0.85 : this == BLACK_SWORDSMAN ? 1.15 : 1;
     }
 
     /**
