@@ -73,10 +73,17 @@ final class ShopModule implements DungeonModule, Listener {
 
     /**
      * The stall against a wall without a door (the north one if it is free): the merchant behind a spruce
-     * counter with a lantern on each end and a barrel on each side. The middle of the room stays empty.
+     * counter with a lantern on each end and a barrel on each side. The middle of the room stays empty. A
+     * template that marked the merchant's place ({@link RoomSpot#MERCHANT}) has built its own stall: only the
+     * merchant goes there, looking at the middle of the room.
      */
     private void furnish(Room room) {
         if (room.origin == null) {
+            return;
+        }
+        Location marked = room.spots.get(RoomSpot.MERCHANT);
+        if (marked != null) {
+            spawnMerchant(room, room.facingMiddle(marked.clone()));
             return;
         }
         Dir side = null;
@@ -106,6 +113,11 @@ final class ShopModule implements DungeonModule, Listener {
             case WEST -> -90f;
             case EAST -> 90f;
         });
+        spawnMerchant(room, at);
+    }
+
+    /** The merchant and the hint above it, standing at {@code at} and facing its way. */
+    private void spawnMerchant(Room room, Location at) {
         api.track(room, at.getWorld().spawn(at, WanderingTrader.class, trader -> {
             trader.setAI(false);
             trader.setInvulnerable(true);

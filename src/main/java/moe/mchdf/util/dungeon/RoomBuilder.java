@@ -196,6 +196,7 @@ final class RoomBuilder {
         World world = origin.getWorld();
         removeEntities(room);
         room.markers.clear();
+        room.spots.clear();
         Material[] theme = theme(floor);
         if (template != null) {
             template.place(origin, false, StructureRotation.NONE, Mirror.NONE, 0, 1f, random);
@@ -204,9 +205,15 @@ final class RoomBuilder {
                 for (int y = 1; y < Room.HEIGHT - 1; y++) {
                     for (int z = 1; z < Room.SIZE - 1; z++) {
                         Block block = world.getBlockAt(origin.getBlockX() + x, origin.getBlockY() + y, origin.getBlockZ() + z);
-                        if (block.getType() == MARKER) {
+                        Material type = block.getType();
+                        RoomSpot spot = RoomSpot.of(type);
+                        if (type == MARKER) {
                             block.setType(Material.AIR, false);
                             room.markers.add(block.getLocation().add(0.5, 0, 0.5));
+                        } else if (spot != null) {
+                            block.setType(Material.AIR, false);
+                            // One of each: a second mark of the same kind is only removed.
+                            room.spots.putIfAbsent(spot, block.getLocation().add(0.5, 0, 0.5));
                         }
                     }
                 }
@@ -300,6 +307,18 @@ final class RoomBuilder {
                     world.getBlockAt(origin.getBlockX() + marker[0], origin.getBlockY() + 1, origin.getBlockZ() + marker[1])
                             .setType(MARKER, false);
                 }
+            }
+            // The built-in places as marks, to be moved. The exit lodestone is left unmarked: by default it
+            // stands where the boss rises, and one block holds one mark.
+            int middle = Room.SIZE / 2;
+            if (type == RoomType.START) {
+                world.getBlockAt(origin.getBlockX() + middle, origin.getBlockY() + 1, origin.getBlockZ() + middle)
+                        .setType(RoomSpot.PLAYER.marker, false);
+            } else if (type == RoomType.BOSS) {
+                world.getBlockAt(origin.getBlockX() + middle, origin.getBlockY() + 1, origin.getBlockZ() + middle)
+                        .setType(RoomSpot.BOSS.marker, false);
+                world.getBlockAt(origin.getBlockX() + middle, origin.getBlockY() + 1,
+                        origin.getBlockZ() + middle - (int) BossModule.ALTAR_OFFSET).setType(RoomSpot.ALTAR.marker, false);
             }
         }
         for (Dir dir : Dir.values()) {

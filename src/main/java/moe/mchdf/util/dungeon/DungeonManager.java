@@ -1094,7 +1094,7 @@ public final class DungeonManager implements Listener, DungeonApi {
         items.setItem(DungeonItems.BAG_SLOT, run.practice ? DungeonItems.practiceMenu() : DungeonItems.bag());
         items.setItem(DungeonItems.GIVE_UP_SLOT, DungeonItems.giveUp());
         items.setHeldItemSlot(DungeonItems.WEAPON_SLOT);
-        move(player, run.start().center());
+        move(player, run.start().arrival());
         sidebar.show(player, state);
         if (Services.weapons != null) {
             try {
@@ -1203,7 +1203,7 @@ public final class DungeonManager implements Listener, DungeonApi {
 
     /** The new floor stands: the party goes to its start room, the downed get up, the modules are told. */
     private void floorReady(DungeonRun run) {
-        Location start = run.start().center();
+        Location start = run.start().arrival();
         for (UUID id : List.copyOf(run.members)) {
             Player player = Bukkit.getPlayer(id);
             PlayerState state = run.states.get(id);
@@ -1473,8 +1473,11 @@ public final class DungeonManager implements Listener, DungeonApi {
         return true;
     }
 
-    /** Two blocks inside the room's first open doorway, facing in. */
+    /** The player spot the template marked, else two blocks inside the room's first open doorway, facing in. */
     private static Location entrance(Room room) {
+        if (room.spots.containsKey(RoomSpot.PLAYER)) {
+            return room.arrival();
+        }
         for (Dir dir : room.doors) {
             if (!room.hidden.contains(dir)) {
                 return RoomBuilder.insideDoor(room, dir, 2);
@@ -1615,7 +1618,7 @@ public final class DungeonManager implements Listener, DungeonApi {
             return;
         }
         hideBossBar(run);
-        room.center().getBlock().setType(RoomBuilder.EXIT_BLOCK, false);
+        room.spot(RoomSpot.EXIT, room.center()).getBlock().setType(RoomBuilder.EXIT_BLOCK, false);
         Sound cheer = Sound.sound(Key.key("ui.toast.challenge_complete"), Sound.Source.MASTER, 0.7f, 1f);
         if (!lastFloor) {
             run.bossesBeaten++;

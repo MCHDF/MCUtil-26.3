@@ -62,6 +62,7 @@ final class CoreWorkshop implements Listener {
     private static final int ALL_FLOORS = 9;
     private static final int LIST_START = 18;
     private static final int PREV = 45;
+    private static final int MARKS = 47;
     private static final int INFO = 49;
     private static final int NEXT = 53;
     // Confirm page slots.
@@ -183,6 +184,10 @@ final class CoreWorkshop implements Listener {
             inventory.setContents(session.buildItems);
         } else {
             inventory.setItem(0, tool());
+            List<ItemStack> marks = markItems();
+            for (int i = 0; i < marks.size(); i++) {
+                inventory.setItem(1 + i, marks.get(i));
+            }
         }
         player.showTitle(Title.title(Component.text("건축 모드", NamedTextColor.GOLD),
                 Component.text("템플릿 불러오기를 우클릭해서 방을 고르세요", NamedTextColor.GRAY),
@@ -367,6 +372,15 @@ final class CoreWorkshop implements Listener {
         if (session.page < pages - 1) {
             inventory.setItem(NEXT, icon(Material.ARROW, "다음 쪽", NamedTextColor.GRAY));
         }
+        List<String> marksLore = new ArrayList<>();
+        marksLore.add("위치를 지정하는 양털을 한 묶음씩 받아요.");
+        marksLore.add("자홍색: 몹 스폰 위치(여러 개)");
+        for (RoomSpot spot : RoomSpot.values()) {
+            marksLore.add(colorName(spot.marker) + ": " + spot.label + "(1개)");
+        }
+        marksLore.add("던전에 지을 때 읽고 지워져요. 없으면 기본 자리를 써요.");
+        inventory.setItem(MARKS, icon(Material.WHITE_WOOL, "표시 블록 받기", NamedTextColor.LIGHT_PURPLE,
+                marksLore.toArray(String[]::new)));
         inventory.setItem(INFO, icon(Material.PAPER, "작업 방 안내", NamedTextColor.YELLOW,
                 "불러온 템플릿: " + (session.loadedName == null ? "없음" : session.loadedType.word + " · " + session.loadedName),
                 "작업 방 테마: " + session.view + "층",
@@ -485,6 +499,13 @@ final class CoreWorkshop implements Listener {
                 showLook(player, run, session, session.floor);
             }
             openList(player);
+        } else if (slot == MARKS) {
+            for (ItemStack mark : markItems()) {
+                for (ItemStack left : player.getInventory().addItem(mark).values()) {
+                    player.getWorld().dropItem(player.getLocation(), left);
+                }
+            }
+            ding(player);
         } else if (slot == PREV || slot == NEXT) {
             session.page += slot == NEXT ? 1 : -1;
             openList(player);
@@ -654,6 +675,30 @@ final class CoreWorkshop implements Listener {
     }
 
     // ---- helpers ------------------------------------------------------------------------
+
+    /** The marking wool, named, a stack each: mob spawn points first, then every {@link RoomSpot}. */
+    static List<ItemStack> markItems() {
+        List<ItemStack> items = new ArrayList<>();
+        ItemStack mobs = DungeonItems.icon(RoomBuilder.MARKER, 64, "몹 스폰 위치", NamedTextColor.LIGHT_PURPLE,
+                "전투·보스 방: 몹이 나오는 자리. 여러 개 놓아요.", "없으면 기본 자리 8곳을 써요.");
+        items.add(mobs);
+        for (RoomSpot spot : RoomSpot.values()) {
+            items.add(DungeonItems.icon(spot.marker, 64, spot.label, NamedTextColor.YELLOW, spot.help,
+                    "한 방에 하나. 없으면 기본 자리를 써요."));
+        }
+        return items;
+    }
+
+    private static String colorName(Material wool) {
+        return switch (wool) {
+            case LIME_WOOL -> "연두색";
+            case RED_WOOL -> "빨간색";
+            case YELLOW_WOOL -> "노란색";
+            case LIGHT_BLUE_WOOL -> "하늘색";
+            case ORANGE_WOOL -> "주황색";
+            default -> wool.name();
+        };
+    }
 
     private void later(Runnable task) {
         Bukkit.getScheduler().runTask(manager.plugin(), task);

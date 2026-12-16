@@ -44,6 +44,8 @@ final class Room {
     Location origin;
     /** Mob spawn points: block centers one above the floor. */
     final List<Location> markers = new ArrayList<>();
+    /** Places the template marked ({@link RoomSpot}): block centres at the marker's height. */
+    final java.util.Map<RoomSpot, Location> spots = new java.util.EnumMap<>(RoomSpot.class);
     State state = State.IDLE;
     int wave;
     int waves = 1;
@@ -83,6 +85,32 @@ final class Room {
 
     Location center() {
         return origin.clone().add(SIZE / 2 + 0.5, 1, SIZE / 2 + 0.5);
+    }
+
+    /** The place the template marked for this, or {@code fallback} (the built-in place) when it marked none. */
+    Location spot(RoomSpot spot, Location fallback) {
+        Location marked = spots.get(spot);
+        return marked == null ? fallback : marked.clone();
+    }
+
+    /** Where the party arrives in this room: the marked player spot facing the middle, or the middle. */
+    Location arrival() {
+        Location marked = spots.get(RoomSpot.PLAYER);
+        if (marked == null) {
+            return center();
+        }
+        return facingMiddle(marked.clone());
+    }
+
+    /** Turns the location to look at the middle of the room (level). */
+    Location facingMiddle(Location at) {
+        double dx = origin.getX() + SIZE / 2.0 - at.getX();
+        double dz = origin.getZ() + SIZE / 2.0 - at.getZ();
+        if (dx * dx + dz * dz > 1.0e-4) {
+            at.setYaw((float) Math.toDegrees(Math.atan2(-dx, dz)));
+        }
+        at.setPitch(0);
+        return at;
     }
 
     /** Whether the location is inside the walls (doorways don't count). */

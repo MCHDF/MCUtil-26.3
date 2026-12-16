@@ -364,7 +364,7 @@ abstract class BossFight {
 
     final void start(List<Player> players) {
         fighters = new ArrayList<>(players);
-        body = spawnBody(room.center());
+        body = spawnBody(room.spot(RoomSpot.BOSS, room.center()));
         adopt(body);
         room.boss = body;
         patterns();
@@ -1948,7 +1948,7 @@ abstract class BossFight {
         Location at = body.getLocation();
         if (!room.contains(at)) {
             cancelMotion();
-            teleportBody(center());
+            teleportBody(room.spot(RoomSpot.BOSS, center()));
             return false;
         }
         if (holdsStill() || anchor == null || anchor.getWorld() != world
@@ -2097,7 +2097,7 @@ abstract class BossFight {
      * whatever the core puts there. It belongs to the room, not the fight, and goes with the floor.
      */
     private void spawnAltar() {
-        Location at = center().add(0, 0, -BossModule.ALTAR_OFFSET);
+        Location at = room.spot(RoomSpot.ALTAR, center().add(0, 0, -BossModule.ALTAR_OFFSET));
         Location corner = new Location(world, at.getX() - 0.5, at.getY(), at.getZ() - 0.5);
         api.track(room, world.spawn(corner, BlockDisplay.class, display -> {
             display.setPersistent(false);
