@@ -331,6 +331,57 @@ final class PowerModule implements DungeonModule, Listener, Services.PowerUps {
     }
 
     @Override
+    public List<String> powerIds() {
+        List<String> ids = new ArrayList<>();
+        for (PowerType type : PowerType.values()) {
+            ids.add(type.id);
+        }
+        return ids;
+    }
+
+    @Override
+    public ItemStack powerIcon(Player player, String id) {
+        PowerType type = byId(id);
+        return type == null ? new ItemStack(org.bukkit.Material.BARRIER)
+                : display.optionIcon(player, type, "클릭: +1 · Shift+클릭: 최대까지");
+    }
+
+    @Override
+    public boolean grant(Player player, String id) {
+        PowerType type = byId(id);
+        return type != null && give(player, type);
+    }
+
+    @Override
+    public void clear(Player player) {
+        DungeonRun run = api.run(player);
+        PlayerState state = api.state(player);
+        PowerState ps = state(player);
+        if (run == null || state == null || ps == null) {
+            return;
+        }
+        effects.removeShield(player, ps);
+        ps.counts.clear();
+        ps.combos = EnumSet.noneOf(PowerCombo.class);
+        ps.berserkLevel = 0;
+        state.stats.clearPrefix("power:");
+        applyStats(run, player, ps, state);
+        if (player.getHealth() > api.maxHealth(player)) {
+            player.setHealth(api.maxHealth(player));
+        }
+        api.refreshIndicator(player);
+    }
+
+    private static @Nullable PowerType byId(String id) {
+        for (PowerType type : PowerType.values()) {
+            if (type.id.equals(id)) {
+                return type;
+            }
+        }
+        return null;
+    }
+
+    @Override
     public void showList(Player player) {
         display.showList(player);
     }

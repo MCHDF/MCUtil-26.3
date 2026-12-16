@@ -177,6 +177,39 @@ final class TreasureModule implements DungeonModule, Listener, Services.Treasure
     // ---- discount tokens ----------------------------------------------------------------
 
     @Override
+    public List<String> relicIds() {
+        List<String> ids = new ArrayList<>();
+        for (RelicType type : RelicType.values()) {
+            ids.add(type.id);
+        }
+        return ids;
+    }
+
+    @Override
+    public ItemStack relicIcon(String id) {
+        RelicType type = relic(id);
+        return type == null ? new ItemStack(org.bukkit.Material.BARRIER) : type.item();
+    }
+
+    @Override
+    public void equipRelic(Player player, String id) {
+        RelicType type = relic(id);
+        if (type != null && api.state(player) != null) {
+            relics.equip(player, type);
+            api.refreshStats(player);
+        }
+    }
+
+    private static @org.jetbrains.annotations.Nullable RelicType relic(String id) {
+        for (RelicType type : RelicType.values()) {
+            if (type.id.equals(id)) {
+                return type;
+            }
+        }
+        return null;
+    }
+
+    @Override
     public int discountTokens(Player player) {
         TreasurePlayer profile = players.get(player.getUniqueId());
         return profile == null ? 0 : profile.tokens;

@@ -44,6 +44,8 @@ final class WeaponSpec implements Services.WeaponOffer {
     static final int TRAIT_TIER = 3;
     /** From this tier on a weapon always carries two traits. */
     static final int TWO_TRAIT_TIER = 5;
+    /** 태초의, the last of the six tiers. */
+    static final int MAX_TIER = 6;
 
     /**
      * Chance in percent of tier 2, 3, 4, "tier 4 with two traits", 5 and 6. The first run goes by depth zone and

@@ -98,6 +98,7 @@ final class BossModule implements DungeonModule, Listener {
     BossModule(DungeonApi api) {
         this.api = api;
         Services.handlers.put(RoomType.BOSS, new Handler());
+        Services.bossRoster = new Roster();
         Services.bosses = body -> {
             BossFight fight = bodies.get(body.getUniqueId());
             return fight == null || fight.maxHealth <= 0 ? -1 : Math.clamp(fight.health / fight.maxHealth, 0, 1);
@@ -221,6 +222,49 @@ final class BossModule implements DungeonModule, Listener {
 
     private static @Nullable BossType any(Random random, List<BossType> from) {
         return from.isEmpty() ? null : from.get(random.nextInt(from.size()));
+    }
+
+    // ---- the roster (practice room) -----------------------------------------------------
+
+    private static final class Roster implements Services.BossRoster {
+
+        @Override
+        public List<String> ids() {
+            List<String> ids = new ArrayList<>();
+            for (BossType type : BossType.values()) {
+                ids.add(type.id);
+            }
+            return ids;
+        }
+
+        @Override
+        public String name(String id) {
+            BossType type = byId(id);
+            return type == null ? id : type.name;
+        }
+
+        @Override
+        public String zone(String id) {
+            BossType type = byId(id);
+            return type == null ? "" : type.zone.label;
+        }
+
+        @Override
+        public void prepare(Room room, String id, boolean awakened, boolean strong) {
+            BossType type = byId(id);
+            if (type != null) {
+                room.data.put(PICK, new BossType.Pick(type, awakened, strong));
+            }
+        }
+
+        private static @Nullable BossType byId(String id) {
+            for (BossType type : BossType.values()) {
+                if (type.id.equals(id)) {
+                    return type;
+                }
+            }
+            return null;
+        }
     }
 
     // ---- the boss room ------------------------------------------------------------------

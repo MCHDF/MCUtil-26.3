@@ -207,6 +207,7 @@ public final class DungeonManager implements Listener, DungeonApi {
     private final CoreSecrets secrets;
     private final CoreSidebar sidebar;
     private final CoreInventory inventory;
+    private final CorePractice practice;
     private final List<DungeonModule> modules;
 
     /** Counts the calls of {@link #tick()}. */
@@ -225,7 +226,8 @@ public final class DungeonManager implements Listener, DungeonApi {
         this.secrets = new CoreSecrets(this);
         this.sidebar = new CoreSidebar(this);
         this.inventory = new CoreInventory(this);
-        for (Listener listener : List.of(silver, secrets, inventory)) {
+        this.practice = new CorePractice(this);
+        for (Listener listener : List.of(silver, secrets, inventory, practice)) {
             Bukkit.getPluginManager().registerEvents(listener, plugin);
         }
         // Last, so a module's constructor finds a finished core behind the api.
@@ -700,7 +702,7 @@ public final class DungeonManager implements Listener, DungeonApi {
     }
 
     /** Anything the dungeon spawned to fight, on either side. */
-    private static boolean isDungeonCreature(Entity entity) {
+    static boolean isDungeonCreature(Entity entity) {
         return entity.getPersistentDataContainer().has(DungeonKeys.MOB);
     }
 
@@ -987,6 +989,44 @@ public final class DungeonManager implements Listener, DungeonApi {
         buildFloor(run);
     }
 
+    /**
+     * An admin's practice entry: alone, one closed room, the practice menu in the bag's slot. Weapons,
+     * power-ups and items are handed out and bosses and mobs called in from that menu ({@link CorePractice}).
+     */
+    public void enterPractice(Player player) {
+        DungeonRun current = run(player);
+        if (current != null) {
+            if (current.practice) {
+                practice.open(player);
+            } else {
+                error(player, "던전 판을 진행 중이에요. 연습방은 판 밖에서 들어가요.");
+            }
+            return;
+        }
+        if (Dungeons.inDungeon(player) || saved.exists(player.getUniqueId())) {
+            error(player, "이미 던전 안에 있어요.");
+            return;
+        }
+        if (partyOf.containsKey(player.getUniqueId())) {
+            error(player, "연습방은 혼자 들어가요. 먼저 파티에서 나가 주세요.");
+            return;
+        }
+        int slot = 0;
+        while (usedSlots.contains(slot)) {
+            slot++;
+        }
+        usedSlots.add(slot);
+        DungeonRun run = new DungeonRun(slot, 1);
+        run.practice = true;
+        run.floorsInRun = 1;
+        run.members.add(player.getUniqueId());
+        run.states.put(player.getUniqueId(), new PlayerState());
+        byPlayer.put(player.getUniqueId(), run);
+        player.showTitle(title("연습방 준비 중", "잠시만 기다려 주세요", 60));
+        runs.add(run);
+        buildFloor(run);
+    }
+
     /** Swaps the player's inventory for the dungeon's and puts them in the start room. */
     private boolean admit(Player player, DungeonRun run) {
         if (!saved.saveAndClear(player)) {
@@ -1001,7 +1041,7 @@ public final class DungeonManager implements Listener, DungeonApi {
         player.setFoodLevel(20);
         player.setSaturation(10);
         PlayerInventory items = player.getInventory();
-        items.setItem(DungeonItems.BAG_SLOT, DungeonItems.bag());
+        items.setItem(DungeonItems.BAG_SLOT, run.practice ? DungeonItems.practiceMenu() : DungeonItems.bag());
         items.setItem(DungeonItems.GIVE_UP_SLOT, DungeonItems.giveUp());
         items.setHeldItemSlot(DungeonItems.WEAPON_SLOT);
         move(player, run.start().center());
@@ -1017,7 +1057,8 @@ public final class DungeonManager implements Listener, DungeonApi {
         each("onEnter", module -> module.onEnter(run, player, state));
         // Once more, for whatever the modules set up for the player on entering.
         refreshIndicator(player);
-        if (Services.powerUps != null && player.getPersistentDataContainer().has(Keys.DUNGEON_BLESSING)) {
+        // A practice entry must not use up the blessing the player earned for a real one.
+        if (!run.practice && Services.powerUps != null && player.getPersistentDataContainer().has(Keys.DUNGEON_BLESSING)) {
             player.getPersistentDataContainer().remove(Keys.DUNGEON_BLESSING);
             info(player, "던전 축복: 파워업 하나를 고르고 시작해요.");
             Bukkit.getScheduler().runTaskLater(plugin, () -> {
@@ -1050,7 +1091,7 @@ public final class DungeonManager implements Listener, DungeonApi {
         List<Room> old = run.rooms;
         run.floor++;
         run.depth++;
-        List<Room> rooms = FloorPlan.generate(random, run.depth);
+        List<Room> rooms = run.practice ? FloorPlan.practice() : FloorPlan.generate(random, run.depth);
         int y = FLOOR_Y[run.floorsBuilt++ % FLOOR_Y.length];
         for (Room room : rooms) {
             room.origin = new Location(world, run.slot * SLOT_SPACING + room.gx * Room.SIZE, y, room.gz * Room.SIZE);
@@ -1077,7 +1118,7 @@ public final class DungeonManager implements Listener, DungeonApi {
                 if (index < rooms.size()) {
                     Room room = rooms.get(index++);
                     keepLoaded(run, room);
-                    RoomBuilder.build(room, look, template(room.type, look), random);
+                    RoomBuilder.build(room, look, run.practice ? null : template(room.type, look), random);
                     handle("built", room, handler -> handler.built(run, room));
                     return;
                 }
@@ -1137,6 +1178,15 @@ public final class DungeonManager implements Listener, DungeonApi {
             each("onRunStart", module -> module.onRunStart(run));
         }
         each("onFloorStart", module -> module.onFloorStart(run));
+        if (run.practice) {
+            for (Player player : players(run)) {
+                player.showTitle(title("연습방", "8번 칸의 연습 메뉴를 우클릭하세요", 60));
+                info(player, "연습방이에요. 8번 칸의 연습 메뉴(또는 /던전 연습)로 무기·파워업·소모품을 받고 보스·몹을 불러요."
+                        + " 보상은 없고, 쓰러질 피해를 받으면 체력이 다시 차요. 9번 칸으로 나가요.");
+                refreshIndicator(player);
+            }
+            return;
+        }
         String sub = run.floor == run.floorsInRun ? "이번 회차의 마지막 층이에요"
                 : run.floor == 1 ? "이번 회차는 " + run.floorsInRun + "층이에요 · 보스 방을 찾아 처치하세요"
                 : "보스 방을 찾아 처치하세요";
@@ -1148,7 +1198,7 @@ public final class DungeonManager implements Listener, DungeonApi {
     }
 
     /** A run starts: everyone's 회차 가호 grows to the run's step, and what it adds to max health is healed. */
-    private void bless(DungeonRun run) {
+    void bless(DungeonRun run) {
         for (Player player : players(run)) {
             PlayerState state = run.states.get(player.getUniqueId());
             if (state == null) {
@@ -1502,6 +1552,11 @@ public final class DungeonManager implements Listener, DungeonApi {
         if (!active(run)) {
             return;
         }
+        if (run.practice) {
+            // No way on and nothing earned: the room goes back to waiting for the next boss called in.
+            practice.bossBeaten(run, room);
+            return;
+        }
         hideBossBar(run);
         room.center().getBlock().setType(RoomBuilder.EXIT_BLOCK, false);
         Sound cheer = Sound.sound(Key.key("ui.toast.challenge_complete"), Sound.Source.MASTER, 0.7f, 1f);
@@ -1528,7 +1583,7 @@ public final class DungeonManager implements Listener, DungeonApi {
         }
     }
 
-    private void hideBossBar(DungeonRun run) {
+    void hideBossBar(DungeonRun run) {
         if (run.bossBar != null) {
             BossBar bar = run.bossBar;
             Bukkit.getOnlinePlayers().forEach(player -> player.hideBossBar(bar));
@@ -1825,6 +1880,13 @@ public final class DungeonManager implements Listener, DungeonApi {
      * watches; otherwise the entry ends in failure for everyone left in it.
      */
     private void fall(DungeonRun run, Player player, PlayerState state) {
+        if (run.practice) {
+            player.setHealth(maxHealth(player));
+            player.setFireTicks(0);
+            invulnerable(player, REVIVE_GRACE_TICKS);
+            info(player, "연습: 쓰러질 피해를 받아서 체력을 다시 채웠어요.");
+            return;
+        }
         if (run.runCleared) {
             // The run is won and its rewards are fixed. A leftover fire or wither tick must not put someone
             // down now: a spectator can't answer "return or go on", and the party would wait on them.
@@ -1852,6 +1914,10 @@ public final class DungeonManager implements Listener, DungeonApi {
         DungeonRun run = run(player);
         if (run == null) {
             error(player, "던전 안에서만 쓸 수 있어요.");
+            return;
+        }
+        if (run.practice) {
+            leave(player, "연습방에서 나왔어요.");
             return;
         }
         if (isDown(player)) {
@@ -2315,6 +2381,12 @@ public final class DungeonManager implements Listener, DungeonApi {
                 event.setCancelled(true);
                 openGiveUp(player);
             }
+            case "practice" -> {
+                event.setCancelled(true);
+                if (run.practice) {
+                    practice.open(player);
+                }
+            }
             case "indicator" -> {
                 event.setCancelled(true);
                 if (Services.powerUps != null) {
@@ -2566,7 +2638,7 @@ public final class DungeonManager implements Listener, DungeonApi {
             for (Player player : players(run)) {
                 names.add(player.getName() + (run.states.get(player.getUniqueId()).down ? "(쓰러짐)" : ""));
             }
-            lines.add("슬롯 " + run.slot + " · " + run.run + "회차 " + run.floor + "/" + run.floorsInRun + "층 · 깊이 "
+            lines.add((run.practice ? "[연습] " : "") + "슬롯 " + run.slot + " · " + run.run + "회차 " + run.floor + "/" + run.floorsInRun + "층 · 깊이 "
                     + run.depth + " · " + String.join(", ", names));
         }
         return lines;

@@ -69,6 +69,12 @@ final class DungeonItems {
                 "우클릭하면 보상 보관함을 볼 수 있어요.", "보상은 던전에서 나갈 때 받아요.");
     }
 
+    /** Takes the bag's slot in a practice entry: opens the practice menu. */
+    static ItemStack practiceMenu() {
+        return named(new ItemStack(Material.NETHER_STAR), "practice", "연습 메뉴", NamedTextColor.AQUA,
+                "우클릭하면 무기·파워업·소모품을 받고", "보스·몹을 불러낼 수 있어요.");
+    }
+
     static ItemStack giveUp() {
         return named(new ItemStack(Material.BARRIER), "giveup", "중도 포기", NamedTextColor.RED,
                 "우클릭하면 확인 창이 떠요.", "끝낸 회차의 보상은 지키고, 진행 중인 회차는",

@@ -92,7 +92,7 @@ commands:
     permission: mcutil.charm
   dungeon:
     description: 절차적 생성 던전에 파티를 꾸려 입장합니다.
-    usage: /<command> [입장|초대 <플레이어>|수락|거절|탈퇴|파티|스탯|포기|템플릿 <틀|미리보기|치우기|저장|목록|삭제>|현황]
+    usage: /<command> [입장|초대 <플레이어>|수락|거절|탈퇴|파티|스탯|포기|템플릿 <틀|미리보기|치우기|저장|목록|삭제>|현황|연습]
     aliases: [던전]
     permission: mcutil.dungeon
   maintenance:
@@ -148,7 +148,7 @@ permissions:
     description: /던전 으로 던전에 입장하는 권한
     default: true
   mcutil.dungeon.admin:
-    description: 던전 방 템플릿을 저장하고 진행 중인 판을 관리하는 권한
+    description: 던전 방 템플릿을 저장하고 진행 중인 판을 관리하며 연습방에 들어가는 권한
     default: op
   mcutil.gacha:
     description: /gacha info 로 확률표를 보는 권한

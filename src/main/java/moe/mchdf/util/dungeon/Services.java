@@ -31,6 +31,8 @@ final class Services {
     static MobSpawns mobs;
     /** Set by the boss module. */
     static BossHealth bosses;
+    /** Set by the boss module: the bosses by id, for the practice room. */
+    static BossRoster bossRoster;
     /** One handler per room type; a type without one is an empty room. */
     static final Map<RoomType, RoomHandler> handlers = new EnumMap<>(RoomType.class);
 
@@ -43,6 +45,19 @@ final class Services {
     interface BossHealth {
         /** The share of its health the boss this body belongs to has left (0 to 1), or -1 if it is no boss body. */
         double fraction(LivingEntity body);
+    }
+
+    /** Every boss by id, and a way to make a room's next fight a chosen one (the practice room). */
+    interface BossRoster {
+        List<String> ids();
+
+        String name(String id);
+
+        /** The depth zone the boss belongs to, as shown ("얕은 곳", ...). */
+        String zone(String id);
+
+        /** The next fight started in this boss room is this boss, in this form. */
+        void prepare(Room room, String id, boolean awakened, boolean strong);
     }
 
     /**
@@ -129,6 +144,20 @@ final class Services {
 
         /** Right-click on the indicator: the full list in chat. */
         void showList(Player player);
+
+        // The practice room picks power-ups by hand.
+
+        /** Every power-up's id, in table order. */
+        List<String> powerIds();
+
+        /** The power-up as a menu icon, with how many the player holds. */
+        ItemStack powerIcon(Player player, String id);
+
+        /** Adds one stack of the power-up, with the usual feedback. False if maxed or unknown. */
+        boolean grant(Player player, String id);
+
+        /** Takes every power-up from the player and undoes what they changed. */
+        void clear(Player player);
     }
 
     // ---- consumables --------------------------------------------------------------------
@@ -171,6 +200,15 @@ final class Services {
 
         /** Uses one token (the shop applies 30% off one item); false if the player has none. */
         boolean useDiscountToken(Player player);
+
+        /** Every relic's id (the practice room). */
+        List<String> relicIds();
+
+        /** The relic as an item, for a menu icon. */
+        ItemStack relicIcon(String id);
+
+        /** Puts the relic in the player's off hand, replacing what was there. */
+        void equipRelic(Player player, String id);
     }
 
     // ---- weapons ------------------------------------------------------------------------
@@ -219,6 +257,23 @@ final class Services {
         /** All five families. */
         List<String> families();
 
+        /** The highest tier there is. */
+        int maxTier();
+
+        /** How many traits a weapon of this tier has (0 below the trait tier). */
+        int traitCount(int tier);
+
+        /** Ids of the traits a weapon of the family can have. */
+        List<String> traits(String family);
+
+        String traitName(String id);
+
+        /**
+         * A weapon made to order (the practice room). Traits that don't fit the family or are past the
+         * tier's count are left out; null rolls the tier's count at random.
+         */
+        WeaponOffer make(String family, int tier, @Nullable List<String> traits);
+
         /**
          * Replaces the weapon in slot 1 with the offer. {@code paid} is remembered for the 25% trade-in of a
          * later purchase (0 for a weapon that was not bought).
@@ -250,5 +305,27 @@ final class Services {
 
         /** Damage of a plain melee mob's hit at this depth and run. */
         double referenceDamage(DungeonRun run);
+
+        // The practice room spawns mobs by hand.
+
+        /** Every mob kind's id, roughly by the depth it first appears at. */
+        List<String> kindIds();
+
+        String kindName(String id);
+
+        /** The vanilla type of the kind, for a spawn-egg icon. */
+        EntityType kindType(String id);
+
+        /** Every elite affix's id. */
+        List<String> affixIds();
+
+        String affixName(String id);
+
+        /**
+         * Spawns one mob of the kind (a whole pack for a pack kind) with this run's numbers, paying silver as a
+         * wave mob would, not waited for by the room. An elite takes {@code affixes}, or random ones when empty.
+         */
+        List<LivingEntity> spawnKind(DungeonRun run, Room room, Location at, String id, boolean elite,
+                                     java.util.Collection<String> affixes);
     }
 }

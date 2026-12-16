@@ -48,6 +48,14 @@ final class FloorPlan {
         return best;
     }
 
+    /** The practice floor: one closed start room in the middle of the grid. */
+    static List<Room> practice() {
+        Room room = new Room(GRID / 2, GRID / 2);
+        room.type = RoomType.START;
+        room.distance = 0;
+        return new ArrayList<>(List.of(room));
+    }
+
     /** The first room of the list is the start room. */
     private static List<Room> walk(Random random, int target) {
         Room[][] grid = new Room[GRID][GRID];

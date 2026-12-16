@@ -80,10 +80,18 @@ final class MobSpawner {
      */
     List<LivingEntity> spawnKind(DungeonRun run, Room room, Location at, MobKind kind, boolean elite, int silver,
                                  boolean reward, boolean counted) {
+        return spawnKind(run, room, at, kind, elite, silver, reward, counted, Set.of());
+    }
+
+    /** As above; an elite takes {@code forced} as its affixes when it is not empty (the practice room). */
+    List<LivingEntity> spawnKind(DungeonRun run, Room room, Location at, MobKind kind, boolean elite, int silver,
+                                 boolean reward, boolean counted, Set<MobAffix> forced) {
         Random random = api.random();
         int depth = Math.max(run.depth, 1);
         Set<MobAffix> affixes = EnumSet.noneOf(MobAffix.class);
-        if (elite) {
+        if (elite && !forced.isEmpty()) {
+            affixes.addAll(forced);
+        } else if (elite) {
             affixes.addAll(MobAffix.roll(random, depth, MobAffix.count(random, run.run),
                     kind.has(MobKind.Trait.STALK) || MobAffix.teleports(entityType(kind.type))));
         }
@@ -388,7 +396,7 @@ final class MobSpawner {
         }
     }
 
-    private static @Nullable EntityType entityType(Class<? extends Mob> type) {
+    static @Nullable EntityType entityType(Class<? extends Mob> type) {
         for (EntityType entityType : EntityType.values()) {
             if (type.equals(entityType.getEntityClass())) {
                 return entityType;

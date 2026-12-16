@@ -39,6 +39,11 @@ final class DungeonRun {
     List<Room> rooms = new ArrayList<>();
     /** The floor's rooms are being placed or the party is being moved; no room logic runs meanwhile. */
     boolean busy = true;
+    /**
+     * An admin's practice entry ({@link CorePractice}): one closed room, things given and spawned by hand, no
+     * rewards, no exit vote, and a lethal hit only refills the health.
+     */
+    boolean practice;
     /** The last floor's boss is dead and the party is choosing between returning and the next run. */
     boolean runCleared;
     BossBar bossBar;

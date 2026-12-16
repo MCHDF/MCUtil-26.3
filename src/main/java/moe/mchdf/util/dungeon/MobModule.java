@@ -308,6 +308,79 @@ final class MobModule implements DungeonModule, Listener, Services.MobSpawns {
     }
 
     @Override
+    public List<String> kindIds() {
+        List<String> ids = new ArrayList<>();
+        for (MobKind kind : MobKind.values()) {
+            ids.add(kind.id);
+        }
+        return ids;
+    }
+
+    @Override
+    public String kindName(String id) {
+        MobKind kind = kind(id);
+        return kind == null ? id : kind.label;
+    }
+
+    @Override
+    public EntityType kindType(String id) {
+        MobKind kind = kind(id);
+        EntityType type = kind == null ? null : MobSpawner.entityType(kind.type);
+        return type == null ? EntityType.ZOMBIE : type;
+    }
+
+    @Override
+    public List<String> affixIds() {
+        List<String> ids = new ArrayList<>();
+        for (MobAffix affix : MobAffix.values()) {
+            ids.add(affix.name().toLowerCase(java.util.Locale.ROOT));
+        }
+        return ids;
+    }
+
+    @Override
+    public String affixName(String id) {
+        MobAffix affix = affix(id);
+        return affix == null ? id : affix.label;
+    }
+
+    @Override
+    public List<LivingEntity> spawnKind(DungeonRun run, Room room, Location at, String id, boolean elite,
+                                        java.util.Collection<String> affixes) {
+        MobKind kind = kind(id);
+        if (kind == null) {
+            return List.of();
+        }
+        java.util.Set<MobAffix> forced = java.util.EnumSet.noneOf(MobAffix.class);
+        for (String name : affixes) {
+            MobAffix affix = affix(name);
+            if (affix != null) {
+                forced.add(affix);
+            }
+        }
+        int silver = MobPlanner.looseSilver(kind, Math.max(run.depth, 1));
+        return spawner.spawnKind(run, room, at, kind, elite, silver, true, false, forced);
+    }
+
+    private static @Nullable MobKind kind(String id) {
+        for (MobKind kind : MobKind.values()) {
+            if (kind.id.equals(id)) {
+                return kind;
+            }
+        }
+        return null;
+    }
+
+    private static @Nullable MobAffix affix(String id) {
+        for (MobAffix affix : MobAffix.values()) {
+            if (affix.name().equalsIgnoreCase(id)) {
+                return affix;
+            }
+        }
+        return null;
+    }
+
+    @Override
     public double referenceHealth(DungeonRun run) {
         return MobKind.HUNGRY_CORPSE.health * MobPlanner.healthFactor(run);
     }

@@ -178,6 +178,64 @@ final class WeaponArsenal implements Services.Weapons {
     }
 
     @Override
+    public int maxTier() {
+        return WeaponSpec.MAX_TIER;
+    }
+
+    @Override
+    public int traitCount(int tier) {
+        return tier >= WeaponSpec.TWO_TRAIT_TIER ? 2 : tier >= WeaponSpec.TRAIT_TIER ? 1 : 0;
+    }
+
+    @Override
+    public List<String> traits(String family) {
+        WeaponFamily chosen = WeaponFamily.byId(family);
+        List<String> ids = new ArrayList<>();
+        for (WeaponTrait trait : WeaponTrait.values()) {
+            if (chosen != null && trait.fits(chosen)) {
+                ids.add(trait.id);
+            }
+        }
+        return ids;
+    }
+
+    @Override
+    public String traitName(String id) {
+        WeaponTrait trait = WeaponTrait.byId(id);
+        return trait == null ? id : trait.label;
+    }
+
+    @Override
+    public Services.WeaponOffer make(String family, int tier, @Nullable List<String> traits) {
+        WeaponFamily chosen = WeaponFamily.byId(family);
+        if (chosen == null) {
+            chosen = WeaponFamily.SWORD;
+        }
+        int level = Math.clamp(tier, 1, WeaponSpec.MAX_TIER);
+        int count = traitCount(level);
+        List<WeaponTrait> picked = new ArrayList<>();
+        if (traits != null) {
+            for (String id : traits) {
+                WeaponTrait trait = WeaponTrait.byId(id);
+                if (trait != null && trait.fits(chosen) && !picked.contains(trait) && picked.size() < count) {
+                    picked.add(trait);
+                }
+            }
+        } else {
+            List<WeaponTrait> pool = new ArrayList<>();
+            for (WeaponTrait trait : WeaponTrait.values()) {
+                if (trait.fits(chosen)) {
+                    pool.add(trait);
+                }
+            }
+            while (picked.size() < count && !pool.isEmpty()) {
+                picked.add(pool.remove(api.random().nextInt(pool.size())));
+            }
+        }
+        return new WeaponSpec(chosen, level, picked);
+    }
+
+    @Override
     public void equip(Player player, Services.WeaponOffer offer, int paid) {
         WeaponSpec spec = offer instanceof WeaponSpec own ? own : WeaponSpec.of(offer.item());
         if (spec == null) {
