@@ -135,6 +135,11 @@ final class PowerStage {
         return finished;
     }
 
+    /** The middle of the floor under the stage's altar. */
+    Location origin() {
+        return frame.origin().clone();
+    }
+
     /** Where candidate {@code slot} of {@code slots} floats: a shallow arc that opens towards the player. */
     private static Vector3f rest(int slot, int slots) {
         float spacing = slots <= 3 ? 1.75f : slots == 4 ? 1.5f : 6f / (slots - 1);

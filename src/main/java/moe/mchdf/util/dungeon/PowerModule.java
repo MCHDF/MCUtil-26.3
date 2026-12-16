@@ -64,6 +64,8 @@ final class PowerModule implements DungeonModule, Listener, Services.PowerUps {
     private final Map<UUID, PowerStage> stages = new HashMap<>();
     /** Entries whose next floor is the first of a new run. */
     private final Set<DungeonRun> runBonusDue = new HashSet<>();
+    /** Bonus picks left behind unfinished, by the click box of their pedestal. */
+    private final Map<UUID, BonusPedestal> pedestals = new HashMap<>();
 
     PowerModule(DungeonApi api) {
         this.api = api;
@@ -381,6 +383,75 @@ final class PowerModule implements DungeonModule, Listener, Services.PowerUps {
         return null;
     }
 
+    // ---- bonus pedestals --------------------------------------------------------------------------------
+
+    /**
+     * Leaves an unfinished bonus as a pedestal where its stage stood, so it can be opened again with a right
+     * click. When that room is gone with the floor (the party moved on), the bonus is gone too.
+     */
+    private void leaveBonus(Player player, PowerState ps, Services.PickSpec spec, Location origin) {
+        DungeonRun run = api.run(player);
+        if (run == null || state(player) != ps || ps.picked.contains(spec.key()) || hasPedestal(player, spec.key())) {
+            return;
+        }
+        Room room = roomAt(run, origin);
+        if (room == null) {
+            api.info(player, "지난 층에서 고르지 않은 보너스는 사라졌어요.");
+            return;
+        }
+        spawnPedestal(player, spec, room, origin);
+        api.info(player, "보너스를 고르지 않고 떠났어요. 그 자리의 빛나는 별을 우클릭하면 다시 고를 수 있어요.");
+    }
+
+    private void reopenBonus(Player player, BonusPedestal pedestal) {
+        PowerState ps = state(player);
+        if (ps == null || ps.picked.contains(pedestal.spec().key())) {
+            removePedestal(pedestal);
+            return;
+        }
+        openPick(player, pedestal.spec(), pedestal.floor());
+        // The stage takes the pedestal's place; it comes back if the stage closes without a pick again.
+        if (stages.containsKey(player.getUniqueId())) {
+            removePedestal(pedestal);
+        }
+    }
+
+    private void spawnPedestal(Player player, Services.PickSpec spec, Room room, Location floor) {
+        BonusPedestal pedestal = BonusPedestal.spawn(api, player, spec, room, floor);
+        pedestals.put(pedestal.hit().getUniqueId(), pedestal);
+    }
+
+    private boolean hasPedestal(Player player, String key) {
+        for (BonusPedestal pedestal : pedestals.values()) {
+            if (pedestal.owner().equals(player.getUniqueId()) && pedestal.spec().key().equals(key)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void removePedestal(BonusPedestal pedestal) {
+        pedestals.remove(pedestal.hit().getUniqueId());
+        pedestal.remove();
+    }
+
+    private void removePedestals(UUID owner) {
+        for (BonusPedestal pedestal : List.copyOf(pedestals.values())) {
+            if (pedestal.owner().equals(owner)) {
+                removePedestal(pedestal);
+            }
+        }
+    }
+
+    private static @Nullable Room roomAt(DungeonRun run, Location at) {
+        for (Room room : run.rooms) {
+            if (room.contains(at)) {
+                return room;
+            }
+        }
+        return null;
+    }
+
     @Override
     public void showList(Player player) {
         display.showList(player);
@@ -520,13 +591,21 @@ final class PowerModule implements DungeonModule, Listener, Services.PowerUps {
     private void stageClosed(PowerStage stage, PowerState ps, PowerState.Pick pick, @Nullable Location site) {
         Player player = stage.player();
         stages.remove(player.getUniqueId(), stage);
-        if (!stage.finished() || pick.picksLeft <= 0 || !pick.hasOptions() || !api.plugin().isEnabled()) {
+        if (pick.picksLeft <= 0 || !pick.hasOptions() || !api.plugin().isEnabled()) {
+            return;
+        }
+        if (!stage.finished()) {
+            // A bonus walked away from (or cut short) stays where it was offered, to be picked up again.
+            if (BonusPedestal.isBonus(pick.spec.key())) {
+                leaveBonus(player, ps, pick.spec, stage.origin());
+            }
             return;
         }
         Bukkit.getScheduler().runTask(api.plugin(), () -> {
             if (player.isOnline() && state(player) == ps && ps.offers.get(pick.spec.key()) == pick) {
                 openPick(player, pick.spec, site);
             }
+
         });
     }
 
@@ -559,6 +638,13 @@ final class PowerModule implements DungeonModule, Listener, Services.PowerUps {
     public void onStageEntityClick(PlayerInteractEntityEvent event) {
         PowerStage stage = stages.get(event.getPlayer().getUniqueId());
         if (stage == null) {
+            BonusPedestal pedestal = pedestals.get(event.getRightClicked().getUniqueId());
+            if (pedestal != null) {
+                event.setCancelled(true);
+                if (event.getHand() == EquipmentSlot.HAND && pedestal.owner().equals(event.getPlayer().getUniqueId())) {
+                    reopenBonus(event.getPlayer(), pedestal);
+                }
+            }
             return;
         }
         event.setCancelled(true);
@@ -583,6 +669,7 @@ final class PowerModule implements DungeonModule, Listener, Services.PowerUps {
     @Override
     public void onLeave(DungeonRun run, Player player, PlayerState state) {
         closeStage(player);
+        removePedestals(player.getUniqueId());
         effects.removeShield(player, null);
         state.stats.clearPrefix("power:");
         states.remove(player.getUniqueId());
@@ -615,6 +702,14 @@ final class PowerModule implements DungeonModule, Listener, Services.PowerUps {
                 api.refreshIndicator(player);
             }
         }
+        for (BonusPedestal pedestal : List.copyOf(pedestals.values())) {
+            Player owner = Bukkit.getPlayer(pedestal.owner());
+            if (owner != null && api.run(owner) == run && !run.rooms.contains(pedestal.room())) {
+                // A bonus not picked on its own floor is gone.
+                removePedestal(pedestal);
+                api.info(owner, "지난 층에서 고르지 않은 보너스는 사라졌어요.");
+            }
+        }
         // Every floor after the first gives a pick; the first floor of a new run gives two of four, 귀함 or better.
         boolean newRun = RUN_BONUS_PICK && runBonusDue.remove(run);
         if (!newRun && (!FLOOR_BONUS_PICK || run.depth <= 1)) {
@@ -629,6 +724,8 @@ final class PowerModule implements DungeonModule, Listener, Services.PowerUps {
         for (Player player : api.alive(run)) {
             Bukkit.getScheduler().runTaskLater(api.plugin(), () -> {
                 if (player.isOnline() && api.run(player) == run && !api.isDown(player)) {
+                    // A stage left over from the floor before would make the bonus quietly skip.
+                    closeStage(player);
                     api.info(player, text);
                     openPick(player, spec);
                 }
