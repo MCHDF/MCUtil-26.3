@@ -11,6 +11,7 @@ import org.bukkit.NamespacedKey;
 import org.bukkit.damage.DamageSource;
 import org.bukkit.damage.DamageType;
 import org.bukkit.entity.AbstractArrow;
+import org.bukkit.entity.AbstractCubeMob;
 import org.bukkit.entity.Breeze;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Interaction;
@@ -418,6 +419,10 @@ final class BossModule implements DungeonModule, Listener {
         }
         if (direct >= 0) {
             event.setDamage(direct);
+            return;
+        }
+        if (damager instanceof AbstractCubeMob && !fight.touchReady(damager, (Player) event.getEntity())) {
+            event.setCancelled(true);
             return;
         }
         Double factor = damager.getPersistentDataContainer().get(DAMAGE, PersistentDataType.DOUBLE);

@@ -113,6 +113,9 @@ final class ShopModule implements DungeonModule, Listener {
             trader.setCollidable(false);
             trader.setCanPickupItems(false);
             trader.setDespawnDelay(0);
+            // A wandering trader drinks invisibility at night and milk at dawn, even with its AI off.
+            trader.setCanDrinkPotion(false);
+            trader.setCanDrinkMilk(false);
             trader.setRemoveWhenFarAway(false);
             trader.setPersistent(false);
             trader.customName(Component.text(MERCHANT_NAME, NamedTextColor.GOLD));
@@ -170,6 +173,15 @@ final class ShopModule implements DungeonModule, Listener {
     @EventHandler(priority = EventPriority.LOWEST)
     public void onShopkeeperDamage(EntityDamageEvent event) {
         if (isShopkeeper(event.getEntity())) {
+            event.setCancelled(true);
+        }
+    }
+
+    /** The merchant stays as it is: no invisibility at night, nor anything else that lands on it. */
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onShopkeeperEffect(org.bukkit.event.entity.EntityPotionEffectEvent event) {
+        if (isShopkeeper(event.getEntity()) && event.getAction() != org.bukkit.event.entity.EntityPotionEffectEvent.Action.REMOVED
+                && event.getAction() != org.bukkit.event.entity.EntityPotionEffectEvent.Action.CLEARED) {
             event.setCancelled(true);
         }
     }

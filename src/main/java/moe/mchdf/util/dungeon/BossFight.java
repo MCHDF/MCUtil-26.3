@@ -46,6 +46,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.Set;
+import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.IntPredicate;
 
@@ -140,6 +141,12 @@ abstract class BossFight {
     static final double SILVER_STRONG = 1.5;
     static final double SILVER_AWAKENED = 1.3;
     static final int SILVER_PILES = 6;
+    /**
+     * A slime or magma cube of the fight hurts the same player by touch at most once this often (1.5 s), like
+     * the breath dungeon mobs take after a hit. Vanilla lets touch hit at every end of the player's immunity
+     * (0.5 s), which punished melee fighters who must stand against the body.
+     */
+    static final int CONTACT_COOLDOWN = 30;
     /** A fan warning is drawn as strips this wide, about this far apart at its rim. */
     private static final float FAN_STRIP = 0.45f;
     private static final double FAN_STRIP_GAP = 1.1;
@@ -192,6 +199,8 @@ abstract class BossFight {
     private final List<Running> tickers = new ArrayList<>();
     private List<Player> fighters = List.of();
     private final Set<Player> viewers = new HashSet<>();
+    /** Per cube of the fight, per player: the fight's {@link #age} of the last touch hit. */
+    private final Map<UUID, Map<UUID, Integer>> touches = new HashMap<>();
     private BossBar bar;
 
     State state = State.INTRO;
@@ -413,6 +422,17 @@ abstract class BossFight {
         mob.getPersistentDataContainer().set(DungeonKeys.MOB, PersistentDataType.STRING, kind);
         mob.getPersistentDataContainer().set(DungeonKeys.RUN, PersistentDataType.INTEGER, run.id);
         mob.getPersistentDataContainer().set(BossModule.DAMAGE, PersistentDataType.DOUBLE, damage);
+    }
+
+    /** Whether a touch of the cube may hurt the player now; when it may, the cooldown starts. */
+    final boolean touchReady(Entity cube, Player player) {
+        Map<UUID, Integer> byPlayer = touches.computeIfAbsent(cube.getUniqueId(), id -> new HashMap<>());
+        Integer last = byPlayer.get(player.getUniqueId());
+        if (last != null && age - last < CONTACT_COOLDOWN) {
+            return false;
+        }
+        byPlayer.put(player.getUniqueId(), age);
+        return true;
     }
 
     /** Sets what the body's vanilla attacks (melee, its own arrows, contact) deal, as a factor of {@link #attack()}. */
