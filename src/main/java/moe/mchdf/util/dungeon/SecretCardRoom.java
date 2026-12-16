@@ -31,6 +31,8 @@ final class SecretCardRoom extends SecretRoom {
     private static final int[] SIDES = {-3, 0, 3};
     private static final double CARD_HEIGHT = 2.9;
     private static final float CARD_SCALE = 0.9f;
+    /** Shown under the drawn card instead of the shared "used" line. */
+    private static final Component DRAWN = Component.text("이미 뽑은 카드예요", NamedTextColor.DARK_RED);
     /** The turn: half a circle around the upright axis. */
     private static final int FLIP_TICKS = 10;
 
@@ -95,7 +97,7 @@ final class SecretCardRoom extends SecretRoom {
                 seat.name = personalText(player, spot(SIDES[seat.picked], 0, CARD_HEIGHT + 0.7),
                         Component.text(seat.card.label, seat.card.category.color).append(Component.newline())
                                 .append(Component.text(seat.card.describe(seat.scale), NamedTextColor.GRAY))
-                                .append(Component.newline()).append(USED));
+                                .append(Component.newline()).append(DRAWN));
             }
         }
         return seat;
@@ -112,7 +114,7 @@ final class SecretCardRoom extends SecretRoom {
     void click(Player player, int object) {
         Seat seat = deal(player);
         if (seat.picked >= 0) {
-            module.deny(player, "이미 썼어요. 카드는 한 사람당 한 장만 뽑을 수 있어요.");
+            module.deny(player, "이미 카드를 뽑았어요. 카드는 한 사람당 한 장만 뽑을 수 있어요.");
             return;
         }
         FateCards.Drawn drawn = module.fate.draw(run, player);
