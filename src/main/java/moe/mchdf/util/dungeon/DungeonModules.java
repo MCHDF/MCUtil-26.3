@@ -2,6 +2,7 @@ package moe.mchdf.util.dungeon;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.logging.Level;
 
 /**
  * The dungeon's modules, in the order their hooks are called. Each module's constructor takes the
@@ -23,6 +24,12 @@ final class DungeonModules {
         modules.add(new ShopModule(api));
         modules.add(new MobModule(api));
         modules.add(new BossModule(api));
+        // Last: it records what the others have settled. Without dungeon.db the dungeon still runs, unrecorded.
+        try {
+            modules.add(new RecordModule(api));
+        } catch (RuntimeException e) {
+            api.plugin().getLogger().log(Level.SEVERE, "Dungeon records are off: dungeon.db could not be opened", e);
+        }
         return modules;
     }
 }

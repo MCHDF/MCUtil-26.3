@@ -27,6 +27,7 @@ import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Random;
 import java.util.Set;
@@ -207,6 +208,15 @@ final class PowerModule implements DungeonModule, Listener, Services.PowerUps {
         return fresh;
     }
 
+    /** Tells the record site about one stack just added; origin is the pick's key or "shop". */
+    private static void recordTaken(Player player, PowerType type, String origin, PowerState ps) {
+        Services.Records records = Services.records;
+        if (records != null) {
+            records.powerTaken(player, type.id, origin,
+                    ps.combos.stream().map(combo -> combo.name().toLowerCase(Locale.ROOT)).toList());
+        }
+    }
+
     /** Adds one stack with everything that follows at once: stats, combos, feedback, the indicator. False if maxed. */
     private boolean give(Player player, PowerType type) {
         EnumSet<PowerCombo> fresh = add(player, type);
@@ -215,6 +225,8 @@ final class PowerModule implements DungeonModule, Listener, Services.PowerUps {
         if (fresh == null || run == null || ps == null) {
             return false;
         }
+        // The only way in without a pick is the shop (and the practice room, which is never recorded).
+        recordTaken(player, type, "shop", ps);
         display.picked(run, player, ps, type);
         if (!fresh.isEmpty()) {
             // After the pick's own action bar has had its time.
@@ -518,6 +530,7 @@ final class PowerModule implements DungeonModule, Listener, Services.PowerUps {
             if (fresh == null) {
                 return null;
             }
+            recordTaken(player, type, pick.spec.key(), ps);
             taken = type;
             pick.options.set(index, null);
             pick.picksLeft--;

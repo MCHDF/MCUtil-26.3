@@ -277,6 +277,7 @@ public final class DungeonManager implements Listener, DungeonApi {
             for (UUID id : List.copyOf(run.members)) {
                 Player player = Bukkit.getPlayer(id);
                 if (player != null) {
+                    exitAs(player, PlayerState.Exit.QUIT);
                     leave(player, "서버가 종료되어 던전에서 나왔어요. 확정된 보상은 지급했어요.");
                 }
             }
@@ -1772,6 +1773,15 @@ public final class DungeonManager implements Listener, DungeonApi {
 
     // ---- leaving ---------------------------------------------------------------------
 
+    /** Records why the player is about to leave, for the record site. The first reason given stands. */
+    private void exitAs(Player player, PlayerState.Exit exit) {
+        DungeonRun run = byPlayer.get(player.getUniqueId());
+        PlayerState state = run == null ? null : run.states.get(player.getUniqueId());
+        if (state != null && state.exit == null) {
+            state.exit = exit;
+        }
+    }
+
     /**
      * Takes the player out of their entry's bookkeeping; their inventory is still the dungeon's. Everything
      * the dungeon put on them goes, the modules are told, and if nobody is left standing the entry ends for
@@ -1811,6 +1821,7 @@ public final class DungeonManager implements Listener, DungeonApi {
         } else if (alive(run).isEmpty()) {
             for (Player member : players(run)) {
                 if (run(member) == run) {
+                    exitAs(member, PlayerState.Exit.DEAD);
                     leave(member, WIPE_MESSAGE);
                 }
             }
@@ -1904,6 +1915,7 @@ public final class DungeonManager implements Listener, DungeonApi {
         Sound toll = Sound.sound(Key.key("entity.wither.death"), Sound.Source.MASTER, 0.4f, 1.4f);
         for (Player member : players(run)) {
             if (run(member) == run) {
+                exitAs(member, PlayerState.Exit.DEAD);
                 leave(member, party ? WIPE_MESSAGE : FAIL_MESSAGE);
                 member.playSound(toll, Sound.Emitter.self());
             }
@@ -1943,6 +1955,7 @@ public final class DungeonManager implements Listener, DungeonApi {
                 info(member, player.getName() + "님이 던전을 포기했어요.");
             }
         }
+        exitAs(player, PlayerState.Exit.GAVE_UP);
         leave(player, "던전을 포기했어요. 끝낸 회차의 보상과 보스를 잡은 층의 인장은 지켰어요.");
     }
 
@@ -1984,6 +1997,7 @@ public final class DungeonManager implements Listener, DungeonApi {
                     player.closeInventory();
                 } else if (slot == DungeonMenus.YES_SLOT) {
                     player.closeInventory();
+                    exitAs(player, PlayerState.Exit.RETURN);
                     leave(player, "던전에서 귀환했어요.");
                 } else if (slot == DungeonMenus.NO_SLOT) {
                     player.closeInventory();
@@ -2218,6 +2232,7 @@ public final class DungeonManager implements Listener, DungeonApi {
     @EventHandler(priority = EventPriority.LOWEST)
     public void onDeath(PlayerDeathEvent event) {
         Player player = event.getEntity();
+        exitAs(player, PlayerState.Exit.DEAD);
         if (!saved.exists(player.getUniqueId())) {
             // Not carrying a dungeon inventory (died while the first floor was still being built): an ordinary death.
             detach(player);
@@ -2264,6 +2279,7 @@ public final class DungeonManager implements Listener, DungeonApi {
         }
         PlayerState state = respawning.remove(player.getUniqueId());
         if (state == null) {
+            exitAs(player, PlayerState.Exit.QUIT);
             state = detach(player);
         }
         sidebar.forget(player.getUniqueId());

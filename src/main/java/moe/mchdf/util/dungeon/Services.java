@@ -7,6 +7,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.Collection;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -33,6 +34,8 @@ final class Services {
     static BossHealth bosses;
     /** Set by the boss module: the bosses by id, for the practice room. */
     static BossRoster bossRoster;
+    /** Set by the record module; null while records are off (dungeon.db could not be opened). Callers check. */
+    static Records records;
     /** One handler per room type; a type without one is an empty room. */
     static final Map<RoomType, RoomHandler> handlers = new EnumMap<>(RoomType.class);
 
@@ -58,6 +61,22 @@ final class Services {
 
         /** The next fight started in this boss room is this boss, in this form. */
         void prepare(Room room, String id, boolean awakened, boolean strong);
+
+        /** The boss this room's fight is with, once the fight has started; null before or in other rooms. */
+        @Nullable BossInRoom inRoom(Room room);
+    }
+
+    /** A boss room's boss: its id and form. */
+    record BossInRoom(String id, boolean awakened, boolean strong) {
+    }
+
+    /** Writes what happens in the dungeon to dungeon.db, which the record site reads. */
+    interface Records {
+        /**
+         * The player just got one stack of a power-up. origin is the pick's {@link PickSpec#key()}, or "shop"
+         * for one bought without a pick; combos are the player's active combo names in lower case.
+         */
+        void powerTaken(Player player, String powerId, String origin, Collection<String> combos);
     }
 
     /**

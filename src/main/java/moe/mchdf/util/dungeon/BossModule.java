@@ -257,6 +257,12 @@ final class BossModule implements DungeonModule, Listener {
             }
         }
 
+        @Override
+        public Services.@Nullable BossInRoom inRoom(Room room) {
+            return room.data.get(PICK) instanceof BossType.Pick pick
+                    ? new Services.BossInRoom(pick.type().id, pick.awakened(), pick.strong()) : null;
+        }
+
         private static @Nullable BossType byId(String id) {
             for (BossType type : BossType.values()) {
                 if (type.id.equals(id)) {

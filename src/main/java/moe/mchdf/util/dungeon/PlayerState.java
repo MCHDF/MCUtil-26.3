@@ -37,4 +37,10 @@ final class PlayerState {
     int invulnerableUntil;
     /** The scoreboard the player had before the dungeon's sidebar replaced it. */
     Scoreboard previousBoard;
+
+    /** Why a player left an entry, for the record site. */
+    enum Exit { RETURN, DEAD, GAVE_UP, QUIT }
+
+    /** Why the player is leaving: set just before the core takes them out (onLeave reads it). Null counts as QUIT. */
+    Exit exit;
 }
