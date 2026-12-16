@@ -38,6 +38,9 @@ final class BossZone {
     static final double STRONG_HEALTH = 0.85;
     /** An awakened boss gets one more phase from this fraction of health down. */
     static final double AWAKENED_BOUND = 0.2;
+    /** Entering the awakened phase heals the boss by a random share of max health in this range. */
+    static final double AWAKENED_HEAL_MIN = 0.50;
+    static final double AWAKENED_HEAL_MAX = 0.75;
 
     private BossZone() {
     }

@@ -1572,6 +1572,11 @@ abstract class BossFight {
         world.spawnParticle(Particle.EXPLOSION, at.clone().add(0, 1, 0), 3, 0.5, 0.5, 0.5, 0);
         DisplayFx.shockwave(onFloor(at), 4, Material.WHITE_STAINED_GLASS, BossFx.WHITE);
         if (awakenedPhase) {
+            // Awakening restores a good part of the pool: the fight is far from over.
+            health = Math.min(maxHealth, health + maxHealth
+                    * (BossZone.AWAKENED_HEAL_MIN + random.nextDouble() * (BossZone.AWAKENED_HEAL_MAX - BossZone.AWAKENED_HEAL_MIN)));
+            world.playSound(at, Sound.ENTITY_WITHER_SPAWN, 0.6f, 1.4f);
+            world.spawnParticle(Particle.HEART, at.clone().add(0, body.getHeight(), 0), 8, 0.8, 0.4, 0.8, 0);
             for (LivingEntity mob : bodies) {
                 modify(mob, Attribute.SCALE, AWAKENED_KEY, AWAKENED_SCALE);
             }
