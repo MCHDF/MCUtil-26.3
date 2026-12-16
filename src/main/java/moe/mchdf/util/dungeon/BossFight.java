@@ -1556,6 +1556,8 @@ abstract class BossFight {
         phase = next;
         state = State.PHASE_CHANGE;
         stateEnd = age + PHASE_CHANGE_TICKS;
+        // A phase change cuts a running 그로기 short (its damage bonus only applies while stunned), so drop the label too.
+        groggy = false;
         freeze(true);
         Location at = body.getLocation();
         boolean awakenedPhase = awakened && lastPhase();
