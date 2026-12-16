@@ -79,7 +79,7 @@ public enum CustomItem {
     EARTH_BLESSING("earth_blessing", "대지의 축복", Material.BONE_MEAL, Tier.EPIC, false, 64, null,
             "우클릭하면 반경 8블록 안의 작물과 묘목이 즉시 다 자라요."),
     MAGNET_CHARM("magnet_charm", "자석 부적", Material.IRON_NUGGET, Tier.EPIC, true, 1, null,
-            "인벤토리에 넣어두기만 하면 돼요.",
+            "인벤토리에 넣어두기만 하면 돼요. 손에 들고 Shift+우클릭으로 켜고 꺼요.",
             "반경 6블록 안에 떨어진 아이템과 경험치 구슬을 끌어와요.",
             "다른 사람의 사망 드롭은 끌어오지 않아요."),
     EXPERIENCE_JAR("experience_jar", "경험치 보관 병", Material.EXPERIENCE_BOTTLE, Tier.EPIC, true, 1, null,
@@ -217,8 +217,8 @@ public enum CustomItem {
     }
 
     /**
-     * Rebuilds the lore from the item's state: usage line, state lines (durability, stored experience, what a
-     * capture orb holds, the backpack's number), the rest of the description, the grade and the owner.
+     * Rebuilds the lore from the item's state: usage line, state lines (durability, stored experience, whether
+     * a magnet charm is on, what a capture orb holds, the backpack's number), the rest of the description, the grade and the owner.
      */
     public static void refreshLore(ItemStack item) {
         CustomItem custom = of(item);
@@ -238,6 +238,10 @@ public enum CustomItem {
             if (custom == EXPERIENCE_JAR) {
                 lines.add(line("담긴 경험치: " + data.getOrDefault(Keys.STORED_XP, PersistentDataType.INTEGER, 0)
                         + "/" + LEVEL_30_POINTS, NamedTextColor.GREEN));
+            }
+            if (custom == MAGNET_CHARM) {
+                lines.add(data.has(Keys.MAGNET_OFF)
+                        ? line("꺼짐", NamedTextColor.RED) : line("켜짐", NamedTextColor.GREEN));
             }
             String captured = data.get(Keys.CAPTURED_NAME, PersistentDataType.STRING);
             if (captured != null) {

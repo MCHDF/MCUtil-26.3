@@ -16,6 +16,8 @@ public final class Keys {
     public static final NamespacedKey STORED_XP = key("stored_xp");
     /** String: display name of the animal in a capture orb, for the lore; absent when the orb is empty. */
     public static final NamespacedKey CAPTURED_NAME = key("captured_name");
+    /** Boolean: a magnet charm its owner switched off; absent while it is on. */
+    public static final NamespacedKey MAGNET_OFF = key("magnet_off");
     /** Integer: which of the owner's backpacks this is (1 or 2). */
     public static final NamespacedKey BACKPACK_SLOT = key("backpack_slot");
     /** Integer: the backpack's generation; an item whose generation is behind the store's is void. */

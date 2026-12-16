@@ -44,7 +44,8 @@ public final class CharmCommand implements TabExecutor {
         }
         Set<CustomItem> carried = charms.carried(player);
         player.sendMessage(Component.text("━━ 내 부적", NamedTextColor.GOLD));
-        if (carried.isEmpty()) {
+        boolean magnetOff = charms.magnetSwitchedOff(player);
+        if (carried.isEmpty() && !magnetOff) {
             player.sendMessage(Component.text("  지닌 부적이 없어요.", NamedTextColor.GRAY));
         }
         for (CustomItem charm : carried) {
@@ -57,6 +58,10 @@ public final class CharmCommand implements TabExecutor {
                 line = line.append(Component.text(" · 켜짐", NamedTextColor.GREEN));
             }
             player.sendMessage(line);
+        }
+        if (magnetOff) {
+            player.sendMessage(Component.text("  ✦ " + CustomItem.MAGNET_CHARM.label, NamedTextColor.WHITE)
+                    .append(Component.text(" · 꺼짐 (손에 들고 Shift+우클릭하면 켜져요)", NamedTextColor.GRAY)));
         }
         if (!carried.contains(CustomItem.IMMORTAL_CHARM)) {
             player.sendMessage(Component.text("  불멸의 영혼 부적이 있다면 오늘 " + charms.immortalLeft(player) + "/"

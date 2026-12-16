@@ -20,11 +20,13 @@ import org.bukkit.entity.Entity;
 import org.bukkit.entity.ExperienceOrb;
 import org.bukkit.entity.Item;
 import org.bukkit.entity.Player;
+import org.bukkit.event.Event;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.ItemSpawnEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
+import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.EquipmentSlot;
@@ -55,7 +57,8 @@ import java.util.concurrent.ThreadLocalRandom;
  * The four charms and everything around a death outside the dungeon.
  *
  * <ul>
- * <li>Magnet charm: pulls loose items and experience orbs toward the carrier; picking up stays vanilla.</li>
+ * <li>Magnet charm: pulls loose items and experience orbs toward the carrier; picking up stays vanilla.
+ *     Sneaking and right-clicking with it switches it off and on; the state is kept on the item.</li>
  * <li>Mending charm: picked-up experience repairs equipped gear.</li>
  * <li>Death: the immortal soul charm (a few times a day, never used up) comes before the soul charm (used up);
  *     a death neither saved is remembered for the footstep scroll.</li>
@@ -81,6 +84,8 @@ public final class CharmListener implements Listener {
     private static final long DEATH_DROP_MILLIS = 60_000;
     /** Ticks before an item another player threw can be pulled (5 s). */
     private static final int THROWN_DELAY_TICKS = 100;
+    /** Clicks closer together than this are one click (or a held button, which repeats every 4 ticks). */
+    private static final int SWITCH_DEBOUNCE_TICKS = 6;
     private static final double EFFECT_RANGE_SQUARED = 32 * 32;
     private static final int CACHE_REFRESH_TICKS = 100;
 
@@ -92,9 +97,14 @@ public final class CharmListener implements Listener {
     private static final Sound TOTEM_SOUND = Sound.sound(Key.key("item.totem.use"), Sound.Source.PLAYER, 0.8f, 1f);
     private static final Sound SOUL_SOUND = Sound.sound(Key.key("item.totem.use"), Sound.Source.PLAYER, 0.5f, 1.4f);
 
+    private static final Sound SWITCH_ON_SOUND = Sound.sound(Key.key("block.beacon.activate"), Sound.Source.PLAYER, 0.5f, 1.8f);
+    private static final Sound SWITCH_OFF_SOUND = Sound.sound(Key.key("block.beacon.deactivate"), Sound.Source.PLAYER, 0.5f, 1.8f);
+
     private final Plugin plugin;
     private final Map<UUID, Set<CustomItem>> carried = new HashMap<>();
     private final Set<UUID> dirty = new HashSet<>();
+    /** The tick of a player's last click that could switch a magnet charm. */
+    private final Map<UUID, Integer> switchTick = new HashMap<>();
     private final List<BukkitTask> tasks = new ArrayList<>();
     private int effectTick;
 
@@ -118,7 +128,7 @@ public final class CharmListener implements Listener {
 
     // ---- which charms a player carries ------------------------------------------------
 
-    /** The charms in the player's inventory that work for them (their own or unbound). */
+    /** The charms in the player's inventory that work for them (their own or unbound, and not switched off). */
     public Set<CustomItem> carried(Player player) {
         UUID id = player.getUniqueId();
         Set<CustomItem> set = carried.get(id);
@@ -126,7 +136,8 @@ public final class CharmListener implements Listener {
             set = EnumSet.noneOf(CustomItem.class);
             for (ItemStack item : player.getInventory().getContents()) {
                 CustomItem custom = CustomItem.of(item);
-                if (custom != null && CHARMS.contains(custom) && !Bound.isOthers(item, player)) {
+                if (custom != null && CHARMS.contains(custom) && !Bound.isOthers(item, player)
+                        && !switchedOff(item)) {
                     set.add(custom);
                 }
             }
@@ -149,9 +160,65 @@ public final class CharmListener implements Listener {
     public void onQuit(PlayerQuitEvent event) {
         carried.remove(event.getPlayer().getUniqueId());
         dirty.remove(event.getPlayer().getUniqueId());
+        switchTick.remove(event.getPlayer().getUniqueId());
     }
 
     // ---- magnet charm -----------------------------------------------------------------
+
+    /** True for a magnet charm its owner switched off. */
+    private static boolean switchedOff(ItemStack item) {
+        return CustomItem.MAGNET_CHARM.is(item) && item.getPersistentDataContainer().has(Keys.MAGNET_OFF);
+    }
+
+    /** The player has a magnet charm of their own, but every one of them is switched off. */
+    public boolean magnetSwitchedOff(Player player) {
+        if (carried(player).contains(CustomItem.MAGNET_CHARM)) {
+            return false;
+        }
+        for (ItemStack item : player.getInventory().getContents()) {
+            if (item != null && switchedOff(item) && !Bound.isOthers(item, player)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Sneak + right-click with the magnet charm in hand switches it off or on. */
+    @EventHandler(priority = EventPriority.HIGH)
+    public void onSwitchMagnet(PlayerInteractEvent event) {
+        Player player = event.getPlayer();
+        EquipmentSlot hand = event.getHand();
+        // An item bound to someone else was already refused by the binding listener.
+        if (!event.getAction().isRightClick() || hand == null || !player.isSneaking()
+                || event.useItemInHand() == Event.Result.DENY) {
+            return;
+        }
+        ItemStack item = player.getInventory().getItem(hand);
+        if (!CustomItem.MAGNET_CHARM.is(item)) {
+            return;
+        }
+        event.setCancelled(true);
+        // A click on a block arrives twice (block, then air), since switching changes the item in between.
+        int tick = Bukkit.getCurrentTick();
+        Integer last = switchTick.put(player.getUniqueId(), tick);
+        if (last != null && tick - last < SWITCH_DEBOUNCE_TICKS) {
+            return;
+        }
+        boolean on = switchedOff(item);
+        item.editMeta(meta -> {
+            if (on) {
+                meta.getPersistentDataContainer().remove(Keys.MAGNET_OFF);
+            } else {
+                meta.getPersistentDataContainer().set(Keys.MAGNET_OFF, PersistentDataType.BOOLEAN, true);
+            }
+        });
+        CustomItem.refreshLore(item);
+        player.getInventory().setItem(hand, item);
+        dirty.add(player.getUniqueId());
+        player.playSound(on ? SWITCH_ON_SOUND : SWITCH_OFF_SOUND, Sound.Emitter.self());
+        player.sendActionBar(Component.text("자석 부적을 " + (on ? "켰어요." : "껐어요."),
+                on ? NamedTextColor.GREEN : NamedTextColor.GRAY));
+    }
 
     private void tickMagnets() {
         long now = System.currentTimeMillis();
