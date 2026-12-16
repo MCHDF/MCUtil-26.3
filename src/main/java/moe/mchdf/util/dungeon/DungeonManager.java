@@ -174,14 +174,17 @@ public final class DungeonManager implements Listener, DungeonApi {
     private static final NamespacedKey TEMPLATE_FLOORS = new NamespacedKey("mcutil", "dungeon_template_floors");
     /** On a template's structure: present when the template is switched off and never picked for a run. */
     private static final NamespacedKey TEMPLATE_OFF = new NamespacedKey("mcutil", "dungeon_template_off");
+    /** On a template's structure: the floor whose look it is built in. Absent (older templates): told from the blocks. */
+    private static final NamespacedKey TEMPLATE_LOOK = new NamespacedKey("mcutil", "dungeon_template_look");
     /** A run has at most five floors; the rest is room to grow. */
     private static final int TEMPLATE_MAX_FLOOR = 9;
 
     /**
      * A hand-built room and the floors of a run it is for; {@code from} is 0 when it is for every floor. One
-     * that is not {@code enabled} is kept but never picked for a run.
+     * that is not {@code enabled} is kept but never picked for a run. {@code look} is the floor whose look its
+     * blocks are in; on other floors they are swapped for that floor's ({@link RoomBuilder#retheme}).
      */
-    record Template(String name, Structure structure, int from, int to, boolean enabled) {
+    record Template(String name, Structure structure, int from, int to, boolean enabled, int look) {
         boolean anyFloor() {
             return from == 0;
         }
@@ -1165,7 +1168,9 @@ public final class DungeonManager implements Listener, DungeonApi {
                 if (index < rooms.size()) {
                     Room room = rooms.get(index++);
                     keepLoaded(run, room);
-                    RoomBuilder.build(room, look, run.practice ? null : template(room.type, look), random);
+                    Template template = run.practice ? null : template(room.type, look);
+                    RoomBuilder.build(room, look, template == null ? null : template.structure(),
+                            template == null ? look : template.look(), random);
                     handle("built", room, handler -> handler.built(run, room));
                     return;
                 }
@@ -2509,9 +2514,11 @@ public final class DungeonManager implements Listener, DungeonApi {
                     int[] floors = structure.getPersistentDataContainer().get(TEMPLATE_FLOORS, PersistentDataType.INTEGER_ARRAY);
                     boolean ranged = floors != null && floors.length == 2 && floors[0] >= 1 && floors[0] <= floors[1];
                     String name = file.getName();
+                    Integer look = structure.getPersistentDataContainer().get(TEMPLATE_LOOK, PersistentDataType.INTEGER);
                     loaded.add(new Template(name.substring(0, name.length() - 4), structure,
                             ranged ? floors[0] : 0, ranged ? floors[1] : 0,
-                            !structure.getPersistentDataContainer().has(TEMPLATE_OFF)));
+                            !structure.getPersistentDataContainer().has(TEMPLATE_OFF),
+                            look != null && look >= 1 ? look : RoomBuilder.guessLook(structure)));
                 } catch (IOException | RuntimeException e) {
                     plugin.getLogger().log(Level.WARNING, "Could not load dungeon template " + file, e);
                 }
@@ -2525,13 +2532,13 @@ public final class DungeonManager implements Listener, DungeonApi {
      * A template for a room of this type on this floor of a run: one saved for the floor if there is any,
      * otherwise one saved for every floor, otherwise null (the built-in room). Switched-off templates don't count.
      */
-    private @Nullable Structure template(RoomType type, int floor) {
+    private @Nullable Template template(RoomType type, int floor) {
         List<Template> all = templates(type).stream().filter(Template::enabled).toList();
         List<Template> choices = all.stream().filter(t -> t.fits(floor)).toList();
         if (choices.isEmpty()) {
             choices = all.stream().filter(Template::anyFloor).toList();
         }
-        return choices.isEmpty() ? null : choices.get(random.nextInt(choices.size())).structure();
+        return choices.isEmpty() ? null : choices.get(random.nextInt(choices.size()));
     }
 
     /** The saved templates of a room type with the floors they are for: "용암방(3층)". */
@@ -2625,22 +2632,19 @@ public final class DungeonManager implements Listener, DungeonApi {
             error(player, "던전 안에서는 미리보기를 지을 수 없어요.");
             return;
         }
-        Structure template = null;
+        Template template = null;
         if (name != null) {
-            if (!templateNames(typeWord).contains(name)) {
+            template = findTemplate(type, name);
+            if (template == null) {
                 error(player, type.word + " 방에 '" + name + "' 템플릿이 없어요. /던전 템플릿 목록 " + type.word);
                 return;
             }
-            try {
-                template = Bukkit.getStructureManager().loadStructure(new File(folder(type), name + ".nbt"));
-            } catch (IOException | RuntimeException e) {
-                plugin.getLogger().log(Level.WARNING, "Could not load dungeon template " + name, e);
-                error(player, "템플릿을 불러오지 못했어요. 서버 로그를 확인하세요.");
-                return;
-            }
+            // A saved template is shown in the look it was built in, so saving it again changes nothing.
+            floor = template.look();
         }
         remember(player, templateOrigin(player));
-        RoomBuilder.preview(templateOrigin(player), type, floor, template, random);
+        RoomBuilder.preview(templateOrigin(player), type, floor, template == null ? null : template.structure(),
+                template == null ? floor : template.look(), random);
         String what = name == null ? type.word + " 방의 기본 모양(" + floor + "층)" : type.word + " 방 템플릿 '" + name + "'";
         info(player, what + "을 지었어요. 자홍색 양털이 몹이 나오는 자리예요. 고친 뒤 방 가운데 바닥에 서서 "
                 + "/던전 템플릿 저장 " + type.word + " " + (name == null ? "<이름>" : name) + "을 입력하면 "
@@ -2668,7 +2672,7 @@ public final class DungeonManager implements Listener, DungeonApi {
         if (floors == null) {
             floors = old == null ? new int[]{0, 0} : new int[]{old.from(), old.to()};
         }
-        if (!writeTemplate(type, name, templateOrigin(player), floors, old == null || old.enabled())) {
+        if (!writeTemplate(type, name, templateOrigin(player), floors, old == null || old.enabled(), 0)) {
             error(player, "템플릿을 저장하지 못했어요. 서버 로그를 확인하세요.");
             return;
         }
@@ -2704,9 +2708,11 @@ public final class DungeonManager implements Listener, DungeonApi {
 
     /**
      * Saves the 21×9×21 box at {@code origin} as the template {@code name} of the type, replacing one of that
-     * name. {@code floors} is {first, last}, or {0, 0} for every floor.
+     * name. {@code floors} is {first, last}, or {0, 0} for every floor. {@code look} is the floor whose look the
+     * box is built in (its blocks are swapped for another floor's when the room is put up there), or 0 to tell
+     * from the blocks.
      */
-    boolean writeTemplate(RoomType type, String name, Location origin, int[] floors, boolean enabled) {
+    boolean writeTemplate(RoomType type, String name, Location origin, int[] floors, boolean enabled, int look) {
         File folder = folder(type);
         if (!folder.isDirectory() && !folder.mkdirs()) {
             plugin.getLogger().severe("Could not create the dungeon template folder " + folder);
@@ -2714,6 +2720,8 @@ public final class DungeonManager implements Listener, DungeonApi {
         }
         Structure structure = Bukkit.getStructureManager().createStructure();
         structure.fill(origin, new BlockVector(Room.SIZE, Room.HEIGHT, Room.SIZE), false);
+        structure.getPersistentDataContainer().set(TEMPLATE_LOOK, PersistentDataType.INTEGER,
+                look > 0 ? look : RoomBuilder.guessLook(structure));
         if (floors[0] > 0) {
             structure.getPersistentDataContainer().set(TEMPLATE_FLOORS, PersistentDataType.INTEGER_ARRAY, floors);
         }

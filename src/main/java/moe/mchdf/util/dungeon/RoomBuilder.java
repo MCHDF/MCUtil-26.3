@@ -1,9 +1,11 @@
 package moe.mchdf.util.dungeon;
 
+import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.block.Block;
+import org.bukkit.block.data.BlockData;
 import org.bukkit.block.structure.Mirror;
 import org.bukkit.block.structure.StructureRotation;
 import org.bukkit.entity.Entity;
@@ -38,6 +40,35 @@ final class RoomBuilder {
                     Material.PEARLESCENT_FROGLIGHT},
             {Material.NETHER_BRICKS, Material.RED_NETHER_BRICKS, Material.CRACKED_NETHER_BRICKS, Material.SHROOMLIGHT}};
 
+    /**
+     * The blocks that belong to a floor look, one row per kind, one column per look (the order of
+     * {@link #THEMES}): a template built in one look is put up in another by swapping each block for the one in
+     * the same row ({@link #retheme}). Null where a look has no such block; those are left as they are.
+     */
+    private static final Material[][] PALETTE = {
+            column(0), column(1), column(2), column(3),
+            {Material.STONE_BRICK_STAIRS, Material.DEEPSLATE_BRICK_STAIRS, Material.POLISHED_BLACKSTONE_BRICK_STAIRS,
+                    Material.NETHER_BRICK_STAIRS},
+            {Material.STONE_BRICK_SLAB, Material.DEEPSLATE_BRICK_SLAB, Material.POLISHED_BLACKSTONE_BRICK_SLAB,
+                    Material.NETHER_BRICK_SLAB},
+            {Material.STONE_BRICK_WALL, Material.DEEPSLATE_BRICK_WALL, Material.POLISHED_BLACKSTONE_BRICK_WALL,
+                    Material.NETHER_BRICK_WALL},
+            {Material.CHISELED_STONE_BRICKS, Material.CHISELED_DEEPSLATE, Material.CHISELED_POLISHED_BLACKSTONE,
+                    Material.CHISELED_NETHER_BRICKS},
+            {Material.POLISHED_ANDESITE_STAIRS, Material.POLISHED_DEEPSLATE_STAIRS, Material.POLISHED_BLACKSTONE_STAIRS,
+                    Material.RED_NETHER_BRICK_STAIRS},
+            {Material.POLISHED_ANDESITE_SLAB, Material.POLISHED_DEEPSLATE_SLAB, Material.POLISHED_BLACKSTONE_SLAB,
+                    Material.RED_NETHER_BRICK_SLAB},
+            {null, Material.POLISHED_DEEPSLATE_WALL, Material.POLISHED_BLACKSTONE_WALL, Material.RED_NETHER_BRICK_WALL}};
+
+    private static Material[] column(int kind) {
+        Material[] row = new Material[THEMES.length];
+        for (int look = 0; look < THEMES.length; look++) {
+            row[look] = THEMES[look][kind];
+        }
+        return row;
+    }
+
     /** Spawn points of the built-in layouts (room coordinates); the layouts keep these spots free. */
     private static final int[][] DEFAULT_MARKERS = {{3, 3}, {17, 3}, {3, 17}, {17, 17}, {10, 3}, {10, 17}, {3, 10}, {17, 10}};
 
@@ -50,6 +81,87 @@ final class RoomBuilder {
 
     static Material hiddenDoor(int floor) {
         return theme(floor)[2];
+    }
+
+    /** Whether two floors share their look (floors past the last look all do). */
+    static boolean sameLook(int floorA, int floorB) {
+        return theme(floorA) == theme(floorB);
+    }
+
+    /**
+     * Swaps the blocks of one floor's look for another's across the room's box: each block in a row of
+     * {@link #PALETTE} under the look of {@code fromFloor} becomes the block of that row under {@code toFloor},
+     * keeping its shape (stairs keep facing, slabs their half). Every other block stays.
+     */
+    static void retheme(Location origin, int fromFloor, int toFloor) {
+        int from = Math.clamp(fromFloor - 1, 0, THEMES.length - 1);
+        int to = Math.clamp(toFloor - 1, 0, THEMES.length - 1);
+        if (from == to) {
+            return;
+        }
+        java.util.Map<Material, Material> swap = new java.util.EnumMap<>(Material.class);
+        for (Material[] row : PALETTE) {
+            if (row[from] != null && row[to] != null) {
+                swap.put(row[from], row[to]);
+            }
+        }
+        World world = origin.getWorld();
+        for (int x = 0; x < Room.SIZE; x++) {
+            for (int y = 0; y < Room.HEIGHT; y++) {
+                for (int z = 0; z < Room.SIZE; z++) {
+                    Block block = world.getBlockAt(origin.getBlockX() + x, origin.getBlockY() + y, origin.getBlockZ() + z);
+                    Material into = swap.get(block.getType());
+                    if (into != null) {
+                        block.setBlockData(reshape(block.getBlockData(), into), false);
+                    }
+                }
+            }
+        }
+    }
+
+    /** The block {@code into} in the shape of {@code data} where the two have the same states, else plain. */
+    private static BlockData reshape(BlockData data, Material into) {
+        String text = data.getAsString();
+        int states = text.indexOf('[');
+        if (states >= 0) {
+            try {
+                return Bukkit.createBlockData(into.getKey() + text.substring(states));
+            } catch (IllegalArgumentException e) {
+                // Different states (a froglight's axis on a sea lantern): the plain block will do.
+            }
+        }
+        return into.createBlockData();
+    }
+
+    /**
+     * The floor look a structure is mostly built in, by counting its blocks in each look's column of
+     * {@link #PALETTE}: for templates saved before the look was recorded. The first floor when none is found.
+     */
+    static int guessLook(Structure structure) {
+        java.util.Map<Material, Integer> lookOf = new java.util.EnumMap<>(Material.class);
+        for (Material[] row : PALETTE) {
+            for (int look = 0; look < row.length; look++) {
+                if (row[look] != null) {
+                    lookOf.put(row[look], look);
+                }
+            }
+        }
+        int[] counts = new int[THEMES.length];
+        if (!structure.getPalettes().isEmpty()) {
+            for (org.bukkit.block.BlockState state : structure.getPalettes().getFirst().getBlocks()) {
+                Integer look = lookOf.get(state.getType());
+                if (look != null) {
+                    counts[look]++;
+                }
+            }
+        }
+        int best = 0;
+        for (int look = 1; look < counts.length; look++) {
+            if (counts[look] > counts[best]) {
+                best = look;
+            }
+        }
+        return best + 1;
     }
 
     /** The wall block of a floor's look (the icon of that floor in the template workshop). */
@@ -75,10 +187,11 @@ final class RoomBuilder {
 
     /**
      * Builds the room at {@code room.origin}, overwriting the whole box, and fills in its spawn markers.
-     * {@code floor} (1-based, within the run) picks the look. What stands inside beyond the template is up to
-     * the room type's {@link RoomHandler}.
+     * {@code floor} (1-based, within the run) picks the look; a template built in another look
+     * ({@code templateLook}, a floor number) has its look's blocks swapped for this floor's. What stands inside
+     * beyond the template is up to the room type's {@link RoomHandler}.
      */
-    static void build(Room room, int floor, @Nullable Structure template, Random random) {
+    static void build(Room room, int floor, @Nullable Structure template, int templateLook, Random random) {
         Location origin = room.origin;
         World world = origin.getWorld();
         removeEntities(room);
@@ -86,6 +199,7 @@ final class RoomBuilder {
         Material[] theme = theme(floor);
         if (template != null) {
             template.place(origin, false, StructureRotation.NONE, Mirror.NONE, 0, 1f, random);
+            retheme(origin, templateLook, floor);
             for (int x = 1; x < Room.SIZE - 1; x++) {
                 for (int y = 1; y < Room.HEIGHT - 1; y++) {
                     for (int z = 1; z < Room.SIZE - 1; z++) {
@@ -162,16 +276,19 @@ final class RoomBuilder {
     }
 
     /**
-     * Builds a room for an admin to look at and edit: the saved {@code template} as it is, or the built-in room
-     * of that type and floor look. Unlike {@link #build}, the spawn markers stay in place as magenta wool (the
-     * built-in ones are put down too) and all four doors are open, so the box can be saved again as a template.
+     * Builds a room for an admin to look at and edit: the saved {@code template} (built in {@code templateLook})
+     * in the look of {@code floor}, or the built-in room of that type and floor look. Unlike {@link #build}, the
+     * spawn markers stay in place as magenta wool (the built-in ones are put down too) and all four doors are
+     * open, so the box can be saved again as a template (in the look of {@code floor}).
      */
-    static void preview(Location origin, RoomType type, int floor, @Nullable Structure template, Random random) {
+    static void preview(Location origin, RoomType type, int floor, @Nullable Structure template, int templateLook,
+                        Random random) {
         World world = origin.getWorld();
         Room room = new Room(0, 0);
         room.origin = origin;
         if (template != null) {
             template.place(origin, false, StructureRotation.NONE, Mirror.NONE, 0, 1f, random);
+            retheme(origin, templateLook, floor);
         } else {
             Material[] theme = theme(floor);
             shell(origin, theme);

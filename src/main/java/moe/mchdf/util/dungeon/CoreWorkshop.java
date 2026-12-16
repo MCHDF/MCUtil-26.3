@@ -103,6 +103,8 @@ final class CoreWorkshop implements Listener {
         ItemStack @Nullable [] buildItems;
         @Nullable RoomType loadedType;
         @Nullable String loadedName;
+        /** The floor whose look the workshop's blocks are in now; saved with the template. */
+        int view = 1;
         RoomType tab = RoomType.COMBAT;
         /** 0: every floor. */
         int floor;
@@ -233,7 +235,7 @@ final class CoreWorkshop implements Listener {
         DungeonManager.Template old = manager.findTemplate(session.loadedType, session.loadedName);
         int[] floors = old == null ? new int[]{0, 0} : new int[]{old.from(), old.to()};
         boolean enabled = old != null && old.enabled();
-        if (!manager.writeTemplate(session.loadedType, session.loadedName, workshop.origin, floors, enabled)) {
+        if (!manager.writeTemplate(session.loadedType, session.loadedName, workshop.origin, floors, enabled, session.view)) {
             manager.error(player, "템플릿 '" + session.loadedName + "'을(를) 저장하지 못했어요. 서버 로그를 확인하세요.");
             return false;
         }
@@ -343,6 +345,7 @@ final class CoreWorkshop implements Listener {
             boolean on = session.floor == floor;
             ItemStack tab = icon(RoomBuilder.wall(floor), floor + "층 테마", on ? NamedTextColor.GREEN : NamedTextColor.WHITE,
                     floor + "층용과 모든 층용 템플릿을 보여요.",
+                    "작업 방의 테마 블록도 이 층 것으로 바뀌어요.",
                     floor > RoomBuilder.looks() ? RoomBuilder.looks() + "층부터는 같은 테마예요." : "벽 블록이 이 층의 테마예요.");
             glint(tab, on);
             inventory.setItem(ALL_FLOORS + floor, tab);
@@ -366,8 +369,10 @@ final class CoreWorkshop implements Listener {
         }
         inventory.setItem(INFO, icon(Material.PAPER, "작업 방 안내", NamedTextColor.YELLOW,
                 "불러온 템플릿: " + (session.loadedName == null ? "없음" : session.loadedType.word + " · " + session.loadedName),
+                "작업 방 테마: " + session.view + "층",
                 "쪽 " + (session.page + 1) + "/" + pages + " · 템플릿 " + shown.size() + "개",
                 "자홍색 양털 = 몹이 나오는 자리. 문은 던전이 뚫어요.",
+                "테마 블록(벽돌·계단·반 블록·담장·바닥·조명)은 층마다 그 층 것으로 바뀌어요.",
                 "방을 나가거나 다른 템플릿을 불러오면 자동으로 저장돼요."));
     }
 
@@ -476,6 +481,9 @@ final class CoreWorkshop implements Listener {
         } else if (slot >= ALL_FLOORS && slot <= ALL_FLOORS + FLOOR_TABS) {
             session.floor = slot - ALL_FLOORS;
             session.page = 0;
+            if (session.floor > 0) {
+                showLook(player, run, session, session.floor);
+            }
             openList(player);
         } else if (slot == PREV || slot == NEXT) {
             session.page += slot == NEXT ? 1 : -1;
@@ -537,15 +545,31 @@ final class CoreWorkshop implements Listener {
             openList(player);
             return;
         }
-        int look = fresh.anyFloor() ? 1 : fresh.from();
-        RoomBuilder.preview(workshop.origin, type, look, fresh.structure(), random);
+        // In the floor tab's look; on the every-floor tab, in the look it was built in.
+        int look = session.floor > 0 ? session.floor : fresh.look();
+        RoomBuilder.preview(workshop.origin, type, look, fresh.structure(), fresh.look(), random);
         RoomBuilder.fitDoors(workshop, look);
+        session.view = look;
         session.loadedType = type;
         session.loadedName = fresh.name();
         player.closeInventory();
         ding(player);
-        manager.info(player, type.word + " 방 템플릿 '" + fresh.name() + "'(" + fresh.floorsText() + ")을(를) 불러왔어요."
-                + " 고친 뒤 메뉴의 현재 템플릿 저장하기를 누르거나 그냥 방을 나가면 저장돼요.");
+        manager.info(player, type.word + " 방 템플릿 '" + fresh.name() + "'(" + fresh.floorsText() + ")을(를) "
+                + look + "층 테마로 불러왔어요. 고친 뒤 메뉴의 현재 템플릿 저장하기를 누르거나 그냥 방을 나가면 저장돼요.");
+    }
+
+    /** Swaps the workshop's look-blocks for that floor's, so the admin sees the room as it is built there. */
+    private void showLook(Player player, DungeonRun run, Session session, int floor) {
+        Room workshop = workshop(run);
+        if (workshop == null || workshop.origin == null || session.loadedName == null) {
+            return;
+        }
+        if (!RoomBuilder.sameLook(session.view, floor)) {
+            RoomBuilder.retheme(workshop.origin, session.view, floor);
+            RoomBuilder.fitDoors(workshop, floor);
+            manager.info(player, "작업 방을 " + floor + "층 테마로 바꿨어요. 저장하면 이 테마 그대로 저장되고, 다른 층에서는 그 층 테마로 바뀌어 나와요.");
+        }
+        session.view = floor;
     }
 
     private void toggle(Player player, Session session, DungeonManager.Template template) {
@@ -611,10 +635,11 @@ final class CoreWorkshop implements Listener {
         autosave(player, run, session, true);
         int floor = session.namingFloor;
         int look = Math.max(1, floor);
-        RoomBuilder.preview(workshop.origin, type, look, null, random);
+        RoomBuilder.preview(workshop.origin, type, look, null, look, random);
         RoomBuilder.fitDoors(workshop, look);
+        session.view = look;
         int[] floors = floor == 0 ? new int[]{0, 0} : new int[]{floor, floor};
-        if (!manager.writeTemplate(type, name, workshop.origin, floors, false)) {
+        if (!manager.writeTemplate(type, name, workshop.origin, floors, false, look)) {
             manager.error(player, "템플릿을 만들지 못했어요. 서버 로그를 확인하세요.");
             return;
         }
