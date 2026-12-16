@@ -20,14 +20,14 @@ import java.util.Locale;
  * (the party of up to three), 포기 (give up the run in progress).
  * Admins: 템플릿 틀 (build a blank room shell here), 템플릿 미리보기 &lt;종류&gt; [이름|층] (build a saved
  * template or the built-in room here, markers kept, to edit and save again), 템플릿 치우기 [전부] (put back what a shell or preview overwrote), 템플릿 저장 &lt;종류&gt; &lt;이름&gt; [층|전체] (save the room
- * around you, for some floors of a run or all), 템플릿 목록 [종류], 템플릿 삭제 &lt;종류&gt; &lt;이름&gt;, 현황 (runs in progress),
+ * around you, for some floors of a run or all), 템플릿 목록 [종류], 템플릿 삭제 &lt;종류&gt; &lt;이름&gt;, 현황 (runs in progress), 템플릿 도구 (the workshop's template item again),
  * 연습 (the practice room, or its menu when already inside).
  */
 public final class DungeonCommand implements TabExecutor {
 
     private static final List<String> SUBS = List.of("입장", "초대", "수락", "거절", "탈퇴", "파티", "스탯", "포기");
     private static final List<String> ADMIN_SUBS = List.of("템플릿", "현황", "연습");
-    private static final List<String> TEMPLATE_SUBS = List.of("틀", "미리보기", "치우기", "저장", "목록", "삭제");
+    private static final List<String> TEMPLATE_SUBS = List.of("틀", "미리보기", "치우기", "저장", "목록", "삭제", "도구");
 
     private final DungeonManager dungeons;
 
@@ -102,7 +102,7 @@ public final class DungeonCommand implements TabExecutor {
         player.sendMessage(Component.text("혼자 또는 2~4명 파티로 입장해요. 파티장이 /" + label + " 입장을 입력하면 시작해요.",
                 NamedTextColor.GRAY));
         if (admin) {
-            player.sendMessage(Component.text("관리: /" + label + " 템플릿 <틀|미리보기 <종류> [이름|층]|치우기 [전부]|저장 <종류> <이름> [층|전체]|목록 [종류]|삭제 <종류> <이름>>, /"
+            player.sendMessage(Component.text("관리: /" + label + " 템플릿 <틀|미리보기 <종류> [이름|층]|치우기 [전부]|저장 <종류> <이름> [층|전체]|목록 [종류]|삭제 <종류> <이름>|도구>, /"
                     + label + " 현황, /" + label + " 연습 (연습방 입장 · 안에서는 연습 메뉴)", NamedTextColor.GRAY));
         }
     }
@@ -111,6 +111,7 @@ public final class DungeonCommand implements TabExecutor {
         String action = args.length > 1 ? args[1] : "";
         switch (action) {
             case "틀", "shell" -> dungeons.buildShell(player);
+            case "도구", "tool" -> dungeons.giveTemplateTool(player);
             case "저장", "save" -> {
                 if (args.length < 4) {
                     player.sendMessage(Component.text("사용법: /" + label + " 템플릿 저장 <"

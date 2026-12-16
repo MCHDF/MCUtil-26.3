@@ -71,6 +71,8 @@ final class Room {
     final EnumSet<Dir> sealed = EnumSet.noneOf(Dir.class);
     /** A secret room someone found with 탐지의 종: the minimap shows it before its wall is broken. */
     boolean revealed;
+    /** The practice room's template workshop ({@link CoreWorkshop}): building in creative mode, nothing else. */
+    boolean workshop;
     /** The glowing copies of a revealed cracked wall, by side; they go when the wall opens. */
     final java.util.Map<Dir, List<org.bukkit.entity.Entity>> revealMarkers = new java.util.EnumMap<>(Dir.class);
 

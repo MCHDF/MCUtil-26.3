@@ -111,6 +111,10 @@ final class CorePractice implements Listener {
         if (run == null || !run.practice) {
             return;
         }
+        if (manager.building(player)) {
+            manager.error(player, "작업 방(건축 모드)에서는 연습 메뉴를 쓸 수 없어요. 연습방으로 돌아가서 써 주세요.");
+            return;
+        }
         Holder holder = new Holder(page);
         holder.inventory = org.bukkit.Bukkit.createInventory(holder, 54, Component.text(title(page)));
         fill(holder.inventory, player, run, page);

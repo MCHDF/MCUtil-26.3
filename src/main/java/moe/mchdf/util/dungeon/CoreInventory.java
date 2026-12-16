@@ -114,9 +114,14 @@ final class CoreInventory implements Listener {
         return consumable.isEmpty() ? 0 : place(player, consumable, true);
     }
 
+    /** In an entry and held to its inventory rules: everywhere but the practice room's template workshop. */
+    private boolean ruled(Player player) {
+        return manager.inRun(player) && !manager.building(player);
+    }
+
     /** Puts consumables that ended up outside their slots (a cursor item when a window closed) back in. */
     private void tidy(Player player) {
-        if (!manager.inRun(player) || !player.isOnline()) {
+        if (!ruled(player) || !player.isOnline()) {
             return;
         }
         PlayerInventory inventory = player.getInventory();
@@ -144,7 +149,7 @@ final class CoreInventory implements Listener {
     /** Chests, ender chests, villagers and the like stay shut inside. */
     @EventHandler(ignoreCancelled = true)
     public void onOpen(InventoryOpenEvent event) {
-        if (event.getPlayer() instanceof Player player && manager.inRun(player)
+        if (event.getPlayer() instanceof Player player && ruled(player)
                 && !ownWindow(event.getInventory().getHolder())) {
             event.setCancelled(true);
         }
@@ -157,7 +162,7 @@ final class CoreInventory implements Listener {
         }
         boolean coreMenu = event.getInventory().getHolder() instanceof DungeonMenus.Holder;
         DungeonRun run = manager.run(player);
-        if (run == null) {
+        if (run == null || manager.building(player)) {
             if (coreMenu) {
                 event.setCancelled(true);
             }
@@ -186,7 +191,7 @@ final class CoreInventory implements Listener {
     @EventHandler(priority = EventPriority.LOW)
     public void onDrag(InventoryDragEvent event) {
         if (event.getWhoClicked() instanceof Player player
-                && (manager.inRun(player) || event.getInventory().getHolder() instanceof DungeonMenus.Holder)) {
+                && (ruled(player) || event.getInventory().getHolder() instanceof DungeonMenus.Holder)) {
             event.setCancelled(true);
         }
     }
@@ -194,7 +199,7 @@ final class CoreInventory implements Listener {
     /** An item left on the cursor lands anywhere when the window closes; put consumables back in their slots. */
     @EventHandler
     public void onClose(InventoryCloseEvent event) {
-        if (event.getPlayer() instanceof Player player && manager.inRun(player) && manager.plugin().isEnabled()) {
+        if (event.getPlayer() instanceof Player player && ruled(player) && manager.plugin().isEnabled()) {
             Bukkit.getScheduler().runTask(manager.plugin(), () -> tidy(player));
         }
     }
@@ -204,7 +209,7 @@ final class CoreInventory implements Listener {
     /** A consumable thrown away is gone, to free its slot; everything else stays in hand. */
     @EventHandler(ignoreCancelled = true)
     public void onDrop(PlayerDropItemEvent event) {
-        if (!manager.inRun(event.getPlayer())) {
+        if (!ruled(event.getPlayer())) {
             return;
         }
         if (DungeonItems.isConsumable(event.getItemDrop().getItemStack())) {
@@ -220,7 +225,7 @@ final class CoreInventory implements Listener {
      */
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onSwapHands(PlayerSwapHandItemsEvent event) {
-        if (manager.inRun(event.getPlayer())) {
+        if (ruled(event.getPlayer())) {
             event.setCancelled(true);
         }
     }
@@ -234,7 +239,7 @@ final class CoreInventory implements Listener {
             }
             return;
         }
-        if (!manager.inRun(player)) {
+        if (!ruled(player)) {
             return;
         }
         event.setCancelled(true);
@@ -259,7 +264,7 @@ final class CoreInventory implements Listener {
     @EventHandler(ignoreCancelled = true)
     public void onPickupArrow(PlayerPickupArrowEvent event) {
         Player player = event.getPlayer();
-        if (!manager.inRun(player)) {
+        if (!ruled(player)) {
             return;
         }
         // A returning trident goes back to the weapon slot; if a replacement was handed out meanwhile, it vanishes.
@@ -276,7 +281,7 @@ final class CoreInventory implements Listener {
     /** What a bow shoots can't be collected. The weapon module puts the bow's one arrow back after each shot. */
     @EventHandler(ignoreCancelled = true)
     public void onShoot(EntityShootBowEvent event) {
-        if (event.getEntity() instanceof Player player && manager.inRun(player)) {
+        if (event.getEntity() instanceof Player player && ruled(player)) {
             event.setConsumeItem(false);
             if (event.getProjectile() instanceof AbstractArrow arrow) {
                 arrow.setPickupStatus(AbstractArrow.PickupStatus.DISALLOWED);
@@ -288,7 +293,7 @@ final class CoreInventory implements Listener {
     /** A drunk potion leaves no bottle behind in the consumable slots. */
     @EventHandler(ignoreCancelled = true)
     public void onConsume(PlayerItemConsumeEvent event) {
-        if (manager.inRun(event.getPlayer()) && event.getItem().getType() == Material.POTION) {
+        if (ruled(event.getPlayer()) && event.getItem().getType() == Material.POTION) {
             event.setReplacement(new ItemStack(Material.AIR));
         }
     }

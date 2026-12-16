@@ -52,6 +52,27 @@ final class RoomBuilder {
         return theme(floor)[2];
     }
 
+    /** The wall block of a floor's look (the icon of that floor in the template workshop). */
+    static Material wall(int floor) {
+        return theme(floor)[0];
+    }
+
+    /** How many floor looks there are; floors past the last share it. */
+    static int looks() {
+        return THEMES.length;
+    }
+
+    /**
+     * Opens the room's own doorways and walls up the rest in that floor's wall block: for the workshop, where a
+     * template or preview has opened all four. A run cuts and walls every doorway again, so this is not saved
+     * into anything that matters.
+     */
+    static void fitDoors(Room room, int floor) {
+        for (Dir dir : Dir.values()) {
+            fillDoor(room, dir, room.doors.contains(dir) ? Material.AIR : wall(floor));
+        }
+    }
+
     /**
      * Builds the room at {@code room.origin}, overwriting the whole box, and fills in its spawn markers.
      * {@code floor} (1-based, within the run) picks the look. What stands inside beyond the template is up to
