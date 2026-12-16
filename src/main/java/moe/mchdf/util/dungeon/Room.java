@@ -2,6 +2,7 @@ package moe.mchdf.util.dungeon;
 
 import org.bukkit.Location;
 import org.bukkit.entity.LivingEntity;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.EnumSet;
@@ -44,8 +45,8 @@ final class Room {
     Location origin;
     /** Mob spawn points: block centers one above the floor. */
     final List<Location> markers = new ArrayList<>();
-    /** Places the template marked ({@link RoomSpot}): block centres at the marker's height. */
-    final java.util.Map<RoomSpot, Location> spots = new java.util.EnumMap<>(RoomSpot.class);
+    /** Places the template marked ({@link RoomSpot}), west to east: block centres at the marker's height. */
+    final java.util.Map<RoomSpot, List<Location>> spots = new java.util.EnumMap<>(RoomSpot.class);
     State state = State.IDLE;
     int wave;
     int waves = 1;
@@ -87,19 +88,22 @@ final class Room {
         return origin.clone().add(SIZE / 2 + 0.5, 1, SIZE / 2 + 0.5);
     }
 
+    /** The place the template marked for this, or null when it marked none. */
+    @Nullable Location marked(RoomSpot spot) {
+        List<Location> marked = spots.get(spot);
+        return marked == null ? null : marked.getFirst().clone();
+    }
+
     /** The place the template marked for this, or {@code fallback} (the built-in place) when it marked none. */
     Location spot(RoomSpot spot, Location fallback) {
-        Location marked = spots.get(spot);
-        return marked == null ? fallback : marked.clone();
+        Location marked = marked(spot);
+        return marked == null ? fallback : marked;
     }
 
     /** Where the party arrives in this room: the marked player spot facing the middle, or the middle. */
     Location arrival() {
-        Location marked = spots.get(RoomSpot.PLAYER);
-        if (marked == null) {
-            return center();
-        }
-        return facingMiddle(marked.clone());
+        Location marked = marked(RoomSpot.PLAYER);
+        return marked == null ? center() : facingMiddle(marked);
     }
 
     /** Turns the location to look at the middle of the room (level). */

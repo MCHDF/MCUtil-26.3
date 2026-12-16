@@ -40,6 +40,9 @@ abstract class SecretRoom {
 
     static final Component USED = Component.text("이미 썼어요", NamedTextColor.GRAY);
 
+    /** How far from its middle a kind places blocks at most. */
+    private static final int REACH = 3;
+
     final SecretModule module;
     final DungeonApi api;
     final DungeonRun run;
@@ -48,6 +51,13 @@ abstract class SecretRoom {
     final World world;
     /** The side the entrance is on; everything faces it. */
     final Dir door;
+    /**
+     * The block everything is laid out around (room coordinates): the middle of the room, or where the template
+     * marked this kind ({@link RoomSpot#of(SecretKind)}). {@code midY} is how far above the floor it stands.
+     */
+    private final int midX;
+    private final int midY;
+    private final int midZ;
     /** Depth the room was built at: its prices, chances and scaling. */
     final int depth;
     final Depth.Zone zone;
@@ -71,6 +81,18 @@ abstract class SecretRoom {
         this.kind = kind;
         this.world = room.origin.getWorld();
         this.door = room.doors.isEmpty() ? Dir.SOUTH : room.doors.iterator().next();
+        RoomSpot mark = RoomSpot.of(kind);
+        Location marked = mark == null ? null : room.marked(mark);
+        if (marked == null) {
+            this.midX = Room.SIZE / 2;
+            this.midY = 0;
+            this.midZ = Room.SIZE / 2;
+        } else {
+            // Far enough from the walls for the widest layout.
+            this.midX = Math.clamp(marked.getBlockX() - room.origin.getBlockX(), 1 + REACH, Room.SIZE - 2 - REACH);
+            this.midY = marked.getBlockY() - room.origin.getBlockY() - 1;
+            this.midZ = Math.clamp(marked.getBlockZ() - room.origin.getBlockZ(), 1 + REACH, Room.SIZE - 2 - REACH);
+        }
         this.depth = Math.max(1, run.depth);
         this.zone = Depth.zone(depth);
         this.key = depth + "_" + room.gx + "_" + room.gz;
@@ -187,14 +209,14 @@ abstract class SecretRoom {
     // ---- positions ------------------------------------------------------------------------
 
     final Block block(int side, int toDoor, int y) {
-        return world.getBlockAt(room.origin.getBlockX() + Room.SIZE / 2 - door.dz * side + door.dx * toDoor,
-                room.origin.getBlockY() + y, room.origin.getBlockZ() + Room.SIZE / 2 + door.dx * side + door.dz * toDoor);
+        return world.getBlockAt(room.origin.getBlockX() + midX - door.dz * side + door.dx * toDoor,
+                room.origin.getBlockY() + midY + y, room.origin.getBlockZ() + midZ + door.dx * side + door.dz * toDoor);
     }
 
     /** A point of the room, looking at the door. */
     final Location spot(double side, double toDoor, double y) {
-        Location at = room.origin.clone().add(Room.SIZE / 2 + 0.5 - door.dz * side + door.dx * toDoor, y,
-                Room.SIZE / 2 + 0.5 + door.dx * side + door.dz * toDoor);
+        Location at = room.origin.clone().add(midX + 0.5 - door.dz * side + door.dx * toDoor, midY + y,
+                midZ + 0.5 + door.dx * side + door.dz * toDoor);
         at.setYaw((float) Math.toDegrees(Math.atan2(-door.dx, door.dz)));
         at.setPitch(0);
         return at;

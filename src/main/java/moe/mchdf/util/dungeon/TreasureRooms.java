@@ -11,6 +11,7 @@ import org.bukkit.Material;
 import org.bukkit.Particle;
 import org.bukkit.Sound;
 import org.bukkit.World;
+import org.bukkit.block.Block;
 import org.bukkit.entity.Display;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Interaction;
@@ -69,7 +70,9 @@ final class TreasureRooms implements RoomHandler {
 
     private static final String STATE = "treasure:state";
     /** Row of the pedestals inside a room (room coordinates). */
-    private static final int ROW_Z = 10;
+    static final int ROW_Z = 10;
+    /** Where the silver drops, in front of the row. */
+    static final int SILVER_Z = 13;
 
     enum OfferType {
         /** Opens the power-up window; needs no confirmation and stays until the pick is made. */
@@ -195,25 +198,47 @@ final class TreasureRooms implements RoomHandler {
     public void built(DungeonRun run, Room room) {
         TreasureKind kind = TreasureKind.byId(room.kind);
         room.kind = kind.id;
+        // Where the template marked the kind's pedestals, it has made the room for them itself.
+        boolean marked = marked(room, kind) != null;
         World world = room.origin.getWorld();
         int ox = room.origin.getBlockX();
         int oy = room.origin.getBlockY();
         int oz = room.origin.getBlockZ();
-        if (world.getBlockAt(ox + 10, oy + 1, oz + ROW_Z).getType() == Material.CHEST) {
+        if (!marked && world.getBlockAt(ox + 10, oy + 1, oz + ROW_Z).getType() == Material.CHEST) {
             // The pedestals stand in for the plain chest of an unfurnished room.
             world.getBlockAt(ox + 10, oy + 1, oz + ROW_Z).setType(Material.AIR, false);
         }
         Material slab = kind == TreasureKind.CURSED ? Material.RED_NETHER_BRICK_SLAB : Material.SMOOTH_STONE_SLAB;
-        for (int x : slots(kind.pedestals)) {
-            world.getBlockAt(ox + x, oy + 1, oz + ROW_Z).setType(slab, false);
-            for (int y = 2; y <= 4; y++) {
-                world.getBlockAt(ox + x, oy + y, oz + ROW_Z).setType(Material.AIR, false);
+        for (Location at : places(room, kind)) {
+            Block base = at.getBlock();
+            base.setType(slab, false);
+            for (int up = 1; up <= 3 && !marked; up++) {
+                base.getRelative(0, up, 0).setType(Material.AIR, false);
             }
         }
     }
 
+    /** The places the template marked for this kind's pedestals, or null unless it marked all of them. */
+    private static @Nullable List<Location> marked(Room room, TreasureKind kind) {
+        List<Location> marked = room.spots.get(RoomSpot.of(kind));
+        return marked == null || marked.size() < kind.pedestals ? null : marked;
+    }
+
+    /** Where the room's pedestals stand, west to east (the middle of each one's foot). */
+    private static List<Location> places(Room room, TreasureKind kind) {
+        List<Location> marked = marked(room, kind);
+        if (marked != null) {
+            return marked;
+        }
+        List<Location> places = new ArrayList<>();
+        for (int x : slots(kind.pedestals)) {
+            places.add(room.origin.clone().add(x + 0.5, 1, ROW_Z + 0.5));
+        }
+        return places;
+    }
+
     /** The x positions of a row of pedestals, centred on the room. */
-    private static int[] slots(int count) {
+    static int[] slots(int count) {
         return switch (count) {
             case 1 -> new int[]{10};
             case 2 -> new int[]{8, 12};
@@ -267,7 +292,8 @@ final class TreasureRooms implements RoomHandler {
         if (!state.pile && !inside.isEmpty()) {
             // Dropped when the first player walks in, so it does not time out in an empty room.
             state.pile = true;
-            api.dropSilver(run, room, room.origin.clone().add(10.5, 1.1, ROW_Z + 3.5),
+            api.dropSilver(run, room, room.spot(RoomSpot.TREASURE_SILVER,
+                            room.origin.clone().add(10.5, 1, SILVER_Z + 0.5)).add(0, 0.1, 0),
                     Depth.silver(PILE_SILVER, run.depth), DungeonApi.SilverSource.TREASURE);
         }
         for (Player player : inside) {
@@ -386,9 +412,9 @@ final class TreasureRooms implements RoomHandler {
         if (kind == TreasureKind.STORAGE) {
             view.picksLeft = STORAGE_PICKS;
         }
-        int[] xs = slots(kind.pedestals);
-        for (int i = 0; i < offers.size() && i < xs.length; i++) {
-            spawn(room, view, player, xs[i], offers.get(i));
+        List<Location> places = places(room, kind);
+        for (int i = 0; i < offers.size() && i < places.size(); i++) {
+            spawn(room, view, player, places.get(i), offers.get(i));
         }
         api.info(player, kind.label + " · " + kind.hint);
         return view;
@@ -519,9 +545,9 @@ final class TreasureRooms implements RoomHandler {
 
     // ---- entities -----------------------------------------------------------------------
 
-    private void spawn(Room room, View view, Player player, int x, Offer offer) {
+    private void spawn(Room room, View view, Player player, Location place, Offer offer) {
         World world = room.origin.getWorld();
-        Location top = room.origin.clone().add(x + 0.5, 1.5, ROW_Z + 0.5);
+        Location top = place.clone().add(0, 0.5, 0);
         Pedestal pedestal = new Pedestal(view, offer);
         pedestal.item = world.spawn(top.clone().add(0, 0.75, 0), ItemDisplay.class, entity -> {
             entity.setVisibleByDefault(false);

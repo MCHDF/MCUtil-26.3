@@ -23,8 +23,6 @@ import java.util.Random;
  */
 final class RoomBuilder {
 
-    /** Marks a mob spawn point in a template; read when the room is placed, then removed. */
-    static final Material MARKER = Material.MAGENTA_WOOL;
     /**
      * Fills a doorway while its room is being fought. A full block: doors are placed without block updates, so
      * iron bars never joined up and left gaps a player could walk through.
@@ -201,23 +199,7 @@ final class RoomBuilder {
         if (template != null) {
             template.place(origin, false, StructureRotation.NONE, Mirror.NONE, 0, 1f, random);
             retheme(origin, templateLook, floor);
-            for (int x = 1; x < Room.SIZE - 1; x++) {
-                for (int y = 1; y < Room.HEIGHT - 1; y++) {
-                    for (int z = 1; z < Room.SIZE - 1; z++) {
-                        Block block = world.getBlockAt(origin.getBlockX() + x, origin.getBlockY() + y, origin.getBlockZ() + z);
-                        Material type = block.getType();
-                        RoomSpot spot = RoomSpot.of(type);
-                        if (type == MARKER) {
-                            block.setType(Material.AIR, false);
-                            room.markers.add(block.getLocation().add(0.5, 0, 0.5));
-                        } else if (spot != null) {
-                            block.setType(Material.AIR, false);
-                            // One of each: a second mark of the same kind is only removed.
-                            room.spots.putIfAbsent(spot, block.getLocation().add(0.5, 0, 0.5));
-                        }
-                    }
-                }
-            }
+            readMarks(room);
         } else {
             shell(origin, theme);
             if (room.type == RoomType.COMBAT) {
@@ -232,6 +214,103 @@ final class RoomBuilder {
         for (Dir dir : Dir.values()) {
             Material fill = !room.doors.contains(dir) ? theme[0] : room.hidden.contains(dir) ? theme[2] : Material.AIR;
             fillDoor(room, dir, fill);
+        }
+    }
+
+    /** Takes the marks of the room's type out of the freshly placed template and notes where they stood. */
+    private static void readMarks(Room room) {
+        Location origin = room.origin;
+        for (int x = 1; x < Room.SIZE - 1; x++) {
+            for (int z = 1; z < Room.SIZE - 1; z++) {
+                // The bottom of the stack of marks we are in; everything in it means that place.
+                int base = 0;
+                for (int y = 1; y < Room.HEIGHT - 1; y++) {
+                    Block block = origin.getWorld().getBlockAt(origin.getBlockX() + x, origin.getBlockY() + y,
+                            origin.getBlockZ() + z);
+                    RoomSpot spot = RoomSpot.of(room.type, block.getType());
+                    if (spot == null) {
+                        base = 0;
+                        continue;
+                    }
+                    if (base == 0) {
+                        base = y;
+                    }
+                    block.setType(Material.AIR, false);
+                    Location at = origin.clone().add(x + 0.5, base, z + 0.5);
+                    if (spot == RoomSpot.MOBS) {
+                        room.markers.add(at);
+                        continue;
+                    }
+                    java.util.List<Location> marked = room.spots.computeIfAbsent(spot, key -> new java.util.ArrayList<>());
+                    if (marked.size() < spot.count) {
+                        marked.add(at);
+                    }
+                }
+            }
+        }
+    }
+
+    /** How many of each mark of that room type stand in the box. */
+    static java.util.Map<RoomSpot, Integer> countMarks(Location origin, RoomType type) {
+        java.util.Map<RoomSpot, Integer> counts = new java.util.EnumMap<>(RoomSpot.class);
+        for (int x = 1; x < Room.SIZE - 1; x++) {
+            for (int y = 1; y < Room.HEIGHT - 1; y++) {
+                for (int z = 1; z < Room.SIZE - 1; z++) {
+                    RoomSpot spot = RoomSpot.of(type, origin.getWorld().getBlockAt(origin.getBlockX() + x,
+                            origin.getBlockY() + y, origin.getBlockZ() + z).getType());
+                    if (spot != null) {
+                        counts.merge(spot, 1, Integer::sum);
+                    }
+                }
+            }
+        }
+        return counts;
+    }
+
+    /** Puts the built-in places of a room type down as marks, to be moved; those that share a block are stacked. */
+    private static void placeMarks(Location origin, RoomType type) {
+        int middle = Room.SIZE / 2;
+        if (type == RoomType.COMBAT || type == RoomType.BOSS) {
+            for (int[] marker : DEFAULT_MARKERS) {
+                placeMark(origin, RoomSpot.MOBS, marker[0], marker[1]);
+            }
+        }
+        switch (type) {
+            case START -> placeMark(origin, RoomSpot.PLAYER, middle, middle);
+            case BOSS -> {
+                placeMark(origin, RoomSpot.BOSS, middle, middle);
+                placeMark(origin, RoomSpot.EXIT, middle, middle);
+                placeMark(origin, RoomSpot.ALTAR, middle, middle - (int) BossModule.ALTAR_OFFSET);
+            }
+            case TREASURE -> {
+                for (TreasureKind kind : TreasureKind.values()) {
+                    for (int x : TreasureRooms.slots(kind.pedestals)) {
+                        placeMark(origin, RoomSpot.of(kind), x, TreasureRooms.ROW_Z);
+                    }
+                }
+                placeMark(origin, RoomSpot.TREASURE_SILVER, middle, TreasureRooms.SILVER_Z);
+            }
+            case SECRET -> {
+                for (SecretKind kind : SecretKind.values()) {
+                    placeMark(origin, RoomSpot.of(kind), middle, middle);
+                }
+            }
+            // Where the merchant stands depends on the doors.
+            case SHOP, COMBAT -> {
+            }
+        }
+    }
+
+    private static void placeMark(Location origin, @Nullable RoomSpot spot, int x, int z) {
+        if (spot == null) {
+            return;
+        }
+        for (int y = 1; y < Room.HEIGHT - 1; y++) {
+            Block block = origin.getWorld().getBlockAt(origin.getBlockX() + x, origin.getBlockY() + y, origin.getBlockZ() + z);
+            if (block.isEmpty()) {
+                block.setType(spot.marker, false);
+                return;
+            }
         }
     }
 
@@ -285,12 +364,11 @@ final class RoomBuilder {
     /**
      * Builds a room for an admin to look at and edit: the saved {@code template} (built in {@code templateLook})
      * in the look of {@code floor}, or the built-in room of that type and floor look. Unlike {@link #build}, the
-     * spawn markers stay in place as magenta wool (the built-in ones are put down too) and all four doors are
+     * marks ({@link RoomSpot}) stay in place as wool (the built-in places are put down too) and all four doors are
      * open, so the box can be saved again as a template (in the look of {@code floor}).
      */
     static void preview(Location origin, RoomType type, int floor, @Nullable Structure template, int templateLook,
                         Random random) {
-        World world = origin.getWorld();
         Room room = new Room(0, 0);
         room.origin = origin;
         if (template != null) {
@@ -302,24 +380,7 @@ final class RoomBuilder {
             if (type == RoomType.COMBAT) {
                 obstacles(origin, theme[0], random.nextInt(4));
             }
-            if (type == RoomType.COMBAT || type == RoomType.BOSS) {
-                for (int[] marker : DEFAULT_MARKERS) {
-                    world.getBlockAt(origin.getBlockX() + marker[0], origin.getBlockY() + 1, origin.getBlockZ() + marker[1])
-                            .setType(MARKER, false);
-                }
-            }
-            // The built-in places as marks, to be moved. The exit lodestone is left unmarked: by default it
-            // stands where the boss rises, and one block holds one mark.
-            int middle = Room.SIZE / 2;
-            if (type == RoomType.START) {
-                world.getBlockAt(origin.getBlockX() + middle, origin.getBlockY() + 1, origin.getBlockZ() + middle)
-                        .setType(RoomSpot.PLAYER.marker, false);
-            } else if (type == RoomType.BOSS) {
-                world.getBlockAt(origin.getBlockX() + middle, origin.getBlockY() + 1, origin.getBlockZ() + middle)
-                        .setType(RoomSpot.BOSS.marker, false);
-                world.getBlockAt(origin.getBlockX() + middle, origin.getBlockY() + 1,
-                        origin.getBlockZ() + middle - (int) BossModule.ALTAR_OFFSET).setType(RoomSpot.ALTAR.marker, false);
-            }
+            placeMarks(origin, type);
         }
         for (Dir dir : Dir.values()) {
             fillDoor(room, dir, Material.AIR);

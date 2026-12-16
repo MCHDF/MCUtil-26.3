@@ -81,9 +81,9 @@ final class ShopModule implements DungeonModule, Listener {
         if (room.origin == null) {
             return;
         }
-        Location marked = room.spots.get(RoomSpot.MERCHANT);
+        Location marked = room.marked(RoomSpot.MERCHANT);
         if (marked != null) {
-            spawnMerchant(room, room.facingMiddle(marked.clone()));
+            spawnMerchant(room, room.facingMiddle(marked));
             return;
         }
         Dir side = null;

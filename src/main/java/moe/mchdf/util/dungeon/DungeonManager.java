@@ -1475,7 +1475,7 @@ public final class DungeonManager implements Listener, DungeonApi {
 
     /** The player spot the template marked, else two blocks inside the room's first open doorway, facing in. */
     private static Location entrance(Room room) {
-        if (room.spots.containsKey(RoomSpot.PLAYER)) {
+        if (room.marked(RoomSpot.PLAYER) != null) {
             return room.arrival();
         }
         for (Dir dir : room.doors) {
@@ -2622,8 +2622,8 @@ public final class DungeonManager implements Listener, DungeonApi {
 
     /**
      * Builds a room of the given type around the admin, to look at and edit: the saved template {@code name},
-     * or with no name the built-in room in the look of {@code floor}. Spawn markers are left in as magenta wool,
-     * so saving the box again (under the same name to replace it) keeps them.
+     * or with no name the built-in room in the look of {@code floor}. The marks ({@link RoomSpot}) are left in as
+     * wool, so saving the box again (under the same name to replace it) keeps them.
      */
     public void previewTemplate(Player player, String typeWord, @Nullable String name, int floor) {
         RoomType type = RoomType.byWord(typeWord);
@@ -2649,7 +2649,8 @@ public final class DungeonManager implements Listener, DungeonApi {
         RoomBuilder.preview(templateOrigin(player), type, floor, template == null ? null : template.structure(),
                 template == null ? floor : template.look(), random);
         String what = name == null ? type.word + " 방의 기본 모양(" + floor + "층)" : type.word + " 방 템플릿 '" + name + "'";
-        info(player, what + "을 지었어요. 자홍색 양털이 몹이 나오는 자리예요. 고친 뒤 방 가운데 바닥에 서서 "
+        String marks = String.join(", ", RoomSpot.of(type).stream().map(spot -> spot.color + " " + spot.label).toList());
+        info(player, what + "을 지었어요. 위치 표시 양털: " + marks + ". 고친 뒤 방 가운데 바닥에 서서 "
                 + "/던전 템플릿 저장 " + type.word + " " + (name == null ? "<이름>" : name) + "을 입력하면 "
                 + (name == null ? "새 템플릿으로 저장돼요." : "이 템플릿을 덮어써요.") + " 치우려면 /던전 템플릿 치우기");
     }
