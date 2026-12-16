@@ -114,8 +114,7 @@ abstract class BossFight {
     static final int AIM_LOCK = 8;
     /** One hit takes at most this share of max health. */
     static final double HIT_CAP = 0.1;
-    /** 그로기: the share of the boss's health that has to be dealt for the first one, and the growth after each. */
-    static final double STAGGER_SHARE = 0.15;
+    /** 그로기: how much more damage each one needs than the one before ({@link BossZone#staggerShare} is the first). */
     static final double STAGGER_GROWTH = 1.25;
     /** How long a 그로기 lasts (4 seconds) and the factor on damage taken meanwhile. */
     static final int GROGGY_TICKS = 80;
@@ -274,7 +273,7 @@ abstract class BossFight {
         double own = type.health / BossZone.health(type.zone);
         this.maxHealth = BossZone.health(healthZone) * own * (strong ? BossZone.STRONG_HEALTH : 1)
                 * Math.pow(BossZone.HEALTH_PER_FLOOR, healthFloor - 1)
-                * BossZone.runHealth(run.run) * BossZone.partyHealth(run.partySize);
+                * BossZone.depthHealth(depth) * BossZone.runHealth(run.run) * BossZone.partyHealth(run.partySize);
         this.health = maxHealth;
         this.baseAttack = BossZone.attack(here) * Math.pow(BossZone.ATTACK_PER_FLOOR, Depth.floorInZone(depth) - 1)
                 * BossZone.runAttack(run.run) * BossZone.partyAttack(run.partySize);
@@ -363,7 +362,8 @@ abstract class BossFight {
         freeze(true);
         anchor = body.getLocation();
         bar = BossBar.bossBar(barName(), 1f, barColor, BossBar.Overlay.PROGRESS);
-        Component subtitle = Component.text(strong ? "강한 기운이 느껴져요" : awakened ? "각성한 보스" : run.depth + "층 보스",
+        Component subtitle = Component.text(strong && awakened ? "강한 기운 · 각성한 보스" : strong ? "강한 기운이 느껴져요"
+                : awakened ? "각성한 보스" : run.depth + "층 보스",
                 strong ? NamedTextColor.LIGHT_PURPLE : NamedTextColor.GRAY);
         Title title = Title.title(Component.text(type.name, NamedTextColor.RED), subtitle,
                 Title.Times.times(Duration.ofMillis(300), Duration.ofMillis(2000), Duration.ofMillis(500)));
@@ -1482,8 +1482,8 @@ abstract class BossFight {
     }
 
     /**
-     * 그로기: damage piles up, and once {@link #STAGGER_SHARE} of the boss's health (more after each one) has
-     * been dealt, the boss reels: the running pattern is dropped, it stands dazed for {@link #GROGGY_TICKS}
+     * 그로기: damage piles up, and once {@link BossZone#staggerShare} of the boss's health (more after each one)
+     * has been dealt, the boss reels: the running pattern is dropped, it stands dazed for {@link #GROGGY_TICKS}
      * and takes {@link #GROGGY_TAKEN} times the damage meanwhile. Nothing piles up while it is stunned,
      * changing phase or not yet fighting.
      */
@@ -1493,7 +1493,7 @@ abstract class BossFight {
             return;
         }
         if (staggerNeed < 0) {
-            staggerNeed = maxHealth * STAGGER_SHARE;
+            staggerNeed = maxHealth * BossZone.staggerShare(run.depth);
         }
         stagger += amount;
         if (stagger < staggerNeed) {

@@ -1,5 +1,11 @@
 package moe.mchdf.util.dungeon;
 
+import net.kyori.adventure.key.Key;
+import net.kyori.adventure.sound.Sound;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextDecoration;
+import net.kyori.adventure.title.Title;
 import org.bukkit.Bukkit;
 import org.bukkit.NamespacedKey;
 import org.bukkit.damage.DamageSource;
@@ -26,6 +32,7 @@ import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.scheduler.BukkitTask;
 import org.jetbrains.annotations.Nullable;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashMap;
@@ -57,6 +64,10 @@ final class BossModule implements DungeonModule, Listener {
     /** Chance of a "강한 기운" boss from the next zone, and the first depth it can happen at. */
     static final double STRONG_CHANCE = 0.10;
     static final int STRONG_FROM_DEPTH = 2;
+    /** From this run (회차) on, floor bosses come from the abyss pool and every boss is awakened. */
+    static final int AWAKENED_FROM_RUN = 3;
+    /** Ticks after a run's first floor starts before the awakened warning title, so the floor title is read first. */
+    private static final int AWAKENED_WARNING_DELAY = 70;
     /** Power-up options at the reward altar: after an ordinary boss and after a strong one. */
     static final int OPTIONS = 3;
     static final int OPTIONS_STRONG = 4;
@@ -98,16 +109,24 @@ final class BossModule implements DungeonModule, Listener {
 
     /**
      * The boss of the next boss room of this entry. In order: a strong boss from the next zone (10% from
-     * D2), a boss of the depth's zone not met yet, an awakened form of one met before, a boss of a
-     * shallower zone not met yet; when all of that is used up the lists start over. Never the boss of the
-     * floor before.
+     * D2, never an abyss boss), a boss of the pool's zone not met yet, an awakened form of one met before,
+     * a boss of a shallower zone not met yet; when all of that is used up the lists start over. Never the
+     * boss of the floor before. The pool is the depth's zone, but the abyss pool belongs to runs from
+     * {@link #AWAKENED_FROM_RUN} on, whatever the depth: before that a depth of D9 or more still draws from
+     * the deep pool. From that run every boss comes awakened, so the awakened-again step is skipped and
+     * the history counts each boss as met once.
      */
     private BossType.Pick pick(DungeonRun run) {
         History history = histories.computeIfAbsent(run, key -> new History());
         Random random = api.random();
-        Depth.Zone zone = Depth.zone(Math.max(1, run.depth));
+        boolean abyss = awakenedRun(run);
+        Depth.Zone zone = abyss ? Depth.Zone.ABYSS : Depth.zone(Math.max(1, run.depth));
+        if (!abyss && zone == Depth.Zone.ABYSS) {
+            zone = Depth.Zone.DEEP;
+        }
         BossType.Pick pick = null;
-        if (run.depth >= STRONG_FROM_DEPTH && zone != Depth.Zone.ABYSS && random.nextDouble() < STRONG_CHANCE) {
+        if (run.depth >= STRONG_FROM_DEPTH && !abyss && zone.deeper() != Depth.Zone.ABYSS
+                && random.nextDouble() < STRONG_CHANCE) {
             BossType strong = any(random, unmet(history, BossType.pool(zone.deeper())));
             if (strong != null) {
                 pick = new BossType.Pick(strong, false, true);
@@ -127,7 +146,41 @@ final class BossModule implements DungeonModule, Listener {
         }
         history.last = pick.type();
         (pick.awakened() ? history.awakened : history.met).add(pick.type());
-        return pick;
+        return abyss && !pick.awakened() ? new BossType.Pick(pick.type(), true, pick.strong()) : pick;
+    }
+
+    /** Whether this run is one where the abyss pool is open and every boss is awakened. */
+    static boolean awakenedRun(DungeonRun run) {
+        return run.run >= AWAKENED_FROM_RUN;
+    }
+
+    @Override
+    public void onRunStart(DungeonRun run) {
+        if (!awakenedRun(run)) {
+            return;
+        }
+        String when = run.run == AWAKENED_FROM_RUN ? "이번 회차부터" : "이번 회차에도";
+        for (Player player : api.players(run)) {
+            player.sendMessage(Component.text("[경고] ", NamedTextColor.DARK_RED, TextDecoration.BOLD)
+                    .append(Component.text(when + " 모든 층 보스가 각성한 채로 나타나요. "
+                            + "심연의 보스가 깨어났고, 각성 페이즈가 하나 더 있으며 패턴이 두 개씩 이어져요.",
+                            NamedTextColor.RED).decoration(TextDecoration.BOLD, false)));
+        }
+        Bukkit.getScheduler().runTaskLater(api.plugin(), () -> {
+            for (Player player : api.players(run)) {
+                if (!player.isOnline() || api.run(player) != run) {
+                    continue;
+                }
+                player.showTitle(Title.title(
+                        Component.text("⚠ 각성의 회차 ⚠", NamedTextColor.DARK_RED, TextDecoration.BOLD),
+                        Component.text(when + " 모든 보스가 각성한 채로 나타나요", NamedTextColor.RED),
+                        Title.Times.times(Duration.ofMillis(250), Duration.ofSeconds(4), Duration.ofSeconds(1))));
+                player.playSound(Sound.sound(Key.key("entity.wither.spawn"), Sound.Source.MASTER, 0.7f, 0.8f),
+                        Sound.Emitter.self());
+                player.playSound(Sound.sound(Key.key("entity.elder_guardian.curse"), Sound.Source.MASTER, 0.8f, 0.7f),
+                        Sound.Emitter.self());
+            }
+        }, AWAKENED_WARNING_DELAY);
     }
 
     private @Nullable BossType.Pick ordinary(Random random, History history, Depth.Zone zone) {
@@ -137,7 +190,8 @@ final class BossModule implements DungeonModule, Listener {
         }
         List<BossType> back = new ArrayList<>();
         for (BossType type : history.met) {
-            if (!history.awakened.contains(type) && type != history.last) {
+            // In the abyss every boss is awakened already: an awakened rerun would just repeat one.
+            if (zone != Depth.Zone.ABYSS && !history.awakened.contains(type) && type != history.last) {
                 back.add(type);
             }
         }

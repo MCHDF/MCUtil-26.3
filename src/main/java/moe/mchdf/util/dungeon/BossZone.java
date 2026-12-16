@@ -25,6 +25,15 @@ final class BossZone {
     /** Health gained per floor inside a zone, and attack. */
     static final double HEALTH_PER_FLOOR = 1.08;
     static final double ATTACK_PER_FLOOR = 1.05;
+    /**
+     * Health gained per depth on top of the zone tables, as a share of the first floor's. It counts across
+     * zones and runs, so bosses keep up with the party's weapons and power-ups.
+     */
+    static final double HEALTH_PER_DEPTH = 0.15;
+    /** 그로기: the share of max health the first one takes on D1, and from {@link #STAGGER_FULL_DEPTH} on. */
+    static final double STAGGER_FIRST = 0.30;
+    static final double STAGGER_LAST = 0.45;
+    static final int STAGGER_FULL_DEPTH = 9;
     /** A "강한 기운" boss has this share of the next zone's health. */
     static final double STRONG_HEALTH = 0.85;
     /** An awakened boss gets one more phase from this fraction of health down. */
@@ -55,6 +64,16 @@ final class BossZone {
 
     static int enrage(Depth.Zone zone) {
         return ENRAGE[zone.ordinal()];
+    }
+
+    static double depthHealth(int depth) {
+        return 1 + HEALTH_PER_DEPTH * (Math.max(depth, 1) - 1);
+    }
+
+    /** The share of max health that has to be dealt for the first 그로기: 30% on D1, rising evenly to 45% on D9. */
+    static double staggerShare(int depth) {
+        double way = Math.clamp((depth - 1) / (double) (STAGGER_FULL_DEPTH - 1), 0, 1);
+        return STAGGER_FIRST + (STAGGER_LAST - STAGGER_FIRST) * way;
     }
 
     static double runHealth(int run) {

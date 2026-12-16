@@ -32,7 +32,7 @@ enum BossType {
     final String name;
     /** The zone whose pool the boss is in; its phase count comes from here. */
     final Depth.Zone zone;
-    /** Health in its home zone, before floor, run and party factors. */
+    /** Health in its home zone, before floor, depth, run and party factors. */
     final double health;
     final Function<BossFight.Spec, BossFight> factory;
 
