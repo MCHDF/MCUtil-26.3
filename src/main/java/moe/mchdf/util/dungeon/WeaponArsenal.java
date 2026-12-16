@@ -247,6 +247,9 @@ final class WeaponArsenal implements Services.Weapons {
         record.paid = Math.max(0, paid);
         place(player, spec);
         stance(player, spec);
+        if (Services.records != null) {
+            Services.records.weaponEquipped(player, spec.family.id, spec.tier());
+        }
     }
 
     /** Puts 근접 태세's damage-taken factor on the player when the weapon is a melee one, and takes it off otherwise. */

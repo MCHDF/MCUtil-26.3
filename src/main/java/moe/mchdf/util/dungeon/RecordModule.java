@@ -59,10 +59,15 @@ final class RecordModule implements DungeonModule, Services.Records {
     private record Fight(int depth, int run, int floor, String boss, boolean awakened, int partySize, long startedAt) {
     }
 
+    private record Held(String family, int tier) {
+    }
+
     private final DungeonApi api;
     private final RecordStore store;
     /** Keyed by the run itself: DungeonRun.id is a slot number and comes back for later entries. */
     private final Map<DungeonRun, Entry> entries = new IdentityHashMap<>();
+    /** The weapon each player in the dungeon last equipped, read when they leave. Main thread only. */
+    private final Map<UUID, Held> weapons = new HashMap<>();
     /** The skin URL last stored per player, so a skin is fetched only when it changed. */
     private final Map<UUID, String> skinUrls = new ConcurrentHashMap<>();
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5))
@@ -284,6 +289,11 @@ final class RecordModule implements DungeonModule, Services.Records {
         }
     }
 
+    @Override
+    public void weaponEquipped(Player player, String family, int tier) {
+        weapons.put(player.getUniqueId(), new Held(family, tier));
+    }
+
     /** Where a power-up came from, by the key of the pick that gave it ("shop" when there was no pick). */
     static String sourceOf(String key) {
         if (key.startsWith("power:floor:")) {
@@ -315,6 +325,8 @@ final class RecordModule implements DungeonModule, Services.Records {
 
     @Override
     public void onLeave(DungeonRun run, Player player, PlayerState state) {
+        // Taken out first so practice runs and unrecorded entries do not leave it behind.
+        Held held = weapons.remove(player.getUniqueId());
         Entry entry = entries.get(run);
         if (entry == null) {
             return;
@@ -329,16 +341,9 @@ final class RecordModule implements DungeonModule, Services.Records {
             case GAVE_UP -> "gave_up";
             case QUIT -> "quit";
         };
-        String weapon = null;
-        Integer tier = null;
-        try {
-            if (Services.weapons != null) {
-                weapon = Services.weapons.family(player);
-                tier = Services.weapons.current(player).tier();
-            }
-        } catch (RuntimeException e) {
-            // Without a readable weapon the row keeps NULL there.
-        }
+        // Not Services.weapons: the shop module has already forgotten the weapon by now (it answers a tier-1 sword).
+        String weapon = held == null ? null : held.family();
+        Integer tier = held == null ? null : held.tier();
         int runs = runsCleared(run);
         int downs = entry.downs.getOrDefault(player.getUniqueId(), 0);
         // Read after the core has added this exit's rewards (detach does that before onLeave).

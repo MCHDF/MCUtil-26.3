@@ -77,6 +77,12 @@ final class Services {
          * for one bought without a pick; combos are the player's active combo names in lower case.
          */
         void powerTaken(Player player, String powerId, String origin, Collection<String> combos);
+
+        /**
+         * The player now holds this weapon (starting weapon, purchase, treasure, practice menu). Kept so the
+         * exit row can name it: the weapon module forgets the player before the records module hears onLeave.
+         */
+        void weaponEquipped(Player player, String family, int tier);
     }
 
     /**
