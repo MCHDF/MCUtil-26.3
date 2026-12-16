@@ -14,6 +14,7 @@ import net.kyori.adventure.text.event.ClickEvent;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.title.Title;
 import org.bukkit.Bukkit;
+import org.bukkit.OfflinePlayer;
 import org.bukkit.Difficulty;
 import org.bukkit.GameMode;
 import org.bukkit.GameRules;
@@ -820,23 +821,41 @@ public final class DungeonManager implements Listener, DungeonApi {
         }
     }
 
-    /** Leaves the party; when the leader leaves, the party is dissolved. */
+    /**
+     * Leaves the party (also on quitting). When the leader leaves, the next member in join order takes over;
+     * the party only dissolves when one person would be left.
+     */
     public void leaveParty(Player player) {
-        UUID leader = partyOf.get(player.getUniqueId());
+        UUID id = player.getUniqueId();
+        UUID leader = partyOf.get(id);
         if (leader == null) {
             error(player, "파티에 들어 있지 않아요.");
             return;
         }
         List<UUID> members = parties.get(leader);
-        if (leader.equals(player.getUniqueId()) || members.size() <= 2) {
+        if (members.size() <= 2) {
             partyMessage(members, "파티가 해산됐어요.");
             members.forEach(partyOf::remove);
             parties.remove(leader);
-        } else {
-            partyMessage(members, player.getName() + "님이 파티에서 나갔어요.");
-            members.remove(player.getUniqueId());
-            partyOf.remove(player.getUniqueId());
+            invites.values().removeIf(leader::equals);
+            return;
         }
+        partyMessage(members, player.getName() + "님이 파티에서 나갔어요.");
+        members.remove(id);
+        partyOf.remove(id);
+        if (!leader.equals(id)) {
+            return;
+        }
+        // Hand the party to the next member; invites the old leader sent lapse with them.
+        UUID next = members.getFirst();
+        parties.remove(leader);
+        parties.put(next, members);
+        for (UUID member : members) {
+            partyOf.put(member, next);
+        }
+        invites.values().removeIf(leader::equals);
+        OfflinePlayer heir = Bukkit.getOfflinePlayer(next);
+        partyMessage(members, heir.getName() + "님이 새 파티장이 됐어요.");
     }
 
     /**
