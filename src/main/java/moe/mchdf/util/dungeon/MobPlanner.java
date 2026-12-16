@@ -44,6 +44,11 @@ final class MobPlanner {
     private static final int[] GRADE_WEIGHTS = {4, 11, 18};
     /** The part of a room's silver its mobs drop; the rest lies in the middle when the room is cleared. */
     static final double MOB_SILVER_SHARE = 0.75;
+    /**
+     * What the mobs drop grows by this much of its D1 amount a floor, on top of the 15% prices grow by too:
+     * as fast as the waves ({@link #DEPTH_BUDGET}), so deeper floors leave more to spend.
+     */
+    static final double MOB_SILVER_GROWTH = 0.10;
     /** Silver per threat point (before the depth factor) of a rewarded mob spawned outside a planned wave. */
     static final double LOOSE_SILVER_PER_THREAT = 0.5;
 
@@ -282,7 +287,7 @@ final class MobPlanner {
 
     // ---- silver -------------------------------------------------------------------------
 
-    /** The room's silver for one player: its grade's part of the floor's combat share. */
+    /** The room's silver for one player, before the mobs' own growth: its grade's part of the floor's combat share. */
     static int roomSilver(DungeonRun run, Room room) {
         int weights = 0;
         for (Room other : run.rooms) {
@@ -297,11 +302,16 @@ final class MobPlanner {
         return (int) Math.round(FLOOR_COMBAT_SILVER * Depth.scale(run.depth) * weight / weights);
     }
 
+    /** The factor on the mobs' part of a room's silver at a depth, over the price factor: 1 at D1. */
+    static double mobSilverGrowth(int depth) {
+        return 1 + MOB_SILVER_GROWTH * (Math.max(depth, 1) - 1);
+    }
+
     /** Gives every planned mob its part of the room's mob silver by threat; what rounding leaves goes to the pool. */
     private static void splitSilver(MobFight fight, DungeonRun run, Room room) {
         int total = roomSilver(run, room);
-        int mobPart = (int) Math.round(total * MOB_SILVER_SHARE);
-        fight.clearSilver = total - mobPart;
+        fight.clearSilver = total - (int) Math.round(total * MOB_SILVER_SHARE);
+        int mobPart = (int) Math.round(total * MOB_SILVER_SHARE * mobSilverGrowth(run.depth));
         int weights = 0;
         for (List<MobFight.Planned> wave : fight.waves) {
             for (MobFight.Planned mob : wave) {
