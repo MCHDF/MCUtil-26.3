@@ -1485,11 +1485,11 @@ abstract class BossFight {
      * 그로기: damage piles up, and once {@link BossZone#staggerShare} of the boss's health (more after each one)
      * has been dealt, the boss reels: the running pattern is dropped, it stands dazed for {@link #GROGGY_TICKS}
      * and takes {@link #GROGGY_TAKEN} times the damage meanwhile. Nothing piles up while it is stunned,
-     * changing phase or not yet fighting.
+     * changing phase, not yet fighting, or in the awakened phase (which has no 그로기 at all).
      */
     private void addStagger(double amount) {
         if (amount <= 0 || state == State.STUNNED || state == State.PHASE_CHANGE || state == State.INTRO
-                || state == State.DYING || state == State.DONE) {
+                || state == State.DYING || state == State.DONE || (awakened && lastPhase())) {
             return;
         }
         if (staggerNeed < 0) {
@@ -1575,6 +1575,8 @@ abstract class BossFight {
             // Awakening restores a good part of the pool: the fight is far from over.
             health = Math.min(maxHealth, health + maxHealth
                     * (BossZone.AWAKENED_HEAL_MIN + random.nextDouble() * (BossZone.AWAKENED_HEAL_MAX - BossZone.AWAKENED_HEAL_MIN)));
+            // No 그로기 in the awakened phase: drop the gauge so the bar stops showing it.
+            stagger = 0;
             world.playSound(at, Sound.ENTITY_WITHER_SPAWN, 0.6f, 1.4f);
             world.spawnParticle(Particle.HEART, at.clone().add(0, body.getHeight(), 0), 8, 0.8, 0.4, 0.8, 0);
             for (LivingEntity mob : bodies) {
