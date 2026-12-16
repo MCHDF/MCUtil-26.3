@@ -216,7 +216,7 @@ final class WeaponSpec implements Services.WeaponOffer {
                     + number(family.attackSpeed) + " · 충성 III";
             case BOW -> "화살 피해 ×" + number(rangedFactor()) + " (약 " + number(power()) + ")";
             case RESONANCE -> "음파 피해 " + number(power()) + " · 충전 " + number(family.chargeTicks(tier) / 20.0)
-                    + "초 · 사거리 " + number(WeaponResonance.RANGE);
+                    + "초 · 사거리 " + number(WeaponResonance.BASE_RANGE);
         };
         lore.add(line(numbers, NamedTextColor.WHITE));
         if (family.melee()) {

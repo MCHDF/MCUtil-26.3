@@ -54,12 +54,17 @@ import java.util.UUID;
  */
 final class WeaponResonance {
 
-    static final double RANGE = 50;
+    /** The wave's length before power-ups, and the most 멀리 울림 can stretch it to. */
+    static final double BASE_RANGE = 9;
+    static final double MAX_RANGE = 21;
     /** At most this many rings and sonic booms are drawn along a wave, however long it is. */
     private static final int MAX_RINGS = 10;
     private static final int MAX_BOOMS = 12;
     static final int ECHO_DELAY_TICKS = 10;
     static final double ECHO_FRACTION = 0.5;
+    /** Ticks of holding past a full charge until 과충전 reaches its whole bonus. */
+    static final int OVERCHARGE_TICKS = 10;
+    private static final Color OVERCHARGE_GLOW = Color.fromRGB(0xF4F7FF);
     /** The shortest charge, however fast the player: 0.75 seconds. */
     static final int MIN_CHARGE_TICKS = 15;
     /** How far outside a mob's box the wave still catches it. */
@@ -67,6 +72,11 @@ final class WeaponResonance {
     private static final int MAX_TARGETS = 16;
 
     private static final int ORBS = 5;
+    /** Size of the circling shards: when the charge starts, just before it is full, once full, and fully overcharged. */
+    private static final float ORB_START = 0.15f;
+    private static final float ORB_CHARGED = 0.26f;
+    private static final float ORB_READY = 0.32f;
+    private static final float ORB_OVERCHARGED = 0.47f;
     private static final double ORBIT_AHEAD = 1.1;
     private static final double ORBIT_DROP = 0.2;
     private static final Color WAVE_GLOW = Color.fromRGB(0x29DFEB);
@@ -80,6 +90,8 @@ final class WeaponResonance {
         final List<ItemDisplay> orbs = new ArrayList<>();
         double spin;
         boolean ready;
+        /** 과충전 reached its whole bonus; the cue has played. */
+        boolean full;
     }
 
     private final DungeonApi api;
@@ -104,13 +116,29 @@ final class WeaponResonance {
 
     /**
      * Ticks this player must charge this cannon: the tier's time, shortened by the player's attack speed
-     * (날랜 손, 광전사, 빠른 손 card) as it speeds a melee swing, never below {@link #MIN_CHARGE_TICKS}.
+     * (광전사, 빠른 손 card, 서두름의 가호; not 날랜 손, which is melee only), never below {@link #MIN_CHARGE_TICKS}.
      */
+    /** The wave's length with {@code bonus} blocks added: {@link #BASE_RANGE}, at most {@link #MAX_RANGE}. */
+    static double range(double bonus) {
+        return Math.clamp(BASE_RANGE + bonus, BASE_RANGE, MAX_RANGE);
+    }
+
     private int chargeTicks(Player player, WeaponSpec spec) {
         PlayerState state = api.state(player);
         double speed = state == null ? 0 : Math.max(-0.5, state.stats.raw(Stats.Stat.ATTACK_SPEED));
         int ticks = (int) Math.round(spec.family.chargeTicks(spec.tier) / (1 + speed));
         return Math.max(MIN_CHARGE_TICKS, ticks);
+    }
+
+    /** The most this player's shot gains from 과충전 (0 without the power-up). */
+    private double overchargeBonus(Player player) {
+        PlayerState state = api.state(player);
+        return state == null ? 0 : Math.max(0, state.stats.raw(Stats.Stat.OVERCHARGE));
+    }
+
+    /** How far into 과충전 a hold of {@code held} ticks is, 0 to 1. */
+    private static double overchargeShare(int held, int need) {
+        return Math.clamp((double) (held - need) / OVERCHARGE_TICKS, 0, 1);
     }
 
     private static @Nullable WeaponSpec cannon(@Nullable ItemStack item) {
@@ -157,7 +185,7 @@ final class WeaponResonance {
         Charge charge = new Charge();
         Location center = orbitCenter(player);
         for (int i = 0; i < ORBS; i++) {
-            charge.orbs.add(DisplayFx.orb(center, Material.ECHO_SHARD, 0.2f, null, 2));
+            charge.orbs.add(DisplayFx.orb(center, Material.ECHO_SHARD, ORB_START, null, 2));
         }
         charges.put(player.getUniqueId(), charge);
         float pitch = (float) Math.clamp(1.0 * WeaponFamily.RESONANCE.chargeTicks(1) / chargeTicks(player, spec), 1, 2);
@@ -186,7 +214,7 @@ final class WeaponResonance {
         if (!charge.ready && used >= need) {
             charge.ready = true;
             for (ItemDisplay orb : charge.orbs) {
-                DisplayFx.reshape(orb, 0.42f, WAVE_GLOW, 3);
+                DisplayFx.reshape(orb, ORB_READY, WAVE_GLOW, 3);
             }
             world.playSound(center, Sound.BLOCK_AMETHYST_BLOCK_RESONATE, 1f, 1.6f);
             world.playSound(center, Sound.BLOCK_AMETHYST_CLUSTER_BREAK, 0.7f, 1.8f);
@@ -194,16 +222,44 @@ final class WeaponResonance {
         } else if (!charge.ready) {
             if (used % 3 == 0) {
                 for (ItemDisplay orb : charge.orbs) {
-                    DisplayFx.reshape(orb, (float) (0.2 + 0.15 * progress), null, 3);
+                    DisplayFx.reshape(orb, (float) (ORB_START + (ORB_CHARGED - ORB_START) * progress), null, 3);
                 }
             }
             if (used % 5 == 0) {
                 world.playSound(center, Sound.BLOCK_AMETHYST_BLOCK_CHIME, 0.5f, (float) (0.7 + progress));
             }
-        } else if (used % 4 == 0) {
-            world.spawnParticle(Particle.SCULK_CHARGE_POP, center, 2, 0.15, 0.15, 0.15, 0.01);
+        } else {
+            double bonus = overchargeBonus(player);
+            if (bonus > 0 && !charge.full) {
+                double share = overchargeShare(used, need);
+                charge.spin += 0.3 * share;
+                if (used % 2 == 0) {
+                    for (ItemDisplay orb : charge.orbs) {
+                        DisplayFx.reshape(orb, (float) (ORB_READY + (ORB_OVERCHARGED - ORB_READY) * share), share >= 1 ? OVERCHARGE_GLOW : WAVE_GLOW, 2);
+                    }
+                    world.playSound(center, Sound.BLOCK_AMETHYST_BLOCK_CHIME, 0.5f, (float) (1.2 + 0.8 * share));
+                }
+                if (share >= 1) {
+                    charge.full = true;
+                    world.playSound(center, Sound.BLOCK_BEACON_POWER_SELECT, 0.6f, 1.8f);
+                    world.playSound(center, Sound.BLOCK_AMETHYST_BLOCK_RESONATE, 1f, 2f);
+                    world.spawnParticle(Particle.END_ROD, center, 12, 0.2, 0.2, 0.2, 0.05);
+                }
+            } else if (used % 4 == 0) {
+                world.spawnParticle(bonus > 0 ? Particle.END_ROD : Particle.SCULK_CHARGE_POP, center,
+                        2, 0.15, 0.15, 0.15, 0.01);
+            }
+            if (bonus > 0) {
+                player.sendActionBar(overchargeGauge(bonus * overchargeShare(used, need)));
+                return;
+            }
         }
         player.sendActionBar(gauge(progress));
+    }
+
+    private static Component overchargeGauge(double gained) {
+        return Component.text("과충전 +" + PowerType.percent(gained), NamedTextColor.LIGHT_PURPLE)
+                .append(Component.text(" · 떼면 발사", NamedTextColor.AQUA));
     }
 
     private static Component gauge(double progress) {
@@ -248,14 +304,16 @@ final class WeaponResonance {
         DungeonRun run = api.run(player);
         boolean able = run != null && !api.isDown(player)
                 && (Services.powerUps == null || !Services.powerUps.choosing(player));
-        if (!able || event.getTicksHeldFor() < chargeTicks(player, spec)) {
+        int need = chargeTicks(player, spec);
+        if (!able || event.getTicksHeldFor() < need) {
             cancel(player);
             return;
         }
         Charge charge = charges.remove(player.getUniqueId());
         List<ItemDisplay> orbs = charge == null ? List.of() : charge.orbs;
         player.sendActionBar(Component.empty());
-        fire(player, run, spec, orbs);
+        double share = overchargeShare(event.getTicksHeldFor(), need);
+        fire(player, run, spec, orbs, 1 + overchargeBonus(player) * share, share);
     }
 
     /** A straight line from the eyes, cut short by the first wall. */
@@ -270,11 +328,18 @@ final class WeaponResonance {
         }
     }
 
-    private void fire(Player player, DungeonRun run, WeaponSpec spec, List<ItemDisplay> orbs) {
+    /**
+     * Sends the wave and, after {@link #ECHO_DELAY_TICKS}, its echo. {@code boost} multiplies both (과충전);
+     * {@code overcharged} is how far into 과충전 the hold went, for the look.
+     */
+    private void fire(Player player, DungeonRun run, WeaponSpec spec, List<ItemDisplay> orbs, double boost,
+                      double overcharged) {
         Location eye = player.getEyeLocation();
         Vector direction = eye.getDirection().normalize();
-        RayTraceResult blocked = eye.getWorld().rayTraceBlocks(eye, direction, RANGE, FluidCollisionMode.NEVER, true);
-        double length = blocked == null ? RANGE : blocked.getHitPosition().distance(eye.toVector());
+        PlayerState state = api.state(player);
+        double range = range(state == null ? 0 : state.stats.raw(Stats.Stat.RESONANCE_RANGE));
+        RayTraceResult blocked = eye.getWorld().rayTraceBlocks(eye, direction, range, FluidCollisionMode.NEVER, true);
+        double length = blocked == null ? range : blocked.getHitPosition().distance(eye.toVector());
         Line line = new Line(eye.getWorld(), eye.toVector(), direction, Math.max(0.5, length),
                 blocked == null ? null : blocked.getHitBlock());
         if (line.wall() != null) {
@@ -287,16 +352,19 @@ final class WeaponResonance {
             index++;
         }
         waveFx(player, line, false);
-        hitAlong(player, run, spec, line, false);
+        if (boost > 1) {
+            overchargeFx(player, line, overcharged);
+        }
+        hitAlong(player, run, spec, line, false, boost);
         Bukkit.getScheduler().runTaskLater(api.plugin(), () -> {
             if (player.isOnline() && api.run(player) == run && !api.isDown(player)) {
                 waveFx(player, line, true);
-                hitAlong(player, run, spec, line, true);
+                hitAlong(player, run, spec, line, true, boost);
             }
         }, ECHO_DELAY_TICKS);
     }
 
-    private void hitAlong(Player player, DungeonRun run, WeaponSpec spec, Line line, boolean echo) {
+    private void hitAlong(Player player, DungeonRun run, WeaponSpec spec, Line line, boolean echo, double boost) {
         List<LivingEntity> targets = targets(run, line);
         if (targets.isEmpty()) {
             return;
@@ -313,7 +381,7 @@ final class WeaponResonance {
             arrow.getPersistentDataContainer().set(WeaponSpec.KEY, PersistentDataType.STRING, spec.encode());
             arrow.getPersistentDataContainer().set(DungeonKeys.RESONANCE, PersistentDataType.STRING, echo ? "echo" : "wave");
         });
-        double amount = spec.power() * (echo ? ECHO_FRACTION : 1);
+        double amount = spec.power() * (echo ? ECHO_FRACTION : 1) * boost;
         // A plain player attack through the arrow: not a projectile to the vanilla rules (endermen would dodge
         // it), and not sonic_boom, which witches shrug off. The melee checks also want the player as damager.
         DamageSource source = DamageSource.builder(DamageType.PLAYER_ATTACK).withDirectEntity(carrier)
@@ -396,6 +464,22 @@ final class WeaponResonance {
             Location at = player.getLocation();
             world.playSound(at, Sound.ENTITY_WARDEN_SONIC_BOOM, 1f, 1.3f);
             world.playSound(at, Sound.BLOCK_AMETHYST_BLOCK_RESONATE, 1f, 0.8f);
+        }
+    }
+
+    /** An overcharged shot: white rings burst out at the muzzle, more and wider the longer it was held. */
+    private static void overchargeFx(Player player, Line line, double share) {
+        int rings = share >= 1 ? 3 : share >= 0.5 ? 2 : 1;
+        for (int i = 0; i < rings; i++) {
+            double distance = Math.min(line.length(), 1 + i * 0.8);
+            DisplayFx.ring(line.at(distance), line.direction(), 0.9 + 0.5 * i + 0.4 * share, Material.END_ROD,
+                    8, 0.3f, i);
+        }
+        World world = line.world();
+        Location at = player.getLocation();
+        world.playSound(at, Sound.ENTITY_WARDEN_SONIC_BOOM, 0.8f, (float) (0.9 - 0.2 * share));
+        if (share >= 1) {
+            world.playSound(at, Sound.ITEM_TRIDENT_THUNDER, 0.5f, 1.6f);
         }
     }
 

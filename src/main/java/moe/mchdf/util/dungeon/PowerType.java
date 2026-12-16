@@ -25,7 +25,7 @@ enum PowerType {
     ECHO("echo", "메아리", Category.ATTACK, Rarity.MYSTIC, 2, null,
             "적중 시 20% 확률로 0.4초 뒤 같은 피해의 60%가 한 번 더 들어가요"),
     QUICK_HANDS("quick_hands", "날랜 손", Category.ATTACK, Rarity.COMMON, 4, null,
-            "근접 무기 공격 속도·공명포 충전 속도 +10%. 활에는 효과가 없어요"),
+            "근접 무기 공격 속도 +10%. 활·공명포에는 효과가 없어요"),
     LONG_REACH("long_reach", "긴 팔", Category.ATTACK, Rarity.COMMON, 3, null,
             "근접 공격 사거리 +0.5블록. 활·공명포에는 효과가 없어요"),
     ARCANE_SHOT("arcane_shot", "마력 사격", Category.ATTACK, Rarity.RARE, 2, null,
@@ -70,6 +70,10 @@ enum PowerType {
             "다 당긴 화살이 3갈래로 나가요(2개면 5갈래). 양옆 화살은 피해 50%"),
     RESONANT_BURST("resonant_burst", "공명 폭발", Category.WEAPON, Rarity.RARE, 2, "resonance",
             "잔향이 적에게 닿으면 그 자리에서 공명이 터져 반경 2.5 안 다른 적에게 무기 피해 35%(2개면 55%)"),
+    OVERCHARGE("overcharge", "과충전", Category.WEAPON, Rarity.COMMON, 4, "resonance",
+            "공명포가 다 찬 뒤에도 계속 모으면 0.5초에 걸쳐 피해가 최대 +25%까지 올라요. 잔향도 같이 세져요"),
+    SONIC_REACH("sonic_reach", "멀리 울림", Category.WEAPON, Rarity.COMMON, 4, "resonance",
+            "공명포 사거리 +3블록(기본 9블록, 최대 21블록)"),
     TIDAL("tidal", "해일", Category.WEAPON, Rarity.RARE, 1, "trident",
             "던진 삼지창이 닿은 자리에 반경 2.5 물보라. 무기 피해 50%에 구속 II 2초"),
 
@@ -139,6 +143,8 @@ enum PowerType {
     static final double BERSERK_ATTACK_SPEED = 0.15;
     static final double QUICK_ATTACK_SPEED = 0.10;
     static final double REACH_BLOCKS = 0.5;
+    static final double SONIC_REACH_BLOCKS = 3;
+    static final double OVERCHARGE_DAMAGE = 0.25;
     static final double ARCANE_CHANCE = 0.25;
     static final double ECHO_CHANCE = 0.20;
     static final double ECHO_FRACTION = 0.60;
@@ -203,7 +209,7 @@ enum PowerType {
         boolean bow = family.equals("bow");
         boolean resonance = family.equals("resonance");
         return switch (this) {
-            case QUICK_HANDS -> !bow;
+            case QUICK_HANDS -> !bow && !resonance;
             case LONG_REACH -> !bow && !resonance;
             case ARCANE_SHOT -> bow || resonance || family.equals("trident");
             default -> true;
@@ -244,6 +250,8 @@ enum PowerType {
             case AXE_SLAM -> "떨어지며 치면 충격파";
             case SPLIT_ARROW -> "화살이 " + (1 + 2 * n) + "갈래";
             case RESONANT_BURST -> "잔향이 닿은 자리에서 공명 폭발(무기 피해 " + percent(PowerEffects.burstFraction(n)) + ")";
+            case SONIC_REACH -> "공명포 사거리 " + number(WeaponResonance.range(SONIC_REACH_BLOCKS * n)) + "블록";
+            case OVERCHARGE -> "다 찬 뒤 더 모으면 피해 최대 +" + percent(OVERCHARGE_DAMAGE * n);
             case TIDAL -> "삼지창이 닿은 자리에 물보라";
             case WAR_CRY -> "주변 파티의 피해 +" + percent(WAR_CRY_DAMAGE * n);
             case GUARDIAN_BOND -> "파티원 피해의 15%를 대신 받기";
@@ -264,7 +272,7 @@ enum PowerType {
             case EXECUTIONER -> "체력 25% 이하인 적에게 더 아파요. 보스에게는 절반";
             case BERSERK -> "내 체력이 절반 이하면 피해 +25%, 공격 속도 +15%";
             case ECHO -> "적중하면 0.4초 뒤 같은 피해의 60%가 한 번 더 들어가요";
-            case QUICK_HANDS -> "근접 무기를 더 빨리 휘두르고 공명포를 더 빨리 모아요. 활에는 효과가 없어요";
+            case QUICK_HANDS -> "근접 무기를 더 빨리 휘둘러요. 활·공명포에는 효과가 없어요";
             case LONG_REACH -> "근접 공격이 더 멀리 닿아요. 활·공명포에는 효과가 없어요";
             case ARCANE_SHOT -> "원거리 무기가 맞히면 폭발·빙결·번개·출혈·약점 표식 중 하나가 터져요";
             case THICK_SKIN -> "고르는 순간 늘어난 만큼 회복해요";
@@ -283,6 +291,8 @@ enum PowerType {
             case AXE_SLAM -> "떨어지며 공격하면 반경 3 충격파가 터져요";
             case SPLIT_ARROW -> "다 당긴 화살이 여러 갈래로 나가요";
             case RESONANT_BURST -> "잔향이 적에게 닿으면 그 자리에서 공명이 터져 주변 적을 때려요";
+            case SONIC_REACH -> "공명포의 음파가 더 멀리 닿아요";
+            case OVERCHARGE -> "공명포를 다 모은 뒤 조금 더 버티면 한 방이 세져요";
             case TIDAL -> "삼지창이 닿은 자리에 물보라가 터져요";
             case WAR_CRY -> "나와 12블록 안 파티원의 피해가 늘어요";
             case GUARDIAN_BOND -> "8블록 안 파티원 피해의 15%를 대신 받고, 내가 받는 피해 -10%";
@@ -311,6 +321,8 @@ enum PowerType {
             case POISON_CLOUD -> "독 구름";
             case SPLIT_ARROW -> "화살";
             case RESONANT_BURST -> "공명 폭발";
+            case SONIC_REACH -> "공명포 사거리";
+            case OVERCHARGE -> "과충전";
             default -> null;
         };
     }
@@ -341,6 +353,8 @@ enum PowerType {
             case POISON_CLOUD -> PowerEffects.cloudSeconds(n) + "초";
             case SPLIT_ARROW -> (1 + 2 * n) + "갈래";
             case RESONANT_BURST -> percent(PowerEffects.burstFraction(n));
+            case SONIC_REACH -> number(WeaponResonance.range(SONIC_REACH_BLOCKS * n)) + "블록";
+            case OVERCHARGE -> "최대 +" + percent(OVERCHARGE_DAMAGE * n);
             default -> "";
         };
     }

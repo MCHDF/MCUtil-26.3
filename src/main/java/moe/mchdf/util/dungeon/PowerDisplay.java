@@ -180,6 +180,13 @@ final class PowerDisplay {
         if (ps.has(PowerType.LONG_REACH)) {
             parts.add("근접 사거리 +" + PowerType.number(PowerType.REACH_BLOCKS * ps.count(PowerType.LONG_REACH)));
         }
+        if (ps.has(PowerType.OVERCHARGE)) {
+            parts.add("과충전 최대 +" + PowerType.percent(PowerType.OVERCHARGE_DAMAGE * ps.count(PowerType.OVERCHARGE)));
+        }
+        if (ps.has(PowerType.SONIC_REACH)) {
+            parts.add("공명포 사거리 " + PowerType.number(WeaponResonance.range(
+                    PowerType.SONIC_REACH_BLOCKS * ps.count(PowerType.SONIC_REACH))));
+        }
         if (ps.has(PowerType.LIFESTEAL)) {
             parts.add("흡혈 " + PowerType.percent(PowerEffects.lifestealFraction(ps, false)));
         }

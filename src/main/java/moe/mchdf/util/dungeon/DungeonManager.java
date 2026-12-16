@@ -471,7 +471,8 @@ public final class DungeonManager implements Listener, DungeonApi {
         modify(player.getAttribute(Attribute.MOVEMENT_SPEED), SPEED_MODIFIER, Math.max(-0.9, state.stats.speed()),
                 AttributeModifier.Operation.ADD_SCALAR);
         modify(player.getAttribute(Attribute.ATTACK_SPEED), ATTACK_SPEED_MODIFIER,
-                Math.max(-0.9, state.stats.raw(Stats.Stat.ATTACK_SPEED)), AttributeModifier.Operation.ADD_SCALAR);
+                Math.max(-0.9, state.stats.raw(Stats.Stat.ATTACK_SPEED) + state.stats.raw(Stats.Stat.MELEE_ATTACK_SPEED)),
+                AttributeModifier.Operation.ADD_SCALAR);
         modify(player.getAttribute(Attribute.ENTITY_INTERACTION_RANGE), REACH_MODIFIER, state.stats.reach(),
                 AttributeModifier.Operation.ADD_NUMBER);
         if (!player.isDead() && player.getHealth() > maxHealth(player)) {
@@ -873,7 +874,19 @@ public final class DungeonManager implements Listener, DungeonApi {
                         ? "  (흡수 +" + PowerType.number(player.getAbsorptionAmount()) + ")" : "", NamedTextColor.YELLOW))));
         List<String> more = new ArrayList<>();
         addPercent(more, "이동 속도", stats.speed());
-        addPercent(more, "공격 속도", stats.raw(Stats.Stat.ATTACK_SPEED));
+        addPercent(more, "공격 속도", stats.raw(Stats.Stat.ATTACK_SPEED) + stats.raw(Stats.Stat.MELEE_ATTACK_SPEED));
+        if (stats.raw(Stats.Stat.MELEE_ATTACK_SPEED) != 0) {
+            // 날랜 손 speeds swings only, so the cannon's charge speed differs from the swing's.
+            addPercent(more, "공명포 충전 속도", stats.raw(Stats.Stat.ATTACK_SPEED));
+        }
+        double overcharge = stats.raw(Stats.Stat.OVERCHARGE);
+        if (overcharge > 0) {
+            more.add("공명포 과충전 최대 +" + PowerType.percent(overcharge));
+        }
+        double sonic = stats.raw(Stats.Stat.RESONANCE_RANGE);
+        if (sonic > 0) {
+            more.add("공명포 사거리 " + PowerType.number(WeaponResonance.range(sonic)) + "블록");
+        }
         if (stats.reach() > 0) {
             more.add("근접 사거리 +" + PowerType.number(stats.reach()) + "블록");
         }

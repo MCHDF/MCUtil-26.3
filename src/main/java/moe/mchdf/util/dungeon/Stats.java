@@ -26,8 +26,10 @@ final class Stats {
         TAKEN_MULT(true),
         /** Movement speed as a fraction of the base (0.07 = +7%, negative slows). The sum is capped at +30%. */
         SPEED(false),
-        /** Attack speed as a fraction of the base. */
+        /** Attack speed as a fraction of the base; also shortens the resonance cannon's charge. */
         ATTACK_SPEED(false),
+        /** Attack speed that only speeds melee swings, added to {@link #ATTACK_SPEED} for the swing. */
+        MELEE_ATTACK_SPEED(false),
         /** Blocks added to the reach of melee attacks (vanilla 3). The sum is capped at {@link #REACH_CAP}. */
         REACH(false),
         /** Flat max health (2 = one heart). The player's max health never goes below 10. */
@@ -46,6 +48,10 @@ final class Stats {
         DROP_MULT(true),
         /** Extra waves in combat rooms while any player in the room carries it. */
         EXTRA_WAVES(false),
+        /** The most a resonance cannon shot gains from holding past a full charge (0.25 = +25%). */
+        OVERCHARGE(false),
+        /** Blocks added to the resonance cannon's range; see {@link WeaponResonance#range(double)} for the cap. */
+        RESONANCE_RANGE(false),
         /** Raises the cap on {@link #DAMAGE} (0.3 = +30 percentage points over {@link #DAMAGE_CAP}). */
         DAMAGE_CAP_BONUS(false);
 
