@@ -14,12 +14,12 @@ import net.kyori.adventure.text.event.ClickEvent;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.title.Title;
 import org.bukkit.Bukkit;
-import org.bukkit.OfflinePlayer;
 import org.bukkit.Difficulty;
 import org.bukkit.GameMode;
 import org.bukkit.GameRules;
 import org.bukkit.Location;
 import org.bukkit.NamespacedKey;
+import org.bukkit.OfflinePlayer;
 import org.bukkit.Particle;
 import org.bukkit.World;
 import org.bukkit.WorldCreator;
@@ -837,7 +837,6 @@ public final class DungeonManager implements Listener, DungeonApi {
             partyMessage(members, "파티가 해산됐어요.");
             members.forEach(partyOf::remove);
             parties.remove(leader);
-            invites.values().removeIf(leader::equals);
             return;
         }
         partyMessage(members, player.getName() + "님이 파티에서 나갔어요.");
