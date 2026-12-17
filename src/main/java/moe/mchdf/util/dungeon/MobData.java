@@ -75,6 +75,8 @@ final class MobData {
     int shots;
     /** Server tick until which the mob catches its breath after an attack: its vanilla attack goals wait. */
     int recoverUntil;
+    /** Server tick from which that pause holds the mob; for an archer it starts some time after the shot. */
+    int recoverFrom;
     /** Vexes of a summoner. */
     final List<LivingEntity> vexes = new ArrayList<>();
     int vexTotal;

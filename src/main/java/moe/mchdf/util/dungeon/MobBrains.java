@@ -15,6 +15,9 @@ import org.bukkit.World;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
 import org.bukkit.attribute.AttributeModifier;
+import org.bukkit.entity.AbstractSkeleton;
+import org.bukkit.entity.Bogged;
+import org.bukkit.entity.Illusioner;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Mob;
 import org.bukkit.entity.Player;
@@ -75,6 +78,8 @@ final class MobBrains {
      */
     static final int MELEE_RECOVER_TICKS = 28;
     static final int RANGED_RECOVER_TICKS = 12;
+    /** An archer is held this long before its interval ends: goals only change every other tick. */
+    private static final int BOW_HOLD_LEAD = 4;
     private static final Particle.DustOptions PURPLE = new Particle.DustOptions(Color.fromRGB(0xA040E0), 1.1f);
 
     private final MobModule module;
@@ -110,6 +115,28 @@ final class MobBrains {
         if (!mob.getPersistentDataContainer().has(DungeonKeys.BOSS)) {
             Bukkit.getMobGoals().addGoal(mob, 0, new Recover(mob, data));
         }
+    }
+
+    /**
+     * Starts the pause after a shot. A vanilla bow goal forgets how long it has to wait when it stops, and
+     * draws at once when it starts again: holding an archer right after its shot would make it shoot faster.
+     * So it keeps its vanilla interval, moving about as usual, and is held just before it would draw again.
+     */
+    static void recoverFromShot(MobData data) {
+        int now = Bukkit.getCurrentTick();
+        int interval = bowInterval(data.entity);
+        data.recoverFrom = now + Math.max(0, interval - BOW_HOLD_LEAD);
+        data.recoverUntil = now + interval + RANGED_RECOVER_TICKS;
+    }
+
+    /** Ticks a vanilla archer waits after a shot before it draws again (normal difficulty), 0 for other mobs. */
+    private static int bowInterval(LivingEntity entity) {
+        return switch (entity) {
+            case Bogged ignored -> 70;
+            case AbstractSkeleton ignored -> 40;
+            case Illusioner ignored -> 20;
+            default -> 0;
+        };
     }
 
     // ---- the mob tick -------------------------------------------------------------------
@@ -418,15 +445,11 @@ final class MobBrains {
     // ---- moving away --------------------------------------------------------------------
 
     /**
-     * Walks away from the players: an archer when one comes within 3 blocks, a healer within 6, a bogged
-     * after every second arrow. While it runs the vanilla attack goals have no legs, so the mob does not
-     * shoot on the way.
-     */
-    /**
      * The pause after an attack, which slows the mobs' vanilla attacks down: while {@link MobData#recoverUntil}
      * has not passed this goal holds the mob's legs (it still looks at its target), so its melee or ranged attack goal stops. A melee
      * goal attacks at once when it starts again, so a pause of {@link #MELEE_RECOVER_TICKS} after a hit sets
-     * the time between hits; a ranged one draws again after it, so the pause adds to its interval.
+     * the time between hits; a ranged one starts its interval again after it. A bow goal forgets its interval
+     * when it stops, so an archer is only held once that has passed ({@link #recoverFromShot}).
      */
     private static final class Recover implements Goal<Mob> {
         private final GoalKey<Mob> key = GoalKey.of(Mob.class, RECOVER);
@@ -440,7 +463,8 @@ final class MobBrains {
 
         @Override
         public boolean shouldActivate() {
-            return data.alive() && Bukkit.getCurrentTick() < data.recoverUntil;
+            int now = Bukkit.getCurrentTick();
+            return data.alive() && now >= data.recoverFrom && now < data.recoverUntil;
         }
 
         @Override
@@ -464,6 +488,11 @@ final class MobBrains {
         }
     }
 
+    /**
+     * Walks away from the players: an archer when one comes within 3 blocks, a healer within 6, a bogged
+     * after every second arrow. While it runs the vanilla attack goals have no legs, so the mob does not
+     * shoot on the way.
+     */
     private final class Retreat implements Goal<Mob> {
         private final GoalKey<Mob> key = GoalKey.of(Mob.class, RETREAT);
         private final Mob mob;
@@ -539,6 +568,8 @@ final class MobBrains {
         @Override
         public void stop() {
             data.shots = 0;
+            // Walking off stopped the bow goal, which forgot its interval: wait out the rest of it here.
+            data.recoverFrom = 0;
             destination = null;
             nextCheck = Bukkit.getCurrentTick() + 20;
         }

@@ -825,7 +825,8 @@ final class MobModule implements DungeonModule, Listener, Services.MobSpawns {
         }
         MobData data = data(event.getDamager());
         if (data != null) {
-            data.recoverUntil = Bukkit.getCurrentTick() + MobBrains.MELEE_RECOVER_TICKS;
+            data.recoverFrom = Bukkit.getCurrentTick();
+            data.recoverUntil = data.recoverFrom + MobBrains.MELEE_RECOVER_TICKS;
         }
     }
 
@@ -838,7 +839,7 @@ final class MobModule implements DungeonModule, Listener, Services.MobSpawns {
         }
         MobData data = data(shooter);
         if (data != null) {
-            data.recoverUntil = Bukkit.getCurrentTick() + MobBrains.RANGED_RECOVER_TICKS;
+            MobBrains.recoverFromShot(data);
         }
     }
 
