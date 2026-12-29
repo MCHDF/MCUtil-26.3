@@ -11,6 +11,10 @@ run/
 *.iml
 out/
 
+# VS Code (bin/ is the Java extension's compile output)
+.vscode/
+bin/
+
 # OS
 .DS_Store
 Thumbs.db
