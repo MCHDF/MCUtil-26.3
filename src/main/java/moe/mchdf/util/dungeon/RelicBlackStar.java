@@ -26,8 +26,8 @@ final class RelicBlackStar extends RelicSkill {
     static final double THROW_SPEED = 20.7;
     static final double THROW_LIFT = 2.7;
     static final double THROW_GRAVITY = 29.16;
-    /** The star stops this high over the floor when it comes down, or before it would touch a block. */
-    static final double STOP_HEIGHT = 1.5;
+    /** The star stops this high over the floor when it comes down, or before it would touch a block; then it rises. */
+    static final double STOP_HEIGHT = 0.5;
     static final double HANG_HEIGHT = 1.9;
     private static final double WALL_GAP = 0.9;
     private static final int LONGEST_THROW = 40;

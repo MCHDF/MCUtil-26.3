@@ -67,24 +67,20 @@ final class RelicChargeHorn extends RelicSkill {
         cast.fx("dash", strength, length, DASH_TICKS / 20.0, start.getX(), start.getY(), start.getZ(), ahead.getX(), ahead.getZ());
         cast.sound(start, Sound.ITEM_GOAT_HORN_SOUND_0, 0.7, 1.5);
         Set<LivingEntity> struck = Collections.newSetFromMap(new IdentityHashMap<>());
+        cast.carry(DASH_TICKS, age -> start.toVector().add(ahead.clone().multiply(length * eased(age))), () -> {
+            Location end = start.clone().add(ahead.clone().multiply(length));
+            cast.fx("land", end.getX(), end.getY(), end.getZ());
+            cast.sound(end, Sound.ITEM_MACE_SMASH_GROUND, 0.6, 1.2);
+        });
         cast.every(age -> {
             double from = length * eased(age - 1);
             double to = length * eased(age);
-            player.setFallDistance(0);
-            if (age > DASH_TICKS) {
-                player.setVelocity(ahead.clone().multiply(0.15));
-                Location end = start.clone().add(ahead.clone().multiply(length));
-                cast.fx("land", end.getX(), end.getY(), end.getZ());
-                cast.sound(end, Sound.ITEM_MACE_SMASH_GROUND, 0.6, 1.2);
-                return false;
-            }
-            player.setVelocity(ahead.clone().multiply(to - from));
             Location here = start.clone().add(ahead.clone().multiply(to));
             cast.plain(Particle.CLOUD, here.clone().add(0, 0.6, 0), 4, 0.2, 0.01);
             for (double at = from; at <= to + 0.5; at += 1) {
                 strike(cast, start.clone().add(ahead.clone().multiply(Math.min(at, to))), ahead, struck);
             }
-            return true;
+            return age < DASH_TICKS;
         });
     }
 

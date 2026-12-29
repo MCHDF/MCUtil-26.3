@@ -24,8 +24,9 @@ final class ShopStock {
     /** Seeds the first roll and, with {@link #rerolls}, every reroll. */
     final long seed;
 
-    /** Slot 0 is of the family the player held when the stock was rolled; null once bought. */
+    /** Slot 0 is of the family the player held when the stock was rolled. */
     final WeaponSpec[] weapons = new WeaponSpec[WEAPONS];
+    final boolean[] weaponSold = new boolean[WEAPONS];
     int heal = HEAL_STOCK;
     /** Id of the random consumable, or null when there is none to sell. */
     @Nullable String consumable;

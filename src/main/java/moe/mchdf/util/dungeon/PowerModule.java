@@ -2,6 +2,7 @@ package moe.mchdf.util.dungeon;
 
 import io.papermc.paper.event.player.PlayerArmSwingEvent;
 import moe.mchdf.util.dungeon.Stats.Stat;
+import moe.mchdf.util.mod.Wire;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
@@ -320,6 +321,11 @@ final class PowerModule implements DungeonModule, Listener, Services.PowerUps {
                 case RARE, TRADE -> 1;
                 case MYSTIC -> 2;
             };
+        }
+
+        @Override
+        public Wire.Supply supply(Player player) {
+            return module.display.supply(player, type);
         }
     }
 

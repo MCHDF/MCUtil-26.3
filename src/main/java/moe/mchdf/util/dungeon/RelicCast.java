@@ -18,6 +18,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.function.Consumer;
+import java.util.function.IntFunction;
 
 /**
  * One use of a relic by a player with the mod: what still happens in the ticks after it, and who sees it. Players
@@ -41,6 +42,10 @@ final class RelicCast {
         }
     }
 
+    /** After a flight the player is drawn on for so long, by this share of what is left, until so near. */
+    private static final int SETTLE_TICKS = 7;
+    private static final double SETTLE_SHARE = 0.4;
+    private static final double SETTLED = 0.3;
     /** Players farther away than this are not told. */
     private static final double SIGHT = 64;
 
@@ -245,6 +250,32 @@ final class RelicCast {
             skills.hold.daze(mob, dazeTicks);
             RelicHold.body(mob).setVelocity(velocity);
         }
+    }
+
+    /**
+     * Carries the player along a way, one velocity a tick: {@code way} says where they are after 0 to {@code ticks}
+     * ticks. Their own game moves them, a little behind and now and then missing a step, so at the end they are
+     * drawn on to where the way leads. Then {@code landed}.
+     */
+    void carry(int ticks, IntFunction<Vector> way, Runnable landed) {
+        Vector end = way.apply(ticks);
+        every(age -> {
+            player.setFallDistance(0);
+            if (age <= ticks) {
+                player.setVelocity(way.apply(age).subtract(way.apply(age - 1)));
+                return true;
+            }
+            if (age == ticks + 1) {
+                landed.run();
+            }
+            Vector left = end.clone().subtract(player.getLocation().toVector());
+            if (age > ticks + SETTLE_TICKS || left.length() < SETTLED) {
+                player.setVelocity(new Vector());
+                return false;
+            }
+            player.setVelocity(left.multiply(SETTLE_SHARE));
+            return true;
+        });
     }
 
     // ---- the room -----------------------------------------------------------------------

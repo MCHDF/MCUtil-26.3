@@ -176,22 +176,16 @@ final class RelicChainHook extends RelicSkill {
         cast.after(flight, () -> {
             cast.fx("hit", wall.getX(), wall.getY(), wall.getZ());
             cast.sound(wall, Sound.BLOCK_CHAIN_PLACE, 1.2, 0.7);
-            Location from = player.getLocation();
-            cast.every(age -> {
-                player.setFallDistance(0);
-                if (age <= CATCH_TICKS) {
-                    return true;
-                }
-                int step = age - CATCH_TICKS;
-                if (step <= ticks) {
-                    player.setVelocity(along(from, to, (double) step / ticks, FLY_HOP)
-                            .subtract(along(from, to, (double) (step - 1) / ticks, FLY_HOP)));
-                } else if (step == ticks + 1) {
-                    player.setVelocity(new Vector(0, 0.1, 0));
+            cast.after(CATCH_TICKS, () -> {
+                Location from = player.getLocation();
+                cast.carry(ticks, step -> along(from, to, (double) step / ticks, FLY_HOP), () -> {
                     cast.fx("land", to.getX(), to.getY(), to.getZ());
                     cast.sound(to, Sound.BLOCK_CHAIN_BREAK, 1, 0.8);
-                }
-                return step < ticks + SOFT_LANDING_TICKS;
+                });
+                cast.every(age -> {
+                    player.setFallDistance(0);
+                    return age < ticks + SOFT_LANDING_TICKS;
+                });
             });
         });
     }
