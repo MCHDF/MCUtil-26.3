@@ -24,6 +24,7 @@ import org.bukkit.entity.Entity;
 import org.bukkit.entity.ItemDisplay;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
+import org.bukkit.entity.Projectile;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.scheduler.BukkitTask;
@@ -401,6 +402,12 @@ final class WeaponResonance {
         } finally {
             carrier.remove();
         }
+    }
+
+    /** How long before this arrow of the core the player let go: the echo's comes later. 0 for any other projectile. */
+    static int echoDelay(Projectile arrow) {
+        return "echo".equals(arrow.getPersistentDataContainer().get(DungeonKeys.RESONANCE, PersistentDataType.STRING))
+                ? ECHO_DELAY_TICKS : 0;
     }
 
     /** This entry's mobs the line passes through, nearest first. */

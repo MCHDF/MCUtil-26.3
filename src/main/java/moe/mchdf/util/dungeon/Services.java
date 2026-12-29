@@ -236,8 +236,8 @@ final class Services {
         /** Every relic's id (the practice room). */
         List<String> relicIds();
 
-        /** The relic as an item, for a menu icon. */
-        ItemStack relicIcon(String id);
+        /** The relic as an item, for the player's menu: what it says depends on whether they have the MCUtil mod. */
+        ItemStack relicIcon(Player player, String id);
 
         /** Puts the relic in the player's off hand, replacing what was there. */
         void equipRelic(Player player, String id);
@@ -256,9 +256,10 @@ final class Services {
 
     /**
      * A worn relic. {@code ready} is the server tick from which it can be used, {@code cooldown} how many ticks it
-     * rests after a use, {@code spent} whether it is used up for this room.
+     * rests after a use, {@code spent} whether it is used up for this room, {@code charge} of {@code chargeOf} how
+     * full it is (0 of 0 for a relic that does not fill).
      */
-    record RelicStatus(String id, String name, int ready, int cooldown, boolean spent) {
+    record RelicStatus(String id, String name, int ready, int cooldown, boolean spent, int charge, int chargeOf) {
     }
 
     // ---- weapons ------------------------------------------------------------------------
@@ -333,7 +334,14 @@ final class Services {
 
     // ---- mobs ---------------------------------------------------------------------------
 
+    /** A mob of a fight that has not begun, and where it may appear. */
+    record WaitingMob(EntityType type, boolean elite, Location at) {
+    }
+
     interface MobSpawns {
+        /** The first wave of a combat room nobody has fought in yet. The fight will begin with the same mobs. */
+        List<WaitingMob> waiting(DungeonRun run, Room room);
+
         /**
          * Spawns one ordinary mob from the depth's pool with the run's and party's multipliers, targeting the
          * nearest player, and adds it to {@link Room#mobs} when {@code counted}.

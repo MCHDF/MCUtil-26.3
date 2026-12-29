@@ -91,6 +91,8 @@ final class CorePractice implements Listener {
     private static final int BACK = 45;
     private static final int ACTION = 49;
     private static final int RELIC_ROW = 27;
+    /** Two rows, down to the one with the back arrow. */
+    private static final int RELIC_SLOTS = 18;
     private static final int AFFIX_ROW = 36;
 
     private final DungeonManager manager;
@@ -143,7 +145,7 @@ final class CorePractice implements Listener {
             case WEAPONS -> fillWeapons(inventory);
             case TRAITS -> fillTraits(inventory, choice(player));
             case POWERS -> fillPowers(inventory, player);
-            case ITEMS -> fillItems(inventory);
+            case ITEMS -> fillItems(inventory, player);
             case BOSSES -> fillBosses(inventory);
             case MOBS -> fillMobs(inventory, choice(player));
         }
@@ -240,7 +242,7 @@ final class CorePractice implements Listener {
         inventory.setItem(ACTION, icon(Material.FERMENTED_SPIDER_EYE, "파워업 모두 지우기", NamedTextColor.DARK_RED));
     }
 
-    private void fillItems(Inventory inventory) {
+    private void fillItems(Inventory inventory, Player player) {
         Services.Consumables consumables = Services.consumables;
         if (consumables != null) {
             List<String> ids = consumables.ids();
@@ -252,8 +254,8 @@ final class CorePractice implements Listener {
         Services.Treasures treasures = Services.treasures;
         if (treasures != null) {
             List<String> ids = treasures.relicIds();
-            for (int i = 0; i < Math.min(9, ids.size()); i++) {
-                inventory.setItem(RELIC_ROW + i, withHint(treasures.relicIcon(ids.get(i)), List.of("클릭: 왼손에 들기")));
+            for (int i = 0; i < Math.min(RELIC_SLOTS, ids.size()); i++) {
+                inventory.setItem(RELIC_ROW + i, withHint(treasures.relicIcon(player, ids.get(i)), List.of("클릭: 왼손에 들기")));
             }
         }
     }
@@ -518,7 +520,7 @@ final class CorePractice implements Listener {
             } else {
                 ding(player);
             }
-        } else if (slot < RELIC_ROW + 9) {
+        } else if (slot < RELIC_ROW + RELIC_SLOTS) {
             Services.Treasures treasures = Services.treasures;
             if (treasures == null || slot - RELIC_ROW >= treasures.relicIds().size()) {
                 return;

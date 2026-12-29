@@ -1,5 +1,6 @@
 package moe.mchdf.util.dungeon;
 
+import moe.mchdf.util.mod.ModLink;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.TextComponent;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -442,7 +443,7 @@ final class TreasureRooms implements RoomHandler {
         List<Offer> sides = new ArrayList<>();
         for (OfferType type : others.subList(0, 2)) {
             sides.add(switch (type) {
-                case RELIC -> relic(rollRelic(random, depth, RelicUse.held(player), null));
+                case RELIC -> relic(player, rollRelic(random, depth, player, null));
                 case CONSUMABLE -> {
                     ConsumableType consumable = module.items.roll(random, depth, Services.Consumables.Rarity.UNCOMMON,
                             Services.Consumables.Rarity.RARE, ConsumableType.REVIVE_LANTERN);
@@ -522,23 +523,26 @@ final class TreasureRooms implements RoomHandler {
     }
 
     private List<Offer> relics(Player player, Random random, int depth) {
-        RelicType first = rollRelic(random, depth, RelicUse.held(player), null);
-        RelicType second = rollRelic(random, depth, RelicUse.held(player), first);
-        return List.of(relic(first), relic(second));
+        RelicType first = rollRelic(random, depth, player, null);
+        RelicType second = rollRelic(random, depth, player, first);
+        return List.of(relic(player, first), relic(player, second));
     }
 
-    private static RelicType rollRelic(Random random, int depth, @Nullable RelicType held, @Nullable RelicType taken) {
+    /** A relic the player can use and does not hold yet, other than {@code taken}. Pedestals are each player's own. */
+    private static RelicType rollRelic(Random random, int depth, Player player, @Nullable RelicType taken) {
+        RelicType held = RelicUse.held(player);
+        boolean mod = ModLink.has(player);
         List<RelicType> pool = new ArrayList<>();
         for (RelicType type : RelicType.values()) {
-            if (type.minDepth <= depth && type != held && type != taken) {
+            if (type.minDepth <= depth && type != held && type != taken && (mod || !type.modOnly)) {
                 pool.add(type);
             }
         }
         return pool.get(random.nextInt(pool.size()));
     }
 
-    private static Offer relic(RelicType type) {
-        Offer offer = new Offer(OfferType.RELIC, type.item(), type.label, NamedTextColor.GOLD);
+    private static Offer relic(Player player, RelicType type) {
+        Offer offer = new Offer(OfferType.RELIC, type.item(ModLink.has(player)), type.label, NamedTextColor.GOLD);
         offer.relic = type;
         return offer;
     }
@@ -640,7 +644,7 @@ final class TreasureRooms implements RoomHandler {
             }
             case RELIC -> {
                 lines.add("유물 · " + offer.relic.cooldownText());
-                lines.addAll(List.of(offer.relic.lore));
+                lines.addAll(offer.relic.lore(ModLink.has(player)));
                 if (view.kind == TreasureKind.RELICS) {
                     lines.add("이 방을 나가기 전까지는 다시 바꿀 수 있어요.");
                 } else if (RelicUse.held(player) != null) {
@@ -815,11 +819,12 @@ final class TreasureRooms implements RoomHandler {
             }
             case RELIC -> {
                 RelicType previous = module.relics.equip(player, offer.relic);
-                api.info(player, TreasureModule.josa(offer.relic.label, "을", "를") + " 왼손에 들었어요. F키로 써요.");
+                api.info(player, TreasureModule.josa(offer.relic.label, "을", "를")
+                        + (ModLink.has(player) ? " 얻었어요. " + offer.relic.key + "." : " 왼손에 들었어요. F키로 써요."));
                 if (view.kind == TreasureKind.RELICS) {
                     view.swapped = true;
                     if (previous != null) {
-                        pedestal.offer = relic(previous);
+                        pedestal.offer = relic(player, previous);
                         refresh(pedestal);
                     } else {
                         remove(pedestal);

@@ -6,16 +6,19 @@ import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Sound;
+import org.bukkit.entity.AbstractArrow;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Projectile;
+import org.bukkit.entity.Trident;
 import org.bukkit.event.Event;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.EntityPotionEffectEvent;
 import org.bukkit.event.entity.EntityTargetLivingEntityEvent;
 import org.bukkit.event.entity.ProjectileHitEvent;
@@ -37,7 +40,7 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * Treasure rooms and the dungeon's own rewards: the 14 consumables, the 8 relics, the 5 boons, discount
+ * Treasure rooms and the dungeon's own rewards: the 14 consumables, the 16 relics, the 5 boons, discount
  * tokens and the curses of the cursed treasure. This class wires them into the dungeon (services, the room
  * handler, the module hooks, Bukkit events); the lists are in {@link ConsumableType}, {@link RelicType},
  * {@link BoonType}, {@link TreasureCurse} and {@link TreasureKind}, the behaviour in {@link ConsumableUse},
@@ -52,14 +55,18 @@ final class TreasureModule implements DungeonModule, Listener, Services.Treasure
     private final DungeonApi api;
     final ConsumableItems items = new ConsumableItems();
     final ConsumableUse consumables;
+    private final RelicHold hold;
     final RelicUse relics;
+    private final RelicSkills skills;
     final TreasureRooms rooms;
     private final Map<UUID, TreasurePlayer> players = new HashMap<>();
 
     TreasureModule(DungeonApi api) {
         this.api = api;
         this.consumables = new ConsumableUse(api, this);
-        this.relics = new RelicUse(api, this);
+        this.hold = new RelicHold();
+        this.relics = new RelicUse(api, this, hold);
+        this.skills = new RelicSkills(api, this, hold);
         this.rooms = new TreasureRooms(api, this);
         Services.consumables = items;
         Services.treasures = this;
@@ -189,9 +196,9 @@ final class TreasureModule implements DungeonModule, Listener, Services.Treasure
     }
 
     @Override
-    public ItemStack relicIcon(String id) {
+    public ItemStack relicIcon(Player player, String id) {
         RelicType type = relic(id);
-        return type == null ? new ItemStack(org.bukkit.Material.BARRIER) : type.item();
+        return type == null ? new ItemStack(org.bukkit.Material.BARRIER) : type.item(ModLink.has(player));
     }
 
     @Override
@@ -210,8 +217,10 @@ final class TreasureModule implements DungeonModule, Listener, Services.Treasure
             return null;
         }
         TreasurePlayer profile = profile(player);
+        RelicSkill skill = skills.skill(player);
         return new Services.RelicStatus(type.id, type.label, profile.relicReady.getOrDefault(type, 0), type.cooldown * 20,
-                type == RelicType.GREED_IDOL && profile.idolLocked);
+                type == RelicType.GREED_IDOL && profile.idolRooms.contains(api.room(player)),
+                skill == null ? 0 : skill.charge(), skill == null ? 0 : skill.chargeOf());
     }
 
     @Override
@@ -253,7 +262,7 @@ final class TreasureModule implements DungeonModule, Listener, Services.Treasure
         player.setCooldown(ConsumableType.COOLDOWN_GROUP, ConsumableType.COOLDOWN_TICKS);
     }
 
-    private static @org.jetbrains.annotations.Nullable RelicType relic(String id) {
+    private static @Nullable RelicType relic(String id) {
         for (RelicType type : RelicType.values()) {
             if (type.id.equals(id)) {
                 return type;
@@ -302,6 +311,7 @@ final class TreasureModule implements DungeonModule, Listener, Services.Treasure
 
     @Override
     public void onLeave(DungeonRun run, Player player, PlayerState state) {
+        skills.leave(player);
         players.remove(player.getUniqueId());
         consumables.removeWolves(player.getUniqueId());
         player.setCooldown(ConsumableType.COOLDOWN_GROUP, 0);
@@ -340,7 +350,6 @@ final class TreasureModule implements DungeonModule, Listener, Services.Treasure
             }
         }
         consumables.tick(run, tick);
-        relics.tick(tick);
     }
 
     @Override
@@ -376,7 +385,18 @@ final class TreasureModule implements DungeonModule, Listener, Services.Treasure
     }
 
     @Override
+    public void onFightStart(DungeonRun run, Room room, List<Player> fighters) {
+        skills.onFight(fighters);
+    }
+
+    @Override
+    public void onHit(Hit hit) {
+        skills.onHit(hit);
+    }
+
+    @Override
     public void afterHit(Hit hit) {
+        skills.afterHit(hit);
         TreasurePlayer profile = players.get(hit.attacker.getUniqueId());
         if (profile != null) {
             relics.afterHit(hit, profile, Bukkit.getCurrentTick());
@@ -385,6 +405,7 @@ final class TreasureModule implements DungeonModule, Listener, Services.Treasure
 
     @Override
     public void onHurt(Hurt hurt) {
+        skills.onHurt(hurt);
         TreasurePlayer profile = players.get(hurt.victim.getUniqueId());
         if (profile != null) {
             relics.onHurt(hurt, profile, Bukkit.getCurrentTick());
@@ -434,7 +455,8 @@ final class TreasureModule implements DungeonModule, Listener, Services.Treasure
     @Override
     public void shutdown() {
         consumables.shutdown();
-        relics.shutdown();
+        skills.shutdown();
+        hold.shutdown();
         rooms.shutdown();
         players.clear();
     }
@@ -537,7 +559,10 @@ final class TreasureModule implements DungeonModule, Listener, Services.Treasure
         }
     }
 
-    /** The swap-hands key uses the relic in the off hand. The core cancels the swap itself. */
+    /**
+     * The swap-hands key uses the relic in the off hand, except for players with the mod: their client says what
+     * the relic is to do ({@link RelicSkills}). The core cancels the swap itself.
+     */
     @EventHandler(priority = EventPriority.NORMAL)
     public void onSwapHands(PlayerSwapHandItemsEvent event) {
         Player player = event.getPlayer();
@@ -551,8 +576,25 @@ final class TreasureModule implements DungeonModule, Listener, Services.Treasure
             return;
         }
         event.setCancelled(true);
-        if (!api.isDown(player)) {
-            relics.activate(player, run, state, profile(player), type, Bukkit.getCurrentTick());
+        if (!api.isDown(player) && !ModLink.has(player)) {
+            relics.activate(player, run, profile(player), type, Bukkit.getCurrentTick());
+        }
+    }
+
+    /** A weapon hit on a mob that a 멈춘 시계 has stopped is kept until time goes on, after the damage is final. */
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onStoppedHit(EntityDamageByEntityEvent event) {
+        Entity direct = event.getDamager();
+        Entity source = direct instanceof Projectile projectile && projectile.getShooter() instanceof Entity shooter
+                ? shooter : direct;
+        if (api.pluginDamage() || !(source instanceof Player attacker) || !(event.getEntity() instanceof LivingEntity mob)
+                || !skills.keepHit(attacker, mob, event.getDamage())) {
+            return;
+        }
+        event.setCancelled(true);
+        // It would bounce off and lie there; a trident still has to fly back.
+        if (direct instanceof AbstractArrow && !(direct instanceof Trident)) {
+            direct.remove();
         }
     }
 
@@ -578,6 +620,13 @@ final class TreasureModule implements DungeonModule, Listener, Services.Treasure
             return;
         }
         if (isAlly(event.getEntity()) || consumables.blinded(event.getEntity(), target, Bukkit.getCurrentTick())) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    public void onPuppetDamage(EntityDamageEvent event) {
+        if (skills.isPuppet(event.getEntity())) {
             event.setCancelled(true);
         }
     }

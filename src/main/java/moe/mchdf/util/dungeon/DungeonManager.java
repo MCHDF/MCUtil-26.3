@@ -768,6 +768,11 @@ public final class DungeonManager implements Listener, DungeonApi {
     }
 
     @Override
+    public void revealSecret(DungeonRun run, Room room, Dir dir) {
+        secrets.reveal(run, room, dir);
+    }
+
+    @Override
     public List<DungeonModule> modules() {
         return modules;
     }

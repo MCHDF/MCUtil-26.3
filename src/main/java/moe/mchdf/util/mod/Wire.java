@@ -98,8 +98,12 @@ public final class Wire {
 	public record Slot(String id, String name, int count, int max) {
 	}
 
-	/** {@code cooldown} seconds of {@code cooldownOf} until it is ready; {@code spent} it is used up for this room. */
-	public record Relic(String id, String name, double cooldown, double cooldownOf, boolean spent) {
+	/**
+	 * {@code cooldown} seconds of {@code cooldownOf} until it is ready; {@code spent} it is used up for this room.
+	 * {@code charge} of {@code chargeOf} cells are full, for a relic that has to be filled before it can be used; 0 of 0
+	 * for all others.
+	 */
+	public record Relic(String id, String name, double cooldown, double cooldownOf, boolean spent, int charge, int chargeOf) {
 	}
 
 	/** Mod → plugin: use the consumable in this slot (0-3). */
@@ -207,15 +211,16 @@ public final class Wire {
 
 	/**
 	 * Mod → plugin: something about the worn relic. {@code act} is "use" for the key itself and whatever else the
-	 * relic needs (aim, release, a drawn stroke); {@code n} its numbers, {@code target} an entity id or -1.
+	 * relic needs (aim, release, a drawn stroke); {@code n} its numbers, {@code target} an entity id or -1. Every
+	 * relic's acts are listed in the mod's docs/relics.md.
 	 */
 	public record RelicUse(String relic, String act, List<Double> n, int target) implements Message {
 	}
 
 	/**
 	 * Plugin → mod: a relic's effect to play. {@code cast} is one number for one use, so later messages reach the
-	 * same effect; {@code who} the entity that used it; {@code n} numbers, {@code mobs} entity ids, both as that
-	 * relic's effect describes them.
+	 * same effect; {@code who} the entity that used it; {@code n} numbers, {@code mobs} entity ids and {@code text},
+	 * all as the mod's docs/relics.md describes them for that relic.
 	 */
 	public record RelicFx(String relic, String act, int cast, int who, List<Double> n, List<Integer> mobs, String text) implements Message {
 	}

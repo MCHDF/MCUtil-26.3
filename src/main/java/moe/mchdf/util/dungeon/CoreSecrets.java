@@ -158,39 +158,46 @@ final class CoreSecrets implements Listener {
         for (Room room : run.rooms) {
             for (Dir dir : List.copyOf(room.hidden)) {
                 found++;
-                for (Room other : run.rooms) {
-                    if (other.gx == room.gx + dir.dx && other.gz == room.gz + dir.dz) {
-                        other.revealed = true;
-                    }
+                if (reveal(run, room, dir)) {
+                    DisplayFx.beam(from, RoomBuilder.doorCenter(room, dir), Material.AMETHYST_BLOCK, REVEAL_GLOW, 0.06f,
+                            REVEAL_LINE_TICKS);
                 }
-                if (room.revealMarkers.containsKey(dir)) {
-                    continue;
-                }
-                List<Entity> markers = new ArrayList<>();
-                for (Block block : RoomBuilder.doorBlocks(room, dir)) {
-                    if (block.getType() != RoomBuilder.hiddenDoor(run.floor)) {
-                        continue;
-                    }
-                    BlockDisplay glow = block.getWorld().spawn(block.getLocation(), BlockDisplay.class, display -> {
-                        display.setPersistent(false);
-                        display.setBlock(block.getBlockData());
-                        display.setTransformation(new Transformation(new Vector3f(-0.01f, -0.01f, -0.01f),
-                                new Quaternionf(), new Vector3f(1.02f, 1.02f, 1.02f), new Quaternionf()));
-                        display.setBrightness(new Display.Brightness(15, 15));
-                        display.setGlowing(true);
-                        display.setGlowColorOverride(REVEAL_GLOW);
-                    });
-                    markers.add(glow);
-                    room.entities.add(glow);
-                }
-                room.revealMarkers.put(dir, markers);
-                Location door = RoomBuilder.doorCenter(room, dir);
-                DisplayFx.beam(from, door, Material.AMETHYST_BLOCK, REVEAL_GLOW, 0.06f, REVEAL_LINE_TICKS);
-                door.getWorld().spawnParticle(Particle.END_ROD, door, 20, 0.8, 0.8, 0.8, 0.02);
-                Bukkit.getScheduler().runTaskLater(manager.plugin(), () -> unmark(room, dir), REVEAL_TICKS);
             }
         }
         return found;
+    }
+
+    /** Lets the cracked wall on that side of the room glow for a minute and shows the room behind it. False if it does already. */
+    boolean reveal(DungeonRun run, Room room, Dir dir) {
+        Room other = FloorPlan.at(run.rooms, room.gx + dir.dx, room.gz + dir.dz);
+        if (other != null) {
+            other.revealed = true;
+        }
+        if (room.revealMarkers.containsKey(dir)) {
+            return false;
+        }
+        List<Entity> markers = new ArrayList<>();
+        for (Block block : RoomBuilder.doorBlocks(room, dir)) {
+            if (block.getType() != RoomBuilder.hiddenDoor(run.floor)) {
+                continue;
+            }
+            BlockDisplay glow = block.getWorld().spawn(block.getLocation(), BlockDisplay.class, display -> {
+                display.setPersistent(false);
+                display.setBlock(block.getBlockData());
+                display.setTransformation(new Transformation(new Vector3f(-0.01f, -0.01f, -0.01f),
+                        new Quaternionf(), new Vector3f(1.02f, 1.02f, 1.02f), new Quaternionf()));
+                display.setBrightness(new Display.Brightness(15, 15));
+                display.setGlowing(true);
+                display.setGlowColorOverride(REVEAL_GLOW);
+            });
+            markers.add(glow);
+            room.entities.add(glow);
+        }
+        room.revealMarkers.put(dir, markers);
+        Location door = RoomBuilder.doorCenter(room, dir);
+        door.getWorld().spawnParticle(Particle.END_ROD, door, 20, 0.8, 0.8, 0.8, 0.02);
+        Bukkit.getScheduler().runTaskLater(manager.plugin(), () -> unmark(room, dir), REVEAL_TICKS);
+        return true;
     }
 
     /** Takes the glow off a wall: it opened, or its minute is up. */

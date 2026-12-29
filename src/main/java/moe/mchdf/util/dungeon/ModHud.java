@@ -68,7 +68,7 @@ final class ModHud implements DungeonModule {
         Services.RelicStatus relic = Services.treasures.relicStatus(player);
         ModLink.state(player, new Wire.Hud(slots, seconds(nextConsumable - now), seconds(ConsumableType.COOLDOWN_TICKS),
                 relic == null ? null : new Wire.Relic(relic.id(), relic.name(), seconds(relic.ready() - now),
-                        seconds(relic.cooldown()), relic.spent()), state.silver),
+                        seconds(relic.cooldown()), relic.spent(), relic.charge(), relic.chargeOf()), state.silver),
                 new HudKey(slots, nextConsumable, relic, state.silver));
 
         Wire.Wave wave = Services.mobs.wave(run);
