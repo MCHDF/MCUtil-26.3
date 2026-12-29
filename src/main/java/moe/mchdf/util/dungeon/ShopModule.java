@@ -271,7 +271,7 @@ final class ShopModule implements DungeonModule, Listener {
                 return;
             }
             event.setConsumeItem(false);
-            arsenal.shot(event.getBow(), event.getProjectile());
+            arsenal.shot(player, event.getBow(), event.getProjectile());
             resend(player);
         }
     }

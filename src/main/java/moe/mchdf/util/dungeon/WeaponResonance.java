@@ -4,6 +4,7 @@ import io.papermc.paper.datacomponent.DataComponentTypes;
 import io.papermc.paper.datacomponent.item.Consumable;
 import io.papermc.paper.datacomponent.item.consumable.ItemUseAnimation;
 import io.papermc.paper.event.player.PlayerStopUsingItemEvent;
+import moe.mchdf.util.mod.ModLink;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -50,8 +51,9 @@ import java.util.UUID;
  * dealt, so the core counts it as a ranged weapon hit and every hook (traits, power-ups, cards) runs for it.
  * The arrow is tagged with {@link DungeonKeys#RESONANCE}.
  *
- * <p>Everything shown is display entities: shards circling in front of the player while it charges, rings
- * that spring out along the wave, a glowing beam and bursts of shards where it hits.
+ * <p>Players with the mod are told what happens and see the mod's effects. For everyone else all of it is display
+ * entities: shards circling in front of the player while it charges, rings that spring out along the wave, a
+ * glowing beam and bursts of shards where it hits.
  */
 final class WeaponResonance {
 
@@ -189,10 +191,14 @@ final class WeaponResonance {
     private Charge start(Player player, WeaponSpec spec) {
         Charge charge = new Charge();
         Location center = orbitCenter(player);
-        for (int i = 0; i < ORBS; i++) {
-            charge.orbs.add(DisplayFx.orb(center, Material.ECHO_SHARD, ORB_START, null, 2));
-        }
+        DisplayFx.plainly(player.getWorld(), () -> {
+            for (int i = 0; i < ORBS; i++) {
+                charge.orbs.add(DisplayFx.orb(center, Material.ECHO_SHARD, ORB_START, null, 2));
+            }
+        });
         charges.put(player.getUniqueId(), charge);
+        WeaponFx.tell(player, spec, "charge", List.of(), chargeTicks(player, spec) / 20.0,
+                overchargeBonus(player) > 0 ? OVERCHARGE_TICKS / 20.0 : 0);
         float pitch = (float) Math.clamp(1.0 * WeaponFamily.RESONANCE.chargeTicks(1) / chargeTicks(player, spec), 1, 2);
         player.getWorld().playSound(player.getLocation(), Sound.ENTITY_WARDEN_SONIC_CHARGE, 0.6f, pitch);
         return charge;
@@ -223,7 +229,7 @@ final class WeaponResonance {
             }
             world.playSound(center, Sound.BLOCK_AMETHYST_BLOCK_RESONATE, 1f, 1.6f);
             world.playSound(center, Sound.BLOCK_AMETHYST_CLUSTER_BREAK, 0.7f, 1.8f);
-            world.spawnParticle(Particle.SCULK_CHARGE_POP, center, 10, 0.2, 0.2, 0.2, 0.05);
+            Onlookers.particles(Particle.SCULK_CHARGE_POP, center, 10, 0.2, 0.2, 0.2, 0.05);
         } else if (!charge.ready) {
             if (used % 3 == 0) {
                 for (ItemDisplay orb : charge.orbs) {
@@ -248,10 +254,10 @@ final class WeaponResonance {
                     charge.full = true;
                     world.playSound(center, Sound.BLOCK_BEACON_POWER_SELECT, 0.6f, 1.8f);
                     world.playSound(center, Sound.BLOCK_AMETHYST_BLOCK_RESONATE, 1f, 2f);
-                    world.spawnParticle(Particle.END_ROD, center, 12, 0.2, 0.2, 0.2, 0.05);
+                    Onlookers.particles(Particle.END_ROD, center, 12, 0.2, 0.2, 0.2, 0.05);
                 }
             } else if (used % 4 == 0) {
-                world.spawnParticle(bonus > 0 ? Particle.END_ROD : Particle.SCULK_CHARGE_POP, center,
+                Onlookers.particles(bonus > 0 ? Particle.END_ROD : Particle.SCULK_CHARGE_POP, center,
                         2, 0.15, 0.15, 0.15, 0.01);
             }
             if (bonus > 0) {
@@ -259,7 +265,10 @@ final class WeaponResonance {
                 return;
             }
         }
-        player.sendActionBar(gauge(progress));
+        if (!ModLink.has(player)) {
+            // The mod shows the charge as a ring around the crosshair.
+            player.sendActionBar(gauge(progress));
+        }
     }
 
     private static Component overchargeGauge(double gained) {
@@ -356,14 +365,14 @@ final class WeaponResonance {
             DisplayFx.fling(orb, line.at(Math.min(line.length(), 2 + index * 1.5)), 3 + index);
             index++;
         }
-        waveFx(player, line, false);
+        waveFx(player, spec, line, false, boost > 1 ? overcharged : 0);
         if (boost > 1) {
             overchargeFx(player, line, overcharged);
         }
         hitAlong(player, run, spec, line, false, boost);
         Bukkit.getScheduler().runTaskLater(api.plugin(), () -> {
             if (player.isOnline() && api.run(player) == run && !api.isDown(player)) {
-                waveFx(player, line, true);
+                waveFx(player, spec, line, true, 0);
                 hitAlong(player, run, spec, line, true, boost);
             }
         }, ECHO_DELAY_TICKS);
@@ -397,8 +406,11 @@ final class WeaponResonance {
                     continue;
                 }
                 Location chest = target.getLocation().add(0, target.getHeight() * 0.6, 0);
-                DisplayFx.burst(chest, echo ? Material.AMETHYST_SHARD : Material.ECHO_SHARD, echo ? 3 : 5, 0.7, 0.3f);
-                line.world().spawnParticle(Particle.SCULK_CHARGE_POP, chest, echo ? 3 : 6, 0.25, 0.3, 0.25, 0.02);
+                WeaponFx.tell(player, spec, echo ? "echo_hit" : "hit", List.of(target), line.direction().getX(),
+                        line.direction().getY(), line.direction().getZ());
+                DisplayFx.plainly(line.world(), () -> DisplayFx.burst(chest,
+                        echo ? Material.AMETHYST_SHARD : Material.ECHO_SHARD, echo ? 3 : 5, 0.7, 0.3f));
+                Onlookers.particles(Particle.SCULK_CHARGE_POP, chest, echo ? 3 : 6, 0.25, 0.3, 0.25, 0.02);
                 // A wave hits everything on its line at once, however recently something else hit them.
                 target.setNoDamageTicks(0);
                 target.damage(amount, source);
@@ -436,13 +448,31 @@ final class WeaponResonance {
         return found.size() > MAX_TARGETS ? new ArrayList<>(found.subList(0, MAX_TARGETS)) : found;
     }
 
+    /** A wave's look and sound. {@code overcharged} is how far into 과충전 it was held, 0 without. */
+    private static void waveFx(Player player, WeaponSpec spec, Line line, boolean echo, double overcharged) {
+        Vector start = line.start();
+        Vector direction = line.direction();
+        WeaponFx.tell(player, spec, echo ? "echo" : "wave", List.of(), start.getX(), start.getY(), start.getZ(),
+                direction.getX(), direction.getY(), direction.getZ(), line.length(), overcharged);
+        DisplayFx.plainly(line.world(), () -> drawWave(line, echo));
+        World world = line.world();
+        if (echo) {
+            Location middle = line.at(line.length() / 2);
+            world.playSound(middle, Sound.ENTITY_WARDEN_SONIC_BOOM, 0.45f, 1.9f);
+            world.playSound(middle, Sound.BLOCK_AMETHYST_BLOCK_RESONATE, 0.8f, 1.4f);
+        } else {
+            Location at = player.getLocation();
+            world.playSound(at, Sound.ENTITY_WARDEN_SONIC_BOOM, 1f, 1.3f);
+            world.playSound(at, Sound.BLOCK_AMETHYST_BLOCK_RESONATE, 1f, 0.8f);
+        }
+    }
+
     /**
-     * The look of a wave: a glowing beam down the line with a bright core, rings of shards springing out one
-     * after another as the sound travels, the warden's sonic boom along the way and shards bursting off the
+     * The look of a wave without the mod: a glowing beam down the line with a bright core, rings of shards springing
+     * out one after another as the sound travels, the warden's sonic boom along the way and shards bursting off the
      * wall it stops at. The echo is the same in violet and smaller.
      */
-    private static void waveFx(Player player, Line line, boolean echo) {
-        World world = line.world();
+    private static void drawWave(Line line, boolean echo) {
         Location from = line.at(0.6);
         Location end = line.end();
         Color glow = echo ? ECHO_GLOW : WAVE_GLOW;
@@ -461,31 +491,24 @@ final class WeaponResonance {
         }
         double boomStep = Math.max(echo ? 3 : 2, line.length() / (echo ? MAX_BOOMS / 2 : MAX_BOOMS));
         for (double distance = 1.5; distance <= line.length(); distance += boomStep) {
-            world.spawnParticle(Particle.SONIC_BOOM, line.at(distance), 1, 0, 0, 0, 0);
+            Onlookers.particles(Particle.SONIC_BOOM, line.at(distance), 1, 0, 0, 0, 0);
         }
         if (line.wall() != null) {
             DisplayFx.burst(end, shard, echo ? 4 : 7, 0.9, 0.3f);
-            world.spawnParticle(Particle.BLOCK, end, 14, 0.2, 0.2, 0.2, line.wall().getBlockData());
-        }
-        if (echo) {
-            Location middle = line.at(line.length() / 2);
-            world.playSound(middle, Sound.ENTITY_WARDEN_SONIC_BOOM, 0.45f, 1.9f);
-            world.playSound(middle, Sound.BLOCK_AMETHYST_BLOCK_RESONATE, 0.8f, 1.4f);
-        } else {
-            Location at = player.getLocation();
-            world.playSound(at, Sound.ENTITY_WARDEN_SONIC_BOOM, 1f, 1.3f);
-            world.playSound(at, Sound.BLOCK_AMETHYST_BLOCK_RESONATE, 1f, 0.8f);
+            Onlookers.particles(Particle.BLOCK, end, 14, 0.2, 0.2, 0.2, 1, line.wall().getBlockData());
         }
     }
 
     /** An overcharged shot: white rings burst out at the muzzle, more and wider the longer it was held. */
     private static void overchargeFx(Player player, Line line, double share) {
         int rings = share >= 1 ? 3 : share >= 0.5 ? 2 : 1;
-        for (int i = 0; i < rings; i++) {
-            double distance = Math.min(line.length(), 1 + i * 0.8);
-            DisplayFx.ring(line.at(distance), line.direction(), 0.9 + 0.5 * i + 0.4 * share, Material.END_ROD,
-                    8, 0.3f, i);
-        }
+        DisplayFx.plainly(line.world(), () -> {
+            for (int i = 0; i < rings; i++) {
+                double distance = Math.min(line.length(), 1 + i * 0.8);
+                DisplayFx.ring(line.at(distance), line.direction(), 0.9 + 0.5 * i + 0.4 * share, Material.END_ROD,
+                        8, 0.3f, i);
+            }
+        });
         World world = line.world();
         Location at = player.getLocation();
         world.playSound(at, Sound.ENTITY_WARDEN_SONIC_BOOM, 0.8f, (float) (0.9 - 0.2 * share));
