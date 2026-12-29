@@ -1246,7 +1246,9 @@ public final class DungeonManager implements Listener, DungeonApi {
                 : run.floor == 1 ? "이번 회차는 " + run.floorsInRun + "층이에요 · 보스 방을 찾아 처치하세요"
                 : "보스 방을 찾아 처치하세요";
         for (Player player : players(run)) {
-            player.showTitle(title(run.run + "회차 · " + run.floor + "/" + run.floorsInRun + "층", sub, 60));
+            if (!ModMap.card(player, run, "floor", sub)) {
+                player.showTitle(title(run.run + "회차 · " + run.floor + "/" + run.floorsInRun + "층", sub, 60));
+            }
             player.playSound(Sound.sound(Key.key("block.portal.travel"), Sound.Source.MASTER, 0.3f, 1.4f), Sound.Emitter.self());
             refreshIndicator(player);
         }
@@ -1332,7 +1334,12 @@ public final class DungeonManager implements Listener, DungeonApi {
         }
         hideBossBar(run);
         logIncome(run);
-        players(run).forEach(player -> player.showTitle(title("다음 층으로", "층을 만드는 중이에요", 40)));
+        for (Player player : players(run)) {
+            // The mod's card for the new floor follows as soon as it stands.
+            if (!ModLink.has(player)) {
+                player.showTitle(title("다음 층으로", "층을 만드는 중이에요", 40));
+            }
+        }
         buildFloor(run);
     }
 
@@ -1640,7 +1647,10 @@ public final class DungeonManager implements Listener, DungeonApi {
             run.bossesBeaten++;
             for (Player player : players(run)) {
                 player.playSound(cheer, Sound.Emitter.self());
-                player.showTitle(title(run.floor + "층 클리어", "방 가운데 자석석을 우클릭하면 다음 층으로 가요", 60));
+                String sub = "방 가운데 자석석을 우클릭하면 다음 층으로 가요";
+                if (!ModMap.card(player, run, "clear", sub)) {
+                    player.showTitle(title(run.floor + "층 클리어", sub, 60));
+                }
             }
             return;
         }
@@ -1652,7 +1662,10 @@ public final class DungeonManager implements Listener, DungeonApi {
             state.feathers += FEATHERS_PER_RUN;
             state.upperSeals += upperSeals(run.run);
             player.playSound(cheer, Sound.Emitter.self());
-            player.showTitle(title(run.run + "회차 클리어!", "보상이 확정됐어요. 자석석을 우클릭해 귀환하거나 계속하세요", 80));
+            String sub = "보상이 확정됐어요. 자석석을 우클릭해 귀환하거나 계속하세요";
+            if (!ModMap.card(player, run, "run", sub)) {
+                player.showTitle(title(run.run + "회차 클리어!", sub, 80));
+            }
             info(player, run.run + "회차 보상 확정: 일반 인장 " + SEALS_PER_RUN
                     + ", 상위 인장 " + upperSeals(run.run) + ", 귀환의 깃털 " + FEATHERS_PER_RUN
                     + " · 보상 가방에서 볼 수 있어요.");
