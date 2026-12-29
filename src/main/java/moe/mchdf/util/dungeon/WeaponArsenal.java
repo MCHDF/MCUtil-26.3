@@ -152,7 +152,7 @@ final class WeaponArsenal implements Services.Weapons {
     }
 
     @Override
-    public Services.WeaponOffer current(Player player) {
+    public WeaponSpec current(Player player) {
         return spec(player);
     }
 

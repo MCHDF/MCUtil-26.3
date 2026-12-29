@@ -2,6 +2,7 @@ package moe.mchdf.util.dungeon;
 
 import moe.mchdf.util.dungeon.PowerType.Category;
 import moe.mchdf.util.dungeon.PowerType.Rarity;
+import moe.mchdf.util.mod.Wire;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextColor;
@@ -30,6 +31,8 @@ final class PowerDisplay {
     /** Above this many lore lines the indicator shows totals per category instead of every power-up. */
     static final int MAX_LORE_LINES = 25;
     private static final int LORE_WIDTH = 26;
+    /** How the status of a power-up begins that does nothing at the moment. */
+    private static final String OFF = "꺼짐";
 
     private final PowerModule module;
     private final DungeonApi api;
@@ -132,11 +135,11 @@ final class PowerDisplay {
             String family = module.family(player);
             if (!type.family.equals(family)) {
                 String label = PowerType.familyLabel(family);
-                return label.isEmpty() ? "꺼짐" : "꺼짐(지금 무기: " + label + ")";
+                return label.isEmpty() ? OFF : OFF + "(지금 무기: " + label + ")";
             }
         }
         if (type.partyOnly() && (run == null || !module.partyActive(run))) {
-            return "꺼짐(혼자예요)";
+            return OFF + "(혼자예요)";
         }
         if (type == PowerType.SECOND_WIND) {
             return ps.secondWindUsed ? "이번 층 사용함" : "이번 층 남음";
@@ -198,6 +201,43 @@ final class PowerDisplay {
             parts.add("은화 +" + PowerType.percent(PowerType.GREED_SILVER));
         }
         return parts.isEmpty() ? "바뀐 수치 없음" : String.join(" · ", parts);
+    }
+
+    // ---- equipment window -------------------------------------------------------------------
+
+    /** The player's power-ups and combos as lines of the equipment window. */
+    void gear(Player player, @Nullable DungeonRun run, GearSheet sheet) {
+        PowerState ps = module.state(player);
+        if (ps == null) {
+            return;
+        }
+        for (PowerType type : PowerType.values()) {
+            int count = ps.count(type);
+            if (count == 0) {
+                continue;
+            }
+            sheet.stacks.put(type, count);
+            String tone = switch (type.rarity) {
+                case COMMON -> "TEXT";
+                case RARE -> "BLUE";
+                case MYSTIC -> "GOLD";
+                case TRADE -> "RED";
+            };
+            List<Wire.GearNote> notes = new ArrayList<>();
+            notes.add(GearSheet.note(type.text));
+            String status = status(player, ps, run, type);
+            // A power-up that cannot be stacked does what its text says, unless something is the matter with it.
+            if (type.max > 1 || !status.equals(type.summary(count))) {
+                notes.add(GearSheet.note(status.startsWith(OFF) ? "RED" : "GREEN", "지금", status));
+            }
+            sheet.powers.add(new Wire.GearRow(type.label, count + "/" + type.max, tone, notes));
+        }
+        if (!ps.combos.isEmpty()) {
+            sheet.powers.add(GearSheet.heading("조합"));
+            for (PowerCombo combo : ps.combos) {
+                sheet.powers.add(new Wire.GearRow(combo.label, null, "VIOLET", List.of(GearSheet.note(combo.text))));
+            }
+        }
     }
 
     // ---- chat list --------------------------------------------------------------------------

@@ -2,6 +2,7 @@ package moe.mchdf.util.dungeon;
 
 import io.papermc.paper.datacomponent.DataComponentTypes;
 import io.papermc.paper.datacomponent.item.UseCooldown;
+import moe.mchdf.util.mod.Wire;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -148,6 +149,12 @@ enum RelicType {
     /** What it does, for a player with or without the mod. */
     List<String> lore(boolean mod) {
         return List.of(mod ? modLore : lore);
+    }
+
+    /** The relic in the equipment window. */
+    Wire.GearPiece gear() {
+        return new Wire.GearPiece("RELIC", id, label, "VIOLET", 0, 0, "유물 · " + cooldownText(),
+                List.of(GearSheet.note("VIOLET", key, String.join(" ", modLore)), GearSheet.note("유물은 하나만 지닐 수 있어요")));
     }
 
     /** The item for the off hand, as a player with or without the mod reads it. */

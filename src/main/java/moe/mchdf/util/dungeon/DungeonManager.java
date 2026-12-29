@@ -2022,6 +2022,7 @@ public final class DungeonManager implements Listener, DungeonApi {
         }
     }
 
+    @Override
     public void openGiveUp(Player player) {
         DungeonRun run = run(player);
         if (run == null) {
@@ -2043,7 +2044,13 @@ public final class DungeonManager implements Listener, DungeonApi {
         player.openInventory(DungeonMenus.giveUp(run));
     }
 
+    @Override
+    public void openPractice(Player player) {
+        practice.open(player);
+    }
+
     /** Gives up without asking again: the confirmed answer of the give-up window or of the chat question. */
+    @Override
     public void giveUp(Player player) {
         DungeonRun run = run(player);
         if (run == null) {

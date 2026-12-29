@@ -453,6 +453,18 @@ final class TreasureModule implements DungeonModule, Listener, Services.Treasure
     }
 
     @Override
+    public void gear(DungeonRun run, Player player, PlayerState state, GearSheet sheet) {
+        RelicType relic = RelicUse.held(player);
+        if (relic != null) {
+            sheet.relic = relic.gear();
+        }
+        TreasurePlayer profile = players.get(player.getUniqueId());
+        if (profile != null && (profile.boon != null || profile.curse != null)) {
+            sheet.boon = profile.gear();
+        }
+    }
+
+    @Override
     public void shutdown() {
         consumables.shutdown();
         skills.shutdown();

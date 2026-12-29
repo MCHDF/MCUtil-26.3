@@ -115,10 +115,6 @@ final class WeaponResonance {
         item.setData(DataComponentTypes.MAX_STACK_SIZE, 1);
     }
 
-    /**
-     * Ticks this player must charge this cannon: the tier's time, shortened by the player's attack speed
-     * (광전사, 빠른 손 card, 서두름의 가호; not 날랜 손, which is melee only), never below {@link #MIN_CHARGE_TICKS}.
-     */
     /** The wave's length with {@code bonus} blocks added: {@link #BASE_RANGE}, at most {@link #MAX_RANGE}. */
     static double range(double bonus) {
         return Math.clamp(BASE_RANGE + bonus, BASE_RANGE, MAX_RANGE);
@@ -126,7 +122,15 @@ final class WeaponResonance {
 
     private int chargeTicks(Player player, WeaponSpec spec) {
         PlayerState state = api.state(player);
-        double speed = state == null ? 0 : Math.max(-0.5, state.stats.raw(Stats.Stat.ATTACK_SPEED));
+        return chargeTicks(state == null ? new Stats() : state.stats, spec);
+    }
+
+    /**
+     * Ticks a player with these stats must charge this cannon: the tier's time, shortened by the attack speed
+     * (광전사, 빠른 손 card, 서두름의 가호; not 날랜 손, which is melee only), never below {@link #MIN_CHARGE_TICKS}.
+     */
+    static int chargeTicks(Stats stats, WeaponSpec spec) {
+        double speed = Math.max(-0.5, stats.raw(Stats.Stat.ATTACK_SPEED));
         int ticks = (int) Math.round(spec.family.chargeTicks(spec.tier) / (1 + speed));
         return Math.max(MIN_CHARGE_TICKS, ticks);
     }

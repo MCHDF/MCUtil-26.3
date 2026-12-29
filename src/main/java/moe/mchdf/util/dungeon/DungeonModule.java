@@ -176,6 +176,10 @@ interface DungeonModule {
     default void view(DungeonRun run, Player player, PlayerState state) {
     }
 
+    /** Fills in this module's part of the equipment window of a player who has the MCUtil mod and that window open. */
+    default void gear(DungeonRun run, Player player, PlayerState state, GearSheet sheet) {
+    }
+
     /** Lines this module adds under the power-up list in the lore of the hotbar-7 indicator (fate cards). */
     default void indicatorLore(DungeonRun run, Player player, PlayerState state, List<Component> lore) {
     }
