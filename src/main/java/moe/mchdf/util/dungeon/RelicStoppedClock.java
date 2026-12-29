@@ -41,8 +41,7 @@ final class RelicStoppedClock extends RelicSkill {
         RelicCast cast = cast();
         stopped = cast;
         Location at = player.getLocation();
-        cast.fx("use", at.getX(), at.getY(), at.getZ(), RelicUse.CLOCK_RADIUS, WIND_TICKS / 20.0,
-                RelicUse.CLOCK_TICKS / 20.0, RelicUse.CLOCK_BOSS_TICKS / 20.0);
+        cast.fx("use", at.getX(), at.getY(), at.getZ(), RelicUse.CLOCK_RADIUS, WIND_TICKS / 20.0, RelicUse.CLOCK_TICKS / 20.0);
         cast.sound(at, Sound.BLOCK_BELL_RESONATE, 1, 1.6);
         cast.after(WIND_TICKS, () -> halt(cast, at));
         cast.after(WIND_TICKS + RelicUse.CLOCK_TICKS, () -> goOn(cast));
@@ -51,14 +50,17 @@ final class RelicStoppedClock extends RelicSkill {
 
     private void halt(RelicCast cast, Location at) {
         List<LivingEntity> mobs = cast.mobs(at, RelicUse.CLOCK_RADIUS);
-        for (LivingEntity mob : mobs) {
+        double[] seconds = new double[mobs.size()];
+        for (int i = 0; i < seconds.length; i++) {
+            LivingEntity mob = mobs.get(i);
             boolean boss = api.isBoss(mob);
             skills.hold.stop(mob, boss ? RelicUse.CLOCK_BOSS_TICKS : RelicUse.CLOCK_TICKS + 1);
+            seconds[i] = (boss ? RelicUse.CLOCK_BOSS_TICKS : RelicUse.CLOCK_TICKS) / 20.0;
             if (!boss) {
                 cuts.put(mob, new HashMap<>());
             }
         }
-        cast.fx("stop", mobs);
+        cast.fx("stop", mobs, seconds);
         cast.sound(at, Sound.BLOCK_IRON_TRAPDOOR_CLOSE, 0.8, 0.6);
         cast.plain(Particle.END_ROD, at.clone().add(0, 1, 0), 60, RelicUse.CLOCK_RADIUS / 3, 0.01);
     }
