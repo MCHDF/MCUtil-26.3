@@ -4,7 +4,7 @@ import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
-import org.bukkit.Particle;
+import org.bukkit.NamespacedKey;
 import org.bukkit.Sound;
 import org.bukkit.damage.DamageSource;
 import org.bukkit.damage.DamageType;
@@ -43,6 +43,8 @@ final class WeaponArsenal implements Services.Weapons {
     /** A locked upper inventory slot holding the one arrow a bow needs to fire. */
     private static final int ARROW_SLOT = 9;
     private static final String ARROW_KIND = "arrow";
+    /** On an arrow: how many mobs it has hit. */
+    private static final NamespacedKey PIERCED = new NamespacedKey("mcutil", "dungeon_pierced");
 
     /** Share of the paid price a weapon gives back when it is replaced, rounded down to {@link #PRICE_STEP}. */
     static final double TRADE_IN = 0.25;
@@ -340,7 +342,7 @@ final class WeaponArsenal implements Services.Weapons {
     // ---- projectiles --------------------------------------------------------------------
 
     /** An arrow or bolt leaves a dungeon player's bow: it can't be collected and carries the weapon with it. */
-    void shot(@Nullable ItemStack bow, Entity projectile) {
+    void shot(Player player, @Nullable ItemStack bow, Entity projectile) {
         if (!(projectile instanceof AbstractArrow arrow)) {
             return;
         }
@@ -353,9 +355,7 @@ final class WeaponArsenal implements Services.Weapons {
         if (spec.has(WeaponTrait.PIERCE)) {
             arrow.setPierceLevel(Math.max(arrow.getPierceLevel(), WeaponTrait.PIERCE_EXTRA[spec.strength() - 1]));
         }
-        if (arrow.isCritical()) {
-            WeaponFx.launched(arrow, spec);
-        }
+        WeaponFx.shot(player, arrow, spec);
     }
 
     /** A dungeon player throws their trident. */
@@ -369,7 +369,7 @@ final class WeaponArsenal implements Services.Weapons {
             return;
         }
         trident.getPersistentDataContainer().set(WeaponSpec.KEY, PersistentDataType.STRING, spec.encode());
-        WeaponFx.launched(trident, spec);
+        WeaponFx.thrown(player, trident, spec);
         if (record != null) {
             record.thrown = trident;
             record.pierced.clear();
@@ -471,7 +471,7 @@ final class WeaponArsenal implements Services.Weapons {
         if (spec != null && hit.projectile == null && spec.family.melee() && hit.damage > 0) {
             stanceHeal(hit.attacker, hit.damage * MELEE_HEAL);
         }
-        if (spec != null && hit.damage > 0) {
+        if (hit.damage > 0) {
             hitFx(hit, spec);
         }
         if (spec == null || spec.traits.isEmpty()) {
@@ -481,11 +481,11 @@ final class WeaponArsenal implements Services.Weapons {
         LivingEntity victim = hit.victim;
         boolean boss = api.isBoss(victim);
         if (executed) {
-            WeaponFx.execute(victim);
+            WeaponFx.execute(hit.attacker, victim, spec);
         }
         if (spec.has(WeaponTrait.FIRE)) {
             victim.setFireTicks(Math.max(victim.getFireTicks(), WeaponTrait.FIRE_TICKS[level]));
-            WeaponFx.fire(victim, spec.strength());
+            WeaponFx.fire(hit.attacker, victim, spec, WeaponTrait.FIRE_TICKS[level]);
         }
         if (spec.has(WeaponTrait.FROST)) {
             int ticks = WeaponTrait.FROST_TICKS[level];
@@ -495,35 +495,30 @@ final class WeaponArsenal implements Services.Weapons {
                 amplifier = 0;
             }
             victim.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, ticks, amplifier));
-            victim.getWorld().spawnParticle(Particle.SNOWFLAKE, victim.getLocation().add(0, victim.getHeight() / 2, 0),
-                    6, 0.3, 0.4, 0.3, 0.01);
-            WeaponFx.frost(victim, spec.strength());
+            WeaponFx.frost(hit.attacker, victim, spec, ticks);
         }
         if (spec.has(WeaponTrait.KNOCKBACK)) {
-            knockBack(hit, (level + 1) * WeaponTrait.KNOCKBACK_PER_LEVEL * (boss ? BOSS_FACTOR : 1));
+            knockBack(hit, spec, (level + 1) * WeaponTrait.KNOCKBACK_PER_LEVEL * (boss ? BOSS_FACTOR : 1));
         }
         if (spec.has(WeaponTrait.BLEED)) {
-            bleed(hit.attacker, victim, level);
-            WeaponFx.bleed(victim, spec.strength());
+            bleed(hit.attacker, victim, spec);
+            WeaponFx.bleed(hit.attacker, victim, spec, WeaponTrait.BLEED_TICKS);
         }
         if (spec.has(WeaponTrait.CHAIN) && api.random().nextDouble() < WeaponTrait.CHAIN_CHANCE[level]) {
-            chain(hit.attacker, victim, level);
+            chain(hit.attacker, victim, spec);
         }
     }
 
     /**
      * The look of a weapon hit. A melee one is drawn only for a swing at about full gauge (judged by the time
      * since the last one drawn), so a spammed weapon does not pile effects up; the resonance cannon draws its
-     * own waves.
+     * own waves. {@code spec} is null for a hit too weak to count as the weapon's, as a sweep's are.
      */
-    private void hitFx(DungeonModule.Hit hit, WeaponSpec spec) {
+    private void hitFx(DungeonModule.Hit hit, @Nullable WeaponSpec spec) {
         if (hit.projectile != null) {
-            if (!hit.projectile.getPersistentDataContainer().has(DungeonKeys.RESONANCE)) {
-                WeaponFx.ranged(hit.victim, spec);
+            if (spec != null && !hit.projectile.getPersistentDataContainer().has(DungeonKeys.RESONANCE)) {
+                WeaponFx.ranged(hit.attacker, hit.victim, hit.projectile, fliesOn(hit), spec);
             }
-            return;
-        }
-        if (!spec.family.melee()) {
             return;
         }
         Owned record = owned.get(hit.attacker.getUniqueId());
@@ -531,6 +526,14 @@ final class WeaponArsenal implements Services.Weapons {
             return;
         }
         int now = Bukkit.getCurrentTick();
+        WeaponSpec held = WeaponSpec.of(hit.attacker.getInventory().getItemInMainHand());
+        if (now == record.lastFxTick && held != null && held.family == WeaponFamily.SWORD) {
+            WeaponFx.swept(hit.attacker, hit.victim, held);
+            return;
+        }
+        if (spec == null || !spec.family.melee()) {
+            return;
+        }
         org.bukkit.attribute.AttributeInstance speed = hit.attacker.getAttribute(org.bukkit.attribute.Attribute.ATTACK_SPEED);
         int full = (int) Math.ceil(20 / Math.max(0.1, speed == null ? 4 : speed.getValue()));
         if (now - record.lastFxTick < full * FX_GAUGE) {
@@ -538,6 +541,17 @@ final class WeaponArsenal implements Services.Weapons {
         }
         record.lastFxTick = now;
         WeaponFx.melee(hit.attacker, hit.victim, spec);
+    }
+
+    /** Whether the arrow or trident goes through this mob and on. Called once for every mob it hits. */
+    private boolean fliesOn(DungeonModule.Hit hit) {
+        if (hit.projectile instanceof Trident) {
+            Owned record = owned.get(hit.attacker.getUniqueId());
+            return record != null && record.pierced.contains(hit.victim.getUniqueId());
+        }
+        int hits = hit.projectile.getPersistentDataContainer().getOrDefault(PIERCED, PersistentDataType.INTEGER, 0) + 1;
+        hit.projectile.getPersistentDataContainer().set(PIERCED, PersistentDataType.INTEGER, hits);
+        return hit.projectile instanceof AbstractArrow arrow && hits <= arrow.getPierceLevel();
     }
 
     /** 근접 태세's healing, at most {@link #MELEE_HEAL_PER_SECOND} a second. */
@@ -567,13 +581,14 @@ final class WeaponArsenal implements Services.Weapons {
                 || kill.mob().getPersistentDataContainer().has(DungeonKeys.NO_REWARD)) {
             return;
         }
-        if (api.heal(killer, WeaponTrait.VAMPIRE_HEAL[record.spec.strength() - 1]) > 0) {
-            killer.getWorld().spawnParticle(Particle.HEART, killer.getLocation().add(0, 2, 0), 1);
+        double healed = api.heal(killer, WeaponTrait.VAMPIRE_HEAL[record.spec.strength() - 1]);
+        if (healed > 0) {
+            WeaponFx.drain(killer, kill.mob(), record.spec, healed);
         }
     }
 
     /** Pushes the victim away from where the hit came from, one tick later so it adds to the hit's own push. */
-    private void knockBack(DungeonModule.Hit hit, double strength) {
+    private void knockBack(DungeonModule.Hit hit, WeaponSpec spec, double strength) {
         LivingEntity victim = hit.victim;
         Vector from;
         if (hit.projectile != null) {
@@ -586,6 +601,7 @@ final class WeaponArsenal implements Services.Weapons {
         if (x * x + z * z < 1.0E-6) {
             return;
         }
+        WeaponFx.push(hit.attacker, victim, spec, -x, -z);
         Bukkit.getScheduler().runTask(api.plugin(), () -> {
             if (victim.isValid() && !victim.isDead()) {
                 victim.knockback(strength, x, z);
@@ -593,7 +609,8 @@ final class WeaponArsenal implements Services.Weapons {
         });
     }
 
-    private void chain(Player attacker, LivingEntity victim, int level) {
+    private void chain(Player attacker, LivingEntity victim, WeaponSpec spec) {
+        int level = spec.strength() - 1;
         double radius = WeaponTrait.CHAIN_RADIUS;
         Location center = victim.getLocation();
         List<LivingEntity> targets = new ArrayList<>();
@@ -604,10 +621,12 @@ final class WeaponArsenal implements Services.Weapons {
             }
         }
         targets.sort(Comparator.comparingDouble(target -> target.getLocation().distanceSquared(center)));
-        for (int i = 0; i < targets.size() && i < WeaponTrait.CHAIN_TARGETS[level]; i++) {
-            LivingEntity target = targets.get(i);
-            target.getWorld().strikeLightningEffect(target.getLocation());
-            WeaponFx.chain(victim, target);
+        if (targets.isEmpty()) {
+            return;
+        }
+        List<LivingEntity> struck = targets.subList(0, Math.min(targets.size(), WeaponTrait.CHAIN_TARGETS[level]));
+        WeaponFx.chain(attacker, victim, struck, spec);
+        for (LivingEntity target : struck) {
             extraDamage(attacker, target, WeaponTrait.CHAIN_DAMAGE[level]);
         }
     }
@@ -632,7 +651,8 @@ final class WeaponArsenal implements Services.Weapons {
 
     // ---- bleeding -----------------------------------------------------------------------
 
-    private void bleed(Player attacker, LivingEntity victim, int level) {
+    private void bleed(Player attacker, LivingEntity victim, WeaponSpec spec) {
+        int level = spec.strength() - 1;
         Bleed bleed = bleeds.get(victim.getUniqueId());
         if (bleed == null) {
             bleed = new Bleed(victim, attacker.getUniqueId());
@@ -677,8 +697,7 @@ final class WeaponArsenal implements Services.Weapons {
                 bleeds.remove(id);
             }
             if (stacks > 0) {
-                target.getWorld().spawnParticle(Particle.DAMAGE_INDICATOR,
-                        target.getLocation().add(0, target.getHeight() / 2, 0), stacks, 0.2, 0.3, 0.2, 0.05);
+                WeaponFx.bled(source, target, spec(source), stacks);
                 extraDamage(source, target, bleed.perSecond * stacks);
             }
         }

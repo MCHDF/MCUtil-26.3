@@ -252,11 +252,11 @@ public final class Wire {
 	// ---- weapons ------------------------------------------------------------------------------------------
 
 	/**
-	 * Something a weapon did, for its effect. {@code who} the entity that did it; {@code what} is swing, sweep,
-	 * charge, release, hit, crit or a trait's id; {@code targets} entity ids; {@code at} points as x, y, z after
-	 * each other; {@code power} 0-1 where it has a strength.
+	 * Plugin → mod: something a weapon did, for its effect. {@code who} is the entity id of the player it belongs to,
+	 * {@code family} and {@code tier} say which weapon it is; {@code act} is what happened, {@code mobs} entity ids and
+	 * {@code n} numbers, all as the mod's docs/weapons.md describes them for that act.
 	 */
-	public record WeaponFx(int who, String family, int tier, String what, List<Integer> targets, List<Double> at, double power) implements Message {
+	public record WeaponFx(int who, String family, int tier, String act, List<Integer> mobs, List<Double> n) implements Message {
 	}
 
 	// ---- relics ------------------------------------------------------------------------------------------

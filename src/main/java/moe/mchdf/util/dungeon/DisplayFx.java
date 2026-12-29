@@ -4,6 +4,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.Color;
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.World;
 import org.bukkit.block.data.BlockData;
 import org.bukkit.entity.BlockDisplay;
 import org.bukkit.entity.Display;
@@ -42,20 +43,52 @@ final class DisplayFx {
     private static final int LEAD = 2;
     private static final Display.Brightness FULL_BRIGHT = new Display.Brightness(15, 15);
     private static final Set<Entity> LIVE = new HashSet<>();
+    /** Whether what is drawn right now is hidden from players with the mod, see {@link #plainly}. */
+    private static boolean concealed;
 
     private DisplayFx() {
     }
 
+    // ---- who sees it --------------------------------------------------------------------
+
+    /**
+     * Lets something be drawn for players without the mod only, because the mod draws the same in its own way. That
+     * holds for whatever it draws later as well. With nobody like that in the world nothing is drawn at all.
+     */
+    static void plainly(World world, Runnable drawing) {
+        if (!Onlookers.withoutMod(world).isEmpty()) {
+            draw(true, drawing);
+        }
+    }
+
+    private static void draw(boolean conceal, Runnable drawing) {
+        boolean before = concealed;
+        concealed = conceal;
+        try {
+            drawing.run();
+        } finally {
+            concealed = before;
+        }
+    }
+
+    /** Called for every display before it appears. */
+    private static void conceal(Display display) {
+        if (concealed) {
+            Onlookers.withMod(display.getWorld()).forEach(viewer -> viewer.hideEntity(plugin(), display));
+        }
+    }
+
     // ---- lifetime -----------------------------------------------------------------------
 
-    private static Plugin plugin() {
+    static Plugin plugin() {
         return JavaPlugin.getProvidingPlugin(DisplayFx.class);
     }
 
     private static void later(int ticks, Runnable action) {
         Plugin plugin = plugin();
         if (plugin.isEnabled()) {
-            Bukkit.getScheduler().runTaskLater(plugin, action, Math.max(1, ticks));
+            boolean conceal = concealed;
+            Bukkit.getScheduler().runTaskLater(plugin, () -> draw(conceal, action), Math.max(1, ticks));
         }
     }
 
@@ -104,6 +137,7 @@ final class DisplayFx {
 
     private static BlockDisplay block(Location at, BlockData data, Transformation shape, @Nullable Color glow) {
         return at.getWorld().spawn(plain(at), BlockDisplay.class, display -> {
+            conceal(display);
             display.setPersistent(false);
             display.setBlock(data);
             display.setTransformation(shape);
@@ -259,6 +293,7 @@ final class DisplayFx {
             float reach = (float) spread * random(0.5, 1);
             Vector3f end = new Vector3f((float) Math.cos(angle) * reach, random(0.2, 1.4), (float) Math.sin(angle) * reach);
             ItemDisplay sprite = at.getWorld().spawn(plain(at), ItemDisplay.class, display -> {
+                conceal(display);
                 display.setPersistent(false);
                 display.setItemStack(stack);
                 display.setBillboard(Display.Billboard.CENTER);
@@ -311,6 +346,7 @@ final class DisplayFx {
             return;
         }
         ItemStack stack = new ItemStack(item);
+        boolean conceal = concealed;
         new org.bukkit.scheduler.BukkitRunnable() {
             int age;
 
@@ -322,9 +358,11 @@ final class DisplayFx {
                     cancel();
                     return;
                 }
-                ItemDisplay mote = itemSprite(projectile.getLocation(), stack, size, null);
-                expire(mote, LEAD + 7);
-                later(LEAD, () -> morph(mote, sprite(new Vector3f(0, random(-0.1, 0.15), 0), 0.02f), 6));
+                draw(conceal, () -> {
+                    ItemDisplay mote = itemSprite(projectile.getLocation(), stack, size, null);
+                    expire(mote, LEAD + 7);
+                    later(LEAD, () -> morph(mote, sprite(new Vector3f(0, random(-0.1, 0.15), 0), 0.02f), 6));
+                });
             }
         }.runTaskTimer(plugin, 1L, 2L);
     }
@@ -341,6 +379,7 @@ final class DisplayFx {
         Location end = start.clone().add(dir.clone().multiply(length));
         Quaternionf tilt = new Quaternionf().rotateZ(random(-0.35, 0.35));
         BlockDisplay blade = start.getWorld().spawn(start, BlockDisplay.class, display -> {
+            conceal(display);
             display.setPersistent(false);
             display.setBlock(material.createBlockData());
             display.setTransformation(box(new Vector3f(), tilt, (float) width * 0.4f, 0.06f, 0.3f));
@@ -421,6 +460,7 @@ final class DisplayFx {
 
     private static ItemDisplay itemSprite(Location at, ItemStack stack, float size, @Nullable Color glow) {
         return at.getWorld().spawn(plain(at), ItemDisplay.class, display -> {
+            conceal(display);
             display.setPersistent(false);
             display.setItemStack(stack);
             display.setBillboard(Display.Billboard.CENTER);
