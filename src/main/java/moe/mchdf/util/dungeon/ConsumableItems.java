@@ -118,7 +118,7 @@ final class ConsumableItems implements Services.Consumables {
     @Override
     public Wire.Supply supply(Player player, String id) {
         ConsumableType type = ConsumableType.byId(id);
-        return new Wire.Supply(type.id, type.rarity.ordinal(), ConsumableType.rarityLabel(type.rarity), String.join(" ", type.lore),
+        return new Wire.Supply(type.id, type.rarity.ordinal(), ConsumableType.rarityLabel(type.rarity), String.join(" ", type.lore).replace("우클릭: ", "직접 쓰면 "),
                 count(player, id), most(player, type), null, null, null);
     }
 

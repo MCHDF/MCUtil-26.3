@@ -2,6 +2,8 @@ package moe.mchdf.util.dungeon;
 
 import org.bukkit.FluidCollisionMode;
 import org.bukkit.Location;
+import org.bukkit.World;
+import org.bukkit.block.BlockFace;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.util.RayTraceResult;
@@ -13,6 +15,8 @@ import java.util.List;
 final class RelicLightningRod extends RelicSkill {
 
     static final int FIRST_TICKS = 6;
+    /** How far from a wall the strikes meant for it come down. */
+    private static final double WALL_GAP = 0.5;
 
     RelicLightningRod(RelicSkills skills, Player player, DungeonRun run) {
         super(skills, player, run, RelicType.LIGHTNING_ROD);
@@ -48,7 +52,7 @@ final class RelicLightningRod extends RelicSkill {
                 refuse("바라보는 곳이 너무 멀어요.");
                 return;
             }
-            at = hit.getHitPosition().toLocation(eye.getWorld());
+            at = ground(hit, eye.getWorld());
         }
         cool();
         cast.fx("fall", at.getX(), at.getY(), at.getZ(), FIRST_TICKS / 20.0, RelicUse.ROD_STRIKE_GAP / 20.0,
@@ -57,6 +61,18 @@ final class RelicLightningRod extends RelicSkill {
             int strike = i;
             cast.after(FIRST_TICKS + i * RelicUse.ROD_STRIKE_GAP, () -> strike(cast, at, strike));
         }
+    }
+
+    /** The place the player looks at, or the floor before it when that is a wall, where the strikes would hit nobody. */
+    private static Location ground(RayTraceResult hit, World world) {
+        Location at = hit.getHitPosition().toLocation(world);
+        BlockFace face = hit.getHitBlockFace();
+        if (face == null || face == BlockFace.UP) {
+            return at;
+        }
+        at.add(face.getDirection().multiply(WALL_GAP));
+        RayTraceResult floor = world.rayTraceBlocks(at, new Vector(0, -1, 0), Room.HEIGHT, FluidCollisionMode.NEVER, true);
+        return floor == null ? at : floor.getHitPosition().toLocation(world);
     }
 
     private void strike(RelicCast cast, Location at, int count) {

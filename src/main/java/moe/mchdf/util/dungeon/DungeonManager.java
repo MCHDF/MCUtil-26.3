@@ -963,7 +963,8 @@ public final class DungeonManager implements Listener, DungeonApi {
                 + run.depth + " (" + Depth.zone(run.depth).label + ")" + blessing + " · " + run.partySize + "명 기준 난이도",
                 NamedTextColor.WHITE)));
         player.sendMessage(statLine("은화", Component.text(silver(player) + "", NamedTextColor.WHITE)));
-        player.sendMessage(Component.text(" 파워업 목록은 7번 칸을 우클릭해서 봐요.", NamedTextColor.DARK_GRAY));
+        player.sendMessage(Component.text(ModLink.has(player)
+                ? " 파워업 목록은 장비창에서 봐요." : " 파워업 목록은 7번 칸을 우클릭해서 봐요.", NamedTextColor.DARK_GRAY));
     }
 
     private static Component statLine(String label, Component value) {
@@ -1240,9 +1241,12 @@ public final class DungeonManager implements Listener, DungeonApi {
         each("onFloorStart", module -> module.onFloorStart(run));
         if (run.practice) {
             for (Player player : players(run)) {
-                player.showTitle(title("연습방", "8번 칸의 연습 메뉴를 우클릭하세요", 60));
-                info(player, "연습방이에요. 8번 칸의 연습 메뉴(또는 /던전 연습)로 무기·파워업·소모품을 받고 보스·몹을 불러요."
-                        + " 보상은 없고, 쓰러질 피해를 받으면 체력이 다시 차요. 9번 칸으로 나가요.");
+                boolean mod = ModLink.has(player);
+                player.showTitle(title("연습방", mod ? "장비창에서 연습 메뉴를 열어요" : "8번 칸의 연습 메뉴를 우클릭하세요", 60));
+                info(player, "연습방이에요. " + (mod ? "장비창의 연습 메뉴" : "8번 칸의 연습 메뉴")
+                        + "(또는 /던전 연습)로 무기·파워업·소모품을 받고 보스·몹을 불러요."
+                        + " 보상은 없고, 쓰러질 피해를 받으면 체력이 다시 차요. "
+                        + (mod ? "나갈 때도 장비창에서 나가요." : "9번 칸으로 나가요."));
                 refreshIndicator(player);
             }
             return;
