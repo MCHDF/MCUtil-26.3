@@ -8,7 +8,8 @@
 - Java 25 toolchain, Gradle 9.8 (wrapper), Paper API `26.3.build.+` (compileOnly).
 - `./gradlew build` → shadowJar까지 만든다. `./gradlew runServer` → `run/`에 테스트 서버(26.3, 2G)를 띄운다.
 - HikariCP·sqlite-jdbc는 `plugin.yml`의 `libraries`로 Paper가 받는다. **버전을 바꾸면 `build.gradle`과 `plugin.yml` 둘 다** 고칠 것.
-- 버전은 `gradle.properties`의 `version`에 빌드 때 git 커밋 해시가 붙는다(`1.0+29678a6`, 커밋 안 한 변경이 있으면 `-dirty`). 서버에서 `/version util`로 어느 커밋인지 확인.
+- 버전은 `gradle.properties`의 `version`에 빌드 때 git 커밋 해시가 붙는다(`1.0.0+29678a6`, 커밋 안 한 변경이 있으면 `-dirty`). 서버에서 `/version util`로 어느 커밋인지 확인.
+- 릴리즈: `gradle.properties`의 `version`(세 자리, `1.0.0`)을 올려 커밋·푸시한 뒤 같은 버전의 태그 `v1.0.0`을 푸시하면 GitHub Actions(`.github/workflows/release.yml`)가 빌드해서 GitHub 릴리즈에 jar를 올린다. 태그와 `version`이 다르면 실패한다.
 - 테스트 코드는 없다. 확률 확인은 게임/콘솔의 `/gacha simulate <일반|상위> [횟수]`로 한다.
 - 운영 서버는 `start.sh`로 돈다: `/restart`가 서버 작업 폴더에 `.restart` 파일을 남기면 start.sh가 다시 켠다.
 

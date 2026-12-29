@@ -1,0 +1,60 @@
+name: Release
+
+# Pushing a version tag (v1.0.0) builds the plugin and publishes it as a GitHub release.
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # Full history, so the notes can list the commits since the previous tag.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check that the tag matches gradle.properties
+        run: |
+          version=$(sed -n 's/^version=//p' gradle.properties)
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match version=$version in gradle.properties"
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Build
+        run: ./gradlew build --no-daemon --console=plain
+
+      - name: Prepare the jar and release notes
+        run: |
+          mkdir dist
+          # The commit hash stays in plugin.yml (/version util); the file name only has the version.
+          cp build/libs/*-all.jar "dist/MCUtil-26.3-$VERSION.jar"
+          {
+            if previous=$(git describe --tags --abbrev=0 --match 'v[0-9]*' "$GITHUB_REF_NAME^" 2>/dev/null); then
+              echo "## $previous 이후 변경 사항"
+              echo
+              git log --no-merges --pretty='- %s (%h)' "$previous..$GITHUB_REF_NAME"
+            else
+              echo "첫 릴리즈입니다."
+            fi
+          } > dist/notes.md
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" "dist/MCUtil-26.3-$VERSION.jar" \
+            --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "MCUtil $VERSION" --notes-file dist/notes.md

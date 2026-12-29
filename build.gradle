@@ -20,7 +20,7 @@ java {
     toolchain.languageVersion = JavaLanguageVersion.of(25)
 }
 
-// Append the git commit to the version (e.g. 1.0+29678a6, or 1.0+29678a6-dirty with uncommitted
+// Append the git commit to the version (e.g. 1.0.0+29678a6, or 1.0.0+29678a6-dirty with uncommitted
 // changes) so the jar on a server tells which commit it was built from. Falls back to the plain
 // version when git is unavailable. providers.exec keeps this configuration-cache friendly.
 def gitDescribe = providers.exec {
