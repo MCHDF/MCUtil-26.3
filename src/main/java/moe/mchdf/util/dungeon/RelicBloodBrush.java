@@ -164,6 +164,8 @@ final class RelicBloodBrush extends RelicSkill {
         for (LivingEntity mob : mobs) {
             cast.damage(mob, RING_POWER);
             if (mob.isValid() && !mob.isDead()) {
+                // Without the push of that damage, which would only move it once it is free again.
+                mob.setVelocity(new Vector());
                 skills.hold.stop(mob, api.isBoss(mob) ? BIND_BOSS_TICKS : BIND_TICKS);
                 cast.plain(Particle.DUST, RelicCast.chest(mob), 20, 0.4, 0, BLOOD);
             }
