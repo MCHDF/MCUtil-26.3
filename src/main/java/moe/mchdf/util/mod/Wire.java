@@ -131,15 +131,18 @@ public final class Wire {
 			int bagSeals, int bagUpperSeals, int bagFeathers, int silver, boolean practice) implements Message {
 	}
 
-	/** A weapon as it is described everywhere: held, in the shop, in the equipment window. */
-	public record Weapon(String family, int tier, String tierName, String name, double damage, double speed, List<Trait> traits,
-			List<String> lore) {
+	/**
+	 * A weapon with its {@code name} without the traits. {@code speed} is attacks per second, for the resonance cannon
+	 * the seconds it charges, and 0 for a bow.
+	 */
+	public record Weapon(String family, int tier, String name, double damage, double speed, List<Trait> traits) {
 	}
 
 	public record Trait(String id, String name, int level, String text) {
 	}
 
-	public record Armor(int tier, String name, double reduction, List<String> lore) {
+	/** {@code tier} counts from 0, leather; {@code reduction} is the part of the damage it takes off, 0 to 1. */
+	public record Armor(int tier, String name, double reduction) {
 	}
 
 	/** Anything with a name and a few lines: a relic, a power-up, a fate card. {@code level} 0 where it has none. */
@@ -156,18 +159,35 @@ public final class Wire {
 
 	// ---- shop ---------------------------------------------------------------------------------------------
 
-	/** State while the shop window is open. {@code open = false} closes it. {@code id} tells one stock from the next. */
-	public record Shop(boolean open, int id, int rerolls, int rerollPrice, int silver, int tokens, List<Good> goods,
-			Weapon worn, Armor wornArmor, String note) implements Message {
+	/**
+	 * State while the shop window is open; {@code open = false} closes it. {@code id} is another one every time it is
+	 * opened. The {@code goods} lie on the counter in this order. {@code rerollNext} is what the reroll after the
+	 * next one will cost.
+	 */
+	public record Shop(boolean open, int id, int rerolls, int rerollPrice, int rerollNext, int silver, int tokens, List<Good> goods,
+			Weapon worn, Armor wornArmor) implements Message {
 	}
 
 	/**
-	 * One thing on the stall. {@code kind}: WEAPON HEAL CONSUMABLE ARMOR POWER. {@code blocked} is why it cannot be
-	 * bought right now, or null; {@code tokenPrice} -1 where no token may be used; {@code tradeIn} silver given for
-	 * the worn weapon and already taken off.
+	 * One thing on the counter. {@code kind}: WEAPON ARMOR HEAL CONSUMABLE POWER; the first two come with a
+	 * {@code weapon} or {@code armor}, the others with a {@code supply}. {@code left} is how many there are, 0 once
+	 * they are sold out and -1 where nothing was for sale.
+	 *
+	 * <p>{@code list} is the price before a {@code sale} and {@code price} the one after it. {@code back} is given for
+	 * the worn weapon, {@code cost} what is paid in the end, and {@code tokenCost} the same with a discount token, -1
+	 * where none can be used. {@code blocked}: FULL no room for it, THROWN the worn trident is not in the hand, or null.
 	 */
-	public record Good(int entry, String kind, String name, int price, int was, int tokenPrice, int tradeIn, boolean sold, boolean sale,
-			String blocked, Weapon weapon, Armor armor, Item item) {
+	public record Good(int entry, String kind, String name, int left, boolean sale, int list, int price, int back, int cost, int tokenCost,
+			String blocked, Weapon weapon, Armor armor, Supply supply) {
+	}
+
+	/**
+	 * A consumable or a power-up. {@code icon} is the consumable's id or the vanilla item that stands for the power-up,
+	 * {@code rarity} counts from 0 and {@code tag} is its word. {@code text} has a paragraph on every line. The player
+	 * has {@code have} of at most {@code max}. One more of a power-up changes {@code value} from {@code now}, null
+	 * without any, to {@code next}; {@code value} is null where no number grows.
+	 */
+	public record Supply(String icon, int rarity, String tag, String text, int have, int max, String value, String now, String next) {
 	}
 
 	/** Mod → plugin. {@code id} and {@code rerolls} are those of the {@link Shop} the player was looking at. */
@@ -178,12 +198,15 @@ public final class Wire {
 	public record Reroll(int id, int rerolls) implements Message {
 	}
 
-	/** Mod → plugin: the window was closed. */
-	public record ShopClose() implements Message {
+	/** Mod → plugin: the player closed the window. */
+	public record ShopClose(int id) implements Message {
 	}
 
-	/** Plugin → mod: what came of a purchase or reroll, for the window's reaction. {@code text} is a ready line or null. */
-	public record ShopResult(boolean ok, String kind, int entry, String text) implements Message {
+	/**
+	 * Plugin → mod: what came of a {@link Buy} or {@link Reroll} ({@code entry} -1), for the merchant's reaction. The
+	 * {@link Shop} as it is afterwards follows. {@code text} is why it did not work, or null.
+	 */
+	public record ShopResult(boolean ok, int entry, String text) implements Message {
 	}
 
 	// ---- weapons ------------------------------------------------------------------------------------------

@@ -197,11 +197,16 @@ final class WeaponSpec implements Services.WeaponOffer {
     /** "명장의 도끼 · 출혈", "전승의 활 · 관통 II". */
     @Override
     public String name() {
-        StringBuilder name = new StringBuilder(TIER_NAMES[tier - 1]).append(' ').append(family.label);
+        StringBuilder name = new StringBuilder(title());
         for (WeaponTrait trait : traits) {
             name.append(" · ").append(trait.label).append(strength() >= 2 ? " " + WeaponTrait.roman(strength()) : "");
         }
         return name.toString();
+    }
+
+    /** The name without the traits: "명장의 도끼". */
+    String title() {
+        return TIER_NAMES[tier - 1] + ' ' + family.label;
     }
 
     TextColor color() {

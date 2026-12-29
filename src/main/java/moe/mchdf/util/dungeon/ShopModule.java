@@ -1,6 +1,7 @@
 package moe.mchdf.util.dungeon;
 
 import io.papermc.paper.event.player.PlayerStopUsingItemEvent;
+import moe.mchdf.util.mod.ModLink;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
@@ -35,7 +36,8 @@ import java.util.UUID;
 
 /**
  * The shop: the merchant's room, the shop window and the weapon pool with its traits. The weapon side
- * ({@link WeaponArsenal}) serves the other modules as {@link Services#weapons}; the window is {@link ShopMenu}.
+ * ({@link WeaponArsenal}) serves the other modules as {@link Services#weapons}; the window is {@link ShopMenu},
+ * or {@link ModShop} for players with the mod, both over the same {@link ShopDeals}.
  */
 final class ShopModule implements DungeonModule, Listener {
 
@@ -51,14 +53,18 @@ final class ShopModule implements DungeonModule, Listener {
     private final DungeonApi api;
     private final WeaponArsenal arsenal;
     private final ShopArmor armor;
+    private final ShopDeals deals;
     private final ShopMenu menu;
+    private final ModShop window;
     private final WeaponResonance resonance;
 
     ShopModule(DungeonApi api) {
         this.api = api;
         this.arsenal = new WeaponArsenal(api);
         this.armor = new ShopArmor(api);
-        this.menu = new ShopMenu(api, arsenal, armor);
+        this.deals = new ShopDeals(api, arsenal, armor);
+        this.menu = new ShopMenu(api, arsenal, armor, deals);
+        this.window = new ModShop(api, arsenal, armor, deals);
         this.resonance = new WeaponResonance(api);
         Services.weapons = arsenal;
         Services.handlers.put(RoomType.SHOP, new RoomHandler() {
@@ -178,7 +184,11 @@ final class ShopModule implements DungeonModule, Listener {
         event.setCancelled(true);
         if (event.getHand() == EquipmentSlot.HAND
                 && (Services.powerUps == null || !Services.powerUps.choosing(event.getPlayer()))) {
-            menu.open(event.getPlayer());
+            if (ModLink.has(event.getPlayer())) {
+                window.open(event.getPlayer(), event.getRightClicked());
+            } else {
+                menu.open(event.getPlayer());
+            }
         }
     }
 
@@ -233,7 +243,8 @@ final class ShopModule implements DungeonModule, Listener {
         }
     }
 
-    private static void closeWindow(Player player) {
+    private void closeWindow(Player player) {
+        window.close(player);
         if (ShopMenu.isShopWindow(player.getOpenInventory().getTopInventory().getHolder())) {
             player.closeInventory();
         }
@@ -347,7 +358,7 @@ final class ShopModule implements DungeonModule, Listener {
     @Override
     public void onFloorStart(DungeonRun run) {
         for (UUID member : run.members) {
-            menu.forget(member);
+            deals.forget(member);
         }
         for (Player player : api.players(run)) {
             closeWindow(player);
@@ -369,15 +380,21 @@ final class ShopModule implements DungeonModule, Listener {
     @Override
     public void onLeave(DungeonRun run, Player player, PlayerState state) {
         closeWindow(player);
-        menu.forget(player.getUniqueId());
+        deals.forget(player.getUniqueId());
         resonance.cancel(player);
         arsenal.forget(player);
         armor.forget(player);
     }
 
     @Override
+    public void view(DungeonRun run, Player player, PlayerState state) {
+        window.view(player);
+    }
+
+    @Override
     public void shutdown() {
-        menu.clear();
+        window.clear();
+        deals.clear();
         arsenal.shutdown();
         resonance.shutdown();
         armor.clear();

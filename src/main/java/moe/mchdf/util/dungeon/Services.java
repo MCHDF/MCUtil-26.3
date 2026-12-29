@@ -1,5 +1,6 @@
 package moe.mchdf.util.dungeon;
 
+import moe.mchdf.util.mod.Wire;
 import org.bukkit.Location;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.LivingEntity;
@@ -134,6 +135,9 @@ final class Services {
 
         /** 0 보통, 1 귀함, 2 신비: the shop multiplies the price by 1.5 per step. */
         int rarityStep();
+
+        /** The same as {@link #icon} for the window of the mod. */
+        Wire.Supply supply(Player player);
     }
 
     interface PowerUps {
@@ -215,6 +219,9 @@ final class Services {
 
         /** Takes one of the id from the player's slots; false if they have none. */
         boolean take(Player player, String id);
+
+        /** The consumable for a window of the mod. */
+        Wire.Supply supply(Player player, String id);
     }
 
     // ---- treasure-room state other modules read -----------------------------------------
