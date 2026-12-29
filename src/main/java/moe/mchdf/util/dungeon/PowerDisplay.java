@@ -330,6 +330,25 @@ final class PowerDisplay {
         return item;
     }
 
+    /** The same for the mod's shop window. */
+    Wire.Supply supply(Player player, PowerType type) {
+        PowerState ps = module.state(player);
+        int count = ps == null ? 0 : ps.count(type);
+        List<String> texts = new ArrayList<>();
+        texts.add(type.blurb());
+        if (type.family != null && !type.family.equals(module.family(player))) {
+            texts.add("지금 무기로는 꺼져 있어요");
+        }
+        if (ps != null) {
+            for (PowerCombo combo : completes(ps, type)) {
+                texts.add("조합 완성: " + combo.label);
+            }
+        }
+        String value = type.valueLabel();
+        return new Wire.Supply(type.icon().getKey().getKey(), type.rarity.ordinal(), type.rarity.label, String.join("\n", texts), count, type.max,
+                value, value == null || count == 0 ? null : type.valueAmount(count), value == null ? null : type.valueAmount(count + 1));
+    }
+
     /** The combos one more stack of {@code type} would switch on. */
     static EnumSet<PowerCombo> completes(PowerState ps, PowerType type) {
         EnumSet<PowerCombo> after = PowerCombo.of(other -> ps.count(other) + (other == type ? 1 : 0));

@@ -64,8 +64,13 @@ enum WeaponTrait {
 
     /** The lore line of the trait at this strength (1 to 3). */
     String describe(int strength) {
+        return label + " " + roman(Math.clamp(strength, 1, 3)) + ": " + effect(strength);
+    }
+
+    /** What the trait does at this strength. */
+    String effect(int strength) {
         int l = Math.clamp(strength, 1, 3) - 1;
-        String text = switch (this) {
+        return switch (this) {
             case CHAIN -> "적중 시 " + percent(CHAIN_CHANCE[l]) + " 확률로 5칸 안 적 최대 " + CHAIN_TARGETS[l]
                     + "명에게 번개 피해 " + WeaponSpec.number(CHAIN_DAMAGE[l]);
             case BLEED -> "적중 시 3초 동안 초당 피해 " + WeaponSpec.number(BLEED_PER_SECOND[l])
@@ -78,7 +83,6 @@ enum WeaponTrait {
             case VAMPIRE -> "적을 처치하면 체력 " + WeaponSpec.number(VAMPIRE_HEAL[l]) + " 회복";
             case EXECUTE -> "체력 25% 이하인 적에게 피해 +" + percent(EXECUTE_BONUS[l]);
         };
-        return label + " " + roman(l + 1) + ": " + text;
     }
 
     static String roman(int number) {

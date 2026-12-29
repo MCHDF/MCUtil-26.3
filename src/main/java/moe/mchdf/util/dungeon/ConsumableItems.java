@@ -1,5 +1,6 @@
 package moe.mchdf.util.dungeon;
 
+import moe.mchdf.util.mod.Wire;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
@@ -112,5 +113,25 @@ final class ConsumableItems implements Services.Consumables {
             }
         }
         return false;
+    }
+
+    @Override
+    public Wire.Supply supply(Player player, String id) {
+        ConsumableType type = ConsumableType.byId(id);
+        return new Wire.Supply(type.id, type.rarity.ordinal(), ConsumableType.rarityLabel(type.rarity), String.join(" ", type.lore),
+                count(player, id), most(player, type), null, null, null);
+    }
+
+    /** How many of the type the player could carry with what else is in the slots now. */
+    private static int most(Player player, ConsumableType type) {
+        int most = 0;
+        for (int slot = DungeonItems.FIRST_CONSUMABLE; slot <= DungeonItems.lastConsumable(player); slot++) {
+            ItemStack item = player.getInventory().getItem(slot);
+            if (item == null || item.isEmpty() || ConsumableType.of(item) == type) {
+                most += type.stack;
+            }
+        }
+        // One that does not stack is one per player.
+        return type.stack == 1 ? Math.min(1, most) : most;
     }
 }
