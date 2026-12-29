@@ -5,6 +5,8 @@ import com.destroystokyo.paper.event.player.PlayerStartSpectatingEntityEvent;
 import com.destroystokyo.paper.event.player.PlayerStopSpectatingEntityEvent;
 import moe.mchdf.util.custom.CustomItem;
 import moe.mchdf.util.custom.Keys;
+import moe.mchdf.util.mod.ModLink;
+import moe.mchdf.util.mod.Wire;
 import moe.mchdf.util.store.PlayerStore;
 import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.key.Key;
@@ -257,6 +259,7 @@ public final class DungeonManager implements Listener, DungeonApi {
             }
         }
         Bukkit.getScheduler().runTaskTimer(plugin, this::tick, TICK, TICK);
+        Bukkit.getScheduler().runTaskTimer(plugin, this::view, 1L, 2L);
         // Players already online (a plugin reload) who were left inside get their inventory back.
         Bukkit.getScheduler().runTask(plugin, () -> Bukkit.getOnlinePlayers().forEach(player -> {
             strip(player);
@@ -1413,6 +1416,19 @@ public final class DungeonManager implements Listener, DungeonApi {
         silver.tick(now);
     }
 
+    /** Keeps the screens of players with the MCUtil mod up to date. */
+    private void view() {
+        for (DungeonRun run : List.copyOf(runs)) {
+            for (Player player : players(run)) {
+                PlayerState state = run.states.get(player.getUniqueId());
+                if (state != null && state.admitted && ModLink.has(player)) {
+                    ModLink.state(player, new Wire.Dungeon(true, run.practice, building(player)));
+                    each("view", module -> module.view(run, player, state));
+                }
+            }
+        }
+    }
+
     private void tickRoom(DungeonRun run, Room room, int now) {
         List<Player> alive = alive(run);
         if (room.state == Room.State.FIGHTING) {
@@ -1877,6 +1893,8 @@ public final class DungeonManager implements Listener, DungeonApi {
             player.setAbsorptionAmount(0);
             each("onLeave", module -> module.onLeave(run, player, state));
             sidebar.hide(player, state);
+            ModLink.send(player, new Wire.Dungeon(false, false, false));
+            ModLink.forget(player);
         }
         if (run.members.isEmpty()) {
             endRun(run);

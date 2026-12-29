@@ -1,0 +1,247 @@
+package moe.mchdf.util.mod;
+
+import com.google.gson.Gson;
+import com.google.gson.JsonParseException;
+import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * What the MCUtil mod and the {@code util} server plugin say to each other. This file is kept word for word the
+ * same in both repositories, except for the package line; change both together and raise {@link #VERSION} when an
+ * older side could no longer make sense of it.
+ *
+ * <p>Every message travels on one plugin channel, {@link #CHANNEL}, as the record's simple name, a line break and
+ * the record as JSON. A field one side does not know is ignored, and one that is missing comes out as null, 0 or
+ * false, so adding a field does not need a new version.
+ *
+ * <p>Order of things: the mod sends {@link Hello} as soon as the server offers the channel, and the plugin answers
+ * with {@link Welcome}. From then on the plugin sends the dungeon's state to that player instead of drawing it
+ * with the scoreboard, titles, boss bars and chests. A player without the mod keeps all of those.
+ *
+ * <p>State messages (those that say so) carry the whole of what they describe and replace the one before; the
+ * plugin sends them when something in them changed. Times are in seconds unless a name says ticks.
+ */
+public final class Wire {
+	public static final String CHANNEL = "mcutil:dungeon";
+	public static final int VERSION = 1;
+
+	/** Anything that can be sent. */
+	public interface Message {
+	}
+
+	private Wire() {
+	}
+
+	// ---- both ways: getting to know each other ------------------------------------------------------------
+
+	/** Mod → plugin: this player has the mod. */
+	public record Hello(int version, String mod) implements Message {
+	}
+
+	/** Plugin → mod: the plugin speaks this too. With another version neither side uses the rest. */
+	public record Welcome(int version, String plugin) implements Message {
+	}
+
+	/** Plugin → mod, state: the player entered or left the dungeon. {@code in = false} forgets all other state. */
+	public record Dungeon(boolean in, boolean practice, boolean building) implements Message {
+	}
+
+	// ---- run, floor and depth -----------------------------------------------------------------------------
+
+	/**
+	 * State: the lines under the minimap. {@code boon}, {@code curse} and {@code curseLeft} are ready texts
+	 * ("노련한 상인 · 방 3개", "최대 체력 −4") or null; {@code tokens} are discount tokens.
+	 */
+	public record Info(int run, int floor, int floors, int depth, String boon, String curse, int tokens, boolean down)
+			implements Message {
+	}
+
+	/**
+	 * The card in the upper part of the screen. {@code kind}: {@code "floor"} a floor begins, {@code "clear"} its
+	 * boss is dead, {@code "run"} the whole run is done. {@code sub} is the plugin's second line, or null.
+	 */
+	public record Card(String kind, int run, int floor, int floors, int depth, boolean awakened, String sub) implements Message {
+	}
+
+	// ---- minimap ------------------------------------------------------------------------------------------
+
+	/**
+	 * State: the floor as far as this player may know it. {@code here} is the index in {@code rooms} of the room
+	 * they are in (or look at while down), -1 for none; {@code party} the rooms of the other members.
+	 */
+	public record Floor(int id, List<Room> rooms, int here, List<Integer> party) implements Message {
+	}
+
+	/**
+	 * One known room. {@code type}: START COMBAT TREASURE SHOP SECRET BOSS, or null while nobody knows what is in
+	 * it. {@code doors} are open doorways as the letters N E S W; {@code sealed} while the doors are shut for a
+	 * fight; {@code revealed} a secret room that was found by the bell and not entered yet.
+	 */
+	public record Room(int x, int z, String type, boolean visited, boolean cleared, boolean sealed, boolean revealed, String doors) {
+	}
+
+	// ---- the hotbar's place -------------------------------------------------------------------------------
+
+	/**
+	 * State: what sits left and right of the HP. {@code slots} are the consumable slots in order, null where one
+	 * is empty; {@code shared} is how long all of them still wait, of {@code sharedOf}.
+	 */
+	public record Hud(List<Slot> slots, double shared, double sharedOf, Relic relic, int silver) implements Message {
+	}
+
+	/** {@code id} is the plugin's consumable id, {@code max} the size of a full stack. */
+	public record Slot(String id, String name, int count, int max) {
+	}
+
+	/** {@code cooldown} seconds of {@code cooldownOf} until it is ready; {@code spent} it is used up for this room. */
+	public record Relic(String id, String name, double cooldown, double cooldownOf, boolean spent) {
+	}
+
+	/** Mod → plugin: use the consumable in this slot (0-3). */
+	public record Use(int slot) implements Message {
+	}
+
+	/** State: the wave line. {@code phase}: WARNING, ACTIVE, GAP or null for no line. {@code left} mobs of {@code total}, {@code time} seconds left of {@code timeOf}. */
+	public record Wave(String phase, int wave, int waves, int left, int total, double time, double timeOf) implements Message {
+	}
+
+	// ---- boss ---------------------------------------------------------------------------------------------
+
+	/**
+	 * State: the boss's bar, {@code id} null when there is none. {@code bounds} are the HP fractions at which the
+	 * next phases begin. {@code state}: INTRO FIGHT PHASE DYING. {@code shield} and {@code stagger} are fractions,
+	 * -1 where the boss has none; {@code stunned} is how long it still lies open. {@code traits} are awakened
+	 * traits as ready texts.
+	 */
+	public record Boss(String id, String name, String state, double hp, double max, int phase, int phases, List<Double> bounds,
+			boolean strong, boolean awakened, boolean enraged, double shield, double stagger, double stunned, List<String> traits)
+			implements Message {
+	}
+
+	// ---- equipment window ---------------------------------------------------------------------------------
+
+	/** Mod → plugin: open the equipment window; the plugin answers with {@link Gear}. */
+	public record GearOpen() implements Message {
+	}
+
+	/** Everything the equipment window shows. Sent again while it is open and something changes. */
+	public record Gear(Weapon weapon, Armor armor, Item relic, List<Stat> stats, List<Item> powers, List<Item> cards,
+			int bagSeals, int bagUpperSeals, int bagFeathers, int silver, boolean practice) implements Message {
+	}
+
+	/** A weapon as it is described everywhere: held, in the shop, in the equipment window. */
+	public record Weapon(String family, int tier, String tierName, String name, double damage, double speed, List<Trait> traits,
+			List<String> lore) {
+	}
+
+	public record Trait(String id, String name, int level, String text) {
+	}
+
+	public record Armor(int tier, String name, double reduction, List<String> lore) {
+	}
+
+	/** Anything with a name and a few lines: a relic, a power-up, a fate card. {@code level} 0 where it has none. */
+	public record Item(String id, String name, int level, int max, String color, List<String> lore) {
+	}
+
+	/** One line of the stats side: {@code base} is the value without power-ups, {@code good} whether a change helps. */
+	public record Stat(String id, String name, String value, String base, boolean changed, boolean good) {
+	}
+
+	/** Mod → plugin: open the reward bag's list or the way out, as the hotbar items 8 and 9 did. */
+	public record GearAction(String action) implements Message {
+	}
+
+	// ---- shop ---------------------------------------------------------------------------------------------
+
+	/** State while the shop window is open. {@code open = false} closes it. {@code id} tells one stock from the next. */
+	public record Shop(boolean open, int id, int rerolls, int rerollPrice, int silver, int tokens, List<Good> goods,
+			Weapon worn, Armor wornArmor, String note) implements Message {
+	}
+
+	/**
+	 * One thing on the stall. {@code kind}: WEAPON HEAL CONSUMABLE ARMOR POWER. {@code blocked} is why it cannot be
+	 * bought right now, or null; {@code tokenPrice} -1 where no token may be used; {@code tradeIn} silver given for
+	 * the worn weapon and already taken off.
+	 */
+	public record Good(int entry, String kind, String name, int price, int was, int tokenPrice, int tradeIn, boolean sold, boolean sale,
+			String blocked, Weapon weapon, Armor armor, Item item) {
+	}
+
+	/** Mod → plugin. {@code id} and {@code rerolls} are those of the {@link Shop} the player was looking at. */
+	public record Buy(int id, int rerolls, int entry, boolean token) implements Message {
+	}
+
+	/** Mod → plugin. */
+	public record Reroll(int id, int rerolls) implements Message {
+	}
+
+	/** Mod → plugin: the window was closed. */
+	public record ShopClose() implements Message {
+	}
+
+	/** Plugin → mod: what came of a purchase or reroll, for the window's reaction. {@code text} is a ready line or null. */
+	public record ShopResult(boolean ok, String kind, int entry, String text) implements Message {
+	}
+
+	// ---- weapons ------------------------------------------------------------------------------------------
+
+	/**
+	 * Something a weapon did, for its effect. {@code who} the entity that did it; {@code what} is swing, sweep,
+	 * charge, release, hit, crit or a trait's id; {@code targets} entity ids; {@code at} points as x, y, z after
+	 * each other; {@code power} 0-1 where it has a strength.
+	 */
+	public record WeaponFx(int who, String family, int tier, String what, List<Integer> targets, List<Double> at, double power) implements Message {
+	}
+
+	// ---- relics ------------------------------------------------------------------------------------------
+
+	/**
+	 * Mod → plugin: something about the worn relic. {@code act} is "use" for the key itself and whatever else the
+	 * relic needs (aim, release, a drawn stroke); {@code n} its numbers, {@code target} an entity id or -1.
+	 */
+	public record RelicUse(String relic, String act, List<Double> n, int target) implements Message {
+	}
+
+	/**
+	 * Plugin → mod: a relic's effect to play. {@code cast} is one number for one use, so later messages reach the
+	 * same effect; {@code who} the entity that used it; {@code n} numbers, {@code mobs} entity ids, both as that
+	 * relic's effect describes them.
+	 */
+	public record RelicFx(String relic, String act, int cast, int who, List<Double> n, List<Integer> mobs, String text) implements Message {
+	}
+
+	// ---- reading and writing ----------------------------------------------------------------------------
+
+	private static final Gson GSON = new Gson();
+	private static final Map<String, Class<? extends Message>> TYPES = new HashMap<>();
+
+	static {
+		for (Class<?> type : Wire.class.getDeclaredClasses()) {
+			if (type.isRecord() && Message.class.isAssignableFrom(type)) {
+				TYPES.put(type.getSimpleName(), type.asSubclass(Message.class));
+			}
+		}
+	}
+
+	public static byte[] write(Message message) {
+		return (message.getClass().getSimpleName() + '\n' + GSON.toJson(message)).getBytes(StandardCharsets.UTF_8);
+	}
+
+	/** The message in these bytes, or null if this side does not know its type or it is broken. */
+	public static Message read(byte[] bytes) {
+		String text = new String(bytes, StandardCharsets.UTF_8);
+		int line = text.indexOf('\n');
+		Class<? extends Message> type = line < 0 ? null : TYPES.get(text.substring(0, line));
+		if (type == null) {
+			return null;
+		}
+		try {
+			return GSON.fromJson(text.substring(line + 1), type);
+		} catch (JsonParseException e) {
+			return null;
+		}
+	}
+}

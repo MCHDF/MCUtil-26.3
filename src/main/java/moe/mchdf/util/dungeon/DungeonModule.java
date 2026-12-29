@@ -169,6 +169,13 @@ interface DungeonModule {
     default void sidebar(DungeonRun run, Player player, PlayerState state, List<Component> lines) {
     }
 
+    /**
+     * Shows this module's part of the dungeon to a player who has the MCUtil mod, every 2 ticks for each of them
+     * (downed ones included). Meant for {@link moe.mchdf.util.mod.ModLink#state}, which only sends what changed.
+     */
+    default void view(DungeonRun run, Player player, PlayerState state) {
+    }
+
     /** Lines this module adds under the power-up list in the lore of the hotbar-7 indicator (fate cards). */
     default void indicatorLore(DungeonRun run, Player player, PlayerState state, List<Component> lore) {
     }

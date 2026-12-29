@@ -33,6 +33,7 @@ import moe.mchdf.util.listener.OpStealthListener;
 import moe.mchdf.util.listener.OreAlertListener;
 import moe.mchdf.util.listener.ServerIconListener;
 import moe.mchdf.util.listener.SidebarListener;
+import moe.mchdf.util.mod.ModLink;
 import moe.mchdf.util.offline.OfflineInventoryManager;
 import moe.mchdf.util.shop.ChatPrompt;
 import moe.mchdf.util.shop.ShopManager;
@@ -136,6 +137,7 @@ public final class Util extends JavaPlugin {
         registerEvents(gacha);
         registerCommand("gacha", new GachaCommand(gacha, store));
 
+        registerEvents(ModLink.open(this));
         dungeons = new DungeonManager(this, store);
         registerEvents(dungeons);
         registerCommand("dungeon", new DungeonCommand(dungeons));
