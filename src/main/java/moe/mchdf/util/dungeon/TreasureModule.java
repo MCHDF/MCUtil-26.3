@@ -216,6 +216,21 @@ final class TreasureModule implements DungeonModule, Listener, Services.Treasure
     }
 
     @Override
+    public @Nullable String boon(Player player) {
+        TreasurePlayer profile = players.get(player.getUniqueId());
+        return profile == null || profile.boon == null ? null : profile.boon.label + " · 방 " + profile.boonRooms + "개";
+    }
+
+    @Override
+    public @Nullable String curse(Player player) {
+        TreasurePlayer profile = players.get(player.getUniqueId());
+        if (profile == null || profile.curse == null) {
+            return null;
+        }
+        return profile.curse == TreasureCurse.RESTLESS ? "웨이브 +1 · 방 " + profile.curseRooms + "개" : profile.curse.description;
+    }
+
+    @Override
     public boolean useDiscountToken(Player player) {
         TreasurePlayer profile = players.get(player.getUniqueId());
         if (profile == null || profile.tokens <= 0) {

@@ -226,6 +226,12 @@ final class Services {
         /** Uses one token (the shop applies 30% off one item); false if the player has none. */
         boolean useDiscountToken(Player player);
 
+        /** The player's boon and the rooms left of it as one short line ("사냥꾼의 가호 · 방 2개"), or null. */
+        @Nullable String boon(Player player);
+
+        /** What the player's curse does as one short line ("최대 체력 −4"), or null. */
+        @Nullable String curse(Player player);
+
         /** Every relic's id (the practice room). */
         List<String> relicIds();
 

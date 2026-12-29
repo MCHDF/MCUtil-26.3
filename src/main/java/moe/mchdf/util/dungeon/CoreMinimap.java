@@ -5,6 +5,7 @@ import net.kyori.adventure.text.TextComponent;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextColor;
 import org.bukkit.entity.Player;
+import org.bukkit.entity.Player;
 
 import java.util.HashSet;
 import java.util.List;
@@ -49,27 +50,11 @@ final class CoreMinimap {
             return;
         }
         Set<Room> known = known(rooms);
-        int minX = Integer.MAX_VALUE;
-        int maxX = Integer.MIN_VALUE;
-        int minZ = Integer.MAX_VALUE;
-        int maxZ = Integer.MIN_VALUE;
-        for (Room room : rooms) {
-            // An undiscovered secret room must not give itself away by widening the map.
-            if (room.type == RoomType.SECRET && !known.contains(room)) {
-                continue;
-            }
-            minX = Math.min(minX, room.gx);
-            maxX = Math.max(maxX, room.gx);
-            minZ = Math.min(minZ, room.gz);
-            maxZ = Math.max(maxZ, room.gz);
-        }
-        if (minX > maxX) {
-            return;
-        }
-        int width = maxX - minX + 1;
-        Room[][] grid = new Room[maxZ - minZ + 1][width];
+        Bounds bounds = bounds(rooms, known);
+        int width = bounds.columns;
+        Room[][] grid = new Room[bounds.rows][width];
         for (Room room : known) {
-            grid[room.gz - minZ][room.gx - minX] = room;
+            grid[room.gz - bounds.z][room.gx - bounds.x] = room;
         }
         for (Room[] row : grid) {
             TextComponent.Builder line = Component.text();
@@ -89,8 +74,64 @@ final class CoreMinimap {
         }
     }
 
+    /** The part of the grid the map covers, from its first column and row on. */
+    record Bounds(int x, int z, int columns, int rows) {
+    }
+
+    /** What the map covers: every ordinary room, explored or not, and the known secret rooms. */
+    static Bounds bounds(List<Room> rooms, Set<Room> known) {
+        int minX = Integer.MAX_VALUE;
+        int maxX = Integer.MIN_VALUE;
+        int minZ = Integer.MAX_VALUE;
+        int maxZ = Integer.MIN_VALUE;
+        for (Room room : rooms) {
+            // An undiscovered secret room must not give itself away by widening the map.
+            if (room.type == RoomType.SECRET && !known.contains(room)) {
+                continue;
+            }
+            minX = Math.min(minX, room.gx);
+            maxX = Math.max(maxX, room.gx);
+            minZ = Math.min(minZ, room.gz);
+            maxZ = Math.max(maxZ, room.gz);
+        }
+        return new Bounds(minX, minZ, maxX - minX + 1, maxZ - minZ + 1);
+    }
+
+    /**
+     * Where the party is on the viewer's map.
+     *
+     * @param here  the room the viewer stands in, or looks at while down; null outside of any
+     * @param party the rooms other standing members are in
+     */
+    record Positions(@org.jetbrains.annotations.Nullable Room here, Set<Room> party) {
+    }
+
+    /** Finds everyone on the floor and marks the rooms the party stands in as visited. */
+    static Positions locate(DungeonRun run, Player viewer, List<Player> members) {
+        Room here = null;
+        Set<Room> party = new HashSet<>();
+        for (Player member : members) {
+            PlayerState state = run.states.get(member.getUniqueId());
+            Room room = run.roomAt(member.getLocation());
+            if (room == null || state == null) {
+                continue;
+            }
+            if (member.equals(viewer)) {
+                // Someone who is down watches a party member, so "here" is the room they are looking at.
+                here = room;
+            } else if (!state.down) {
+                party.add(room);
+            }
+            // Inside the walls: a step into the doorway is not a visit yet.
+            if (!state.down && room.contains(member.getLocation())) {
+                room.visited = true;
+            }
+        }
+        return new Positions(here, party);
+    }
+
     /** The rooms the party has stood in and the ones behind their open doorways. */
-    private static Set<Room> known(List<Room> rooms) {
+    static Set<Room> known(List<Room> rooms) {
         Set<Room> known = new HashSet<>();
         for (Room room : rooms) {
             if (room.revealed) {

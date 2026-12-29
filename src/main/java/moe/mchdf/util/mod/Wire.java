@@ -51,8 +51,8 @@ public final class Wire {
 	// ---- run, floor and depth -----------------------------------------------------------------------------
 
 	/**
-	 * State: the lines under the minimap. {@code boon}, {@code curse} and {@code curseLeft} are ready texts
-	 * ("노련한 상인 · 방 3개", "최대 체력 −4") or null; {@code tokens} are discount tokens.
+	 * State: the lines under the minimap. {@code boon} and {@code curse} are ready texts ("사냥꾼의 가호 · 방 3개",
+	 * "최대 체력 −4") or null; {@code tokens} are discount tokens.
 	 */
 	public record Info(int run, int floor, int floors, int depth, String boon, String curse, int tokens, boolean down)
 			implements Message {
@@ -60,7 +60,8 @@ public final class Wire {
 
 	/**
 	 * The card in the upper part of the screen. {@code kind}: {@code "floor"} a floor begins, {@code "clear"} its
-	 * boss is dead, {@code "run"} the whole run is done. {@code sub} is the plugin's second line, or null.
+	 * boss is dead, {@code "run"} the whole run is done. {@code sub} is the line that says what to do now. The card
+	 * of a new floor goes out before the {@link Info} of that floor, which still tells where the party comes from.
 	 */
 	public record Card(String kind, int run, int floor, int floors, int depth, boolean awakened, String sub) implements Message {
 	}
@@ -68,18 +69,20 @@ public final class Wire {
 	// ---- minimap ------------------------------------------------------------------------------------------
 
 	/**
-	 * State: the floor as far as this player may know it. {@code here} is the index in {@code rooms} of the room
-	 * they are in (or look at while down), -1 for none; {@code party} the rooms of the other members.
+	 * State: the floor as far as this player may know it. {@code id} is another one on every floor. The map covers
+	 * {@code columns} by {@code rows} cells from {@code x}, {@code z} on, known or not, so it stays in place while
+	 * the party explores. {@code here} is the index in {@code rooms} of the room they are in (or look at while
+	 * down), -1 for none; {@code party} the rooms of the other members on their feet.
 	 */
-	public record Floor(int id, List<Room> rooms, int here, List<Integer> party) implements Message {
+	public record Floor(int id, int x, int z, int columns, int rows, List<Room> rooms, int here, List<Integer> party) implements Message {
 	}
 
 	/**
 	 * One known room. {@code type}: START COMBAT TREASURE SHOP SECRET BOSS, or null while nobody knows what is in
-	 * it. {@code doors} are open doorways as the letters N E S W; {@code sealed} while the doors are shut for a
-	 * fight; {@code revealed} a secret room that was found by the bell and not entered yet.
+	 * it; a SECRET room not visited yet was found by the bell. {@code doors} are the doorways the player may know
+	 * of, as the letters N E S W, and {@code shut} those of them that are closed right now.
 	 */
-	public record Room(int x, int z, String type, boolean visited, boolean cleared, boolean sealed, boolean revealed, String doors) {
+	public record Room(int x, int z, String type, boolean visited, boolean cleared, String doors, String shut) {
 	}
 
 	// ---- the hotbar's place -------------------------------------------------------------------------------

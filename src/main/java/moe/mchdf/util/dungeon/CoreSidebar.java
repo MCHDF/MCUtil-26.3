@@ -14,10 +14,8 @@ import org.bukkit.scoreboard.Scoreboard;
 
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -82,7 +80,7 @@ final class CoreSidebar {
         if (state.down) {
             lines.add(Component.text("쓰러짐 · 관전 중", NamedTextColor.RED));
         }
-        minimap(run, player, state, lines);
+        minimap(run, player, lines);
         for (DungeonModule module : manager.modules()) {
             try {
                 module.sidebar(run, player, state, lines);
@@ -110,27 +108,9 @@ final class CoreSidebar {
     }
 
     /** Marks the rooms the party stands in as visited and adds the floor's map. */
-    private void minimap(DungeonRun run, Player player, PlayerState state, List<Component> lines) {
-        Room here = null;
-        Set<Room> party = new HashSet<>();
-        for (Player member : manager.players(run)) {
-            PlayerState other = run.states.get(member.getUniqueId());
-            Room room = run.roomAt(member.getLocation());
-            if (room == null || other == null) {
-                continue;
-            }
-            if (member.equals(player)) {
-                // Someone who is down watches a party member, so "here" is the room they are looking at.
-                here = room;
-            } else if (!other.down) {
-                party.add(room);
-            }
-            // Inside the walls: a step into the doorway is not a visit yet.
-            if (!other.down && room.contains(member.getLocation())) {
-                room.visited = true;
-            }
-        }
-        CoreMinimap.render(run, here, party, lines);
+    private void minimap(DungeonRun run, Player player, List<Component> lines) {
+        CoreMinimap.Positions positions = CoreMinimap.locate(run, player, manager.players(run));
+        CoreMinimap.render(run, positions.here(), positions.party(), lines);
     }
 
     private static Component line(String label, Component value) {

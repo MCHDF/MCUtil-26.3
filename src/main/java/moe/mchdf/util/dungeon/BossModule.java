@@ -1,5 +1,6 @@
 package moe.mchdf.util.dungeon;
 
+import moe.mchdf.util.mod.ModLink;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.sound.Sound;
 import net.kyori.adventure.text.Component;
@@ -156,15 +157,23 @@ final class BossModule implements DungeonModule, Listener {
         return run.run >= AWAKENED_FROM_RUN;
     }
 
+    /** The line under the title of an awakened run. */
+    static String awakenedLine(DungeonRun run) {
+        return awakenedSince(run) + " 모든 보스가 각성한 채로 나타나요";
+    }
+
+    private static String awakenedSince(DungeonRun run) {
+        return run.run == AWAKENED_FROM_RUN ? "이번 회차부터" : "이번 회차에도";
+    }
+
     @Override
     public void onRunStart(DungeonRun run) {
         if (!awakenedRun(run)) {
             return;
         }
-        String when = run.run == AWAKENED_FROM_RUN ? "이번 회차부터" : "이번 회차에도";
         for (Player player : api.players(run)) {
             player.sendMessage(Component.text("[경고] ", NamedTextColor.DARK_RED, TextDecoration.BOLD)
-                    .append(Component.text(when + " 모든 층 보스가 각성한 채로 나타나요. "
+                    .append(Component.text(awakenedSince(run) + " 모든 층 보스가 각성한 채로 나타나요. "
                             + "심연의 보스가 깨어났고, 각성 페이즈가 하나 더 있으며 패턴이 두 개씩 이어져요.",
                             NamedTextColor.RED).decoration(TextDecoration.BOLD, false)));
         }
@@ -173,10 +182,13 @@ final class BossModule implements DungeonModule, Listener {
                 if (!player.isOnline() || api.run(player) != run) {
                     continue;
                 }
-                player.showTitle(Title.title(
-                        Component.text("⚠ 각성의 회차 ⚠", NamedTextColor.DARK_RED, TextDecoration.BOLD),
-                        Component.text(when + " 모든 보스가 각성한 채로 나타나요", NamedTextColor.RED),
-                        Title.Times.times(Duration.ofMillis(250), Duration.ofSeconds(4), Duration.ofSeconds(1))));
+                // The mod's card of the floor has already said so.
+                if (!ModLink.has(player)) {
+                    player.showTitle(Title.title(
+                            Component.text("⚠ 각성의 회차 ⚠", NamedTextColor.DARK_RED, TextDecoration.BOLD),
+                            Component.text(awakenedLine(run), NamedTextColor.RED),
+                            Title.Times.times(Duration.ofMillis(250), Duration.ofSeconds(4), Duration.ofSeconds(1))));
+                }
                 player.playSound(Sound.sound(Key.key("entity.wither.spawn"), Sound.Source.MASTER, 0.7f, 0.8f),
                         Sound.Emitter.self());
                 player.playSound(Sound.sound(Key.key("entity.elder_guardian.curse"), Sound.Source.MASTER, 0.8f, 0.7f),
