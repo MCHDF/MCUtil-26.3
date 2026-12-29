@@ -7,12 +7,16 @@ import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 /**
  * What the equipment window of the MCUtil mod shows one player, while the modules fill it in
  * ({@link DungeonModule#gear}): each writes about what it owns, in its own words. {@link ModGear} sends it.
  */
 final class GearSheet {
+
+    /** A hyphen that stands for a minus; the window writes the real sign everywhere. */
+    private static final Pattern MINUS = Pattern.compile("-(?=\\d)");
 
     /** The weapon behind {@link #weapon}, for the numbers that depend on it. */
     @Nullable WeaponSpec spec;
@@ -43,12 +47,12 @@ final class GearSheet {
 
     /** A plain paragraph. */
     static Wire.GearNote note(String text) {
-        return new Wire.GearNote(null, null, text, null);
+        return note(null, null, text);
     }
 
     /** A paragraph that begins with {@code head} in a colour of the window ({@link Wire.GearNote}). */
     static Wire.GearNote note(String tone, String head, String text) {
-        return new Wire.GearNote(tone, head, text, null);
+        return new Wire.GearNote(tone, head, MINUS.matcher(text).replaceAll("−"), null);
     }
 
     /** A line with a number at its end. */

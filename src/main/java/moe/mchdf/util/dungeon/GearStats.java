@@ -7,7 +7,10 @@ import org.bukkit.entity.Player;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.SortedMap;
+import java.util.TreeMap;
 
 /** The numbers of one player as the equipment window lists them, each with what it is made of. */
 final class GearStats {
@@ -43,7 +46,7 @@ final class GearStats {
         List<Wire.GearNote> parts = new ArrayList<>();
         // What the player would have without the dungeon.
         parts.add(GearSheet.part("기본", number(api.maxHealth(player) - stats.raw(Stat.MAX_HEALTH))));
-        stats.shares(Stat.MAX_HEALTH).forEach((source, value) -> {
+        shares(Stat.MAX_HEALTH).forEach((source, value) -> {
             if (source.equals(PowerModule.SOURCE_MAX_HEALTH)) {
                 powerHealth(parts, value);
             } else {
@@ -82,7 +85,7 @@ final class GearStats {
         if (stats.raw(Stat.DAMAGE) > cap) {
             parts.add(GearSheet.part("올릴 수 있는 최대", signedPercent(cap)));
         }
-        stats.shares(Stat.DAMAGE_MULT).forEach((source, value) -> parts.add(GearSheet.part(name(source), times(value))));
+        shares(Stat.DAMAGE_MULT).forEach((source, value) -> parts.add(GearSheet.part(name(source), times(value))));
         return new Wire.GearRow("주는 피해", times(stats.damageFactor()), "RED", orNothing(parts));
     }
 
@@ -97,8 +100,8 @@ final class GearStats {
 
     private Wire.GearRow taken() {
         List<Wire.GearNote> parts = new ArrayList<>();
-        stats.shares(Stat.TAKEN_MULT).forEach((source, value) -> parts.add(GearSheet.part(name(source), signedPercent(value - 1))));
-        stats.shares(Stat.TAKEN_REDUCTION).forEach((source, value) -> parts.add(GearSheet.part(name(source), signedPercent(-value))));
+        shares(Stat.TAKEN_MULT).forEach((source, value) -> parts.add(GearSheet.part(name(source), signedPercent(value - 1))));
+        shares(Stat.TAKEN_REDUCTION).forEach((source, value) -> parts.add(GearSheet.part(name(source), signedPercent(-value))));
         if (stats.raw(Stat.TAKEN_REDUCTION) > Stats.REDUCTION_CAP) {
             parts.add(GearSheet.part("파워업으로 줄일 수 있는 최대", signedPercent(-Stats.REDUCTION_CAP)));
         }
@@ -139,7 +142,7 @@ final class GearStats {
 
     private Wire.GearRow silver() {
         List<Wire.GearNote> parts = percents(Stat.SILVER);
-        stats.shares(Stat.MOB_SILVER).forEach((source, value) -> parts.add(GearSheet.part(name(source), "몹 은화 " + times(value))));
+        shares(Stat.MOB_SILVER).forEach((source, value) -> parts.add(GearSheet.part(name(source), "몹 은화 " + times(value))));
         int tokens = Services.treasures == null ? 0 : Services.treasures.discountTokens(player);
         if (tokens > 0) {
             parts.add(GearSheet.part("할인 증표", tokens + "장"));
@@ -154,12 +157,12 @@ final class GearStats {
     private void rare(List<Wire.GearRow> rows) {
         if (stats.reach() > 0) {
             List<Wire.GearNote> parts = new ArrayList<>();
-            stats.shares(Stat.REACH).forEach((source, value) -> parts.add(GearSheet.part(name(source), signed(value) + "블록")));
+            shares(Stat.REACH).forEach((source, value) -> parts.add(GearSheet.part(name(source), signed(value) + "블록")));
             rows.add(new Wire.GearRow("근접 사거리", signed(stats.reach()) + "블록", null, parts));
         }
         if (sheet.spec != null && sheet.spec.family == WeaponFamily.RESONANCE) {
             List<Wire.GearNote> range = new ArrayList<>(List.of(GearSheet.part("기본", number(WeaponResonance.BASE_RANGE) + "블록")));
-            stats.shares(Stat.RESONANCE_RANGE).forEach((source, value) -> range.add(GearSheet.part(name(source), signed(value) + "블록")));
+            shares(Stat.RESONANCE_RANGE).forEach((source, value) -> range.add(GearSheet.part(name(source), signed(value) + "블록")));
             rows.add(new Wire.GearRow("음파 사거리", number(WeaponResonance.range(stats.raw(Stat.RESONANCE_RANGE))) + "블록", null, range));
             List<Wire.GearNote> more = percents(Stat.OVERCHARGE);
             if (!more.isEmpty()) {
@@ -167,10 +170,21 @@ final class GearStats {
             }
         }
         List<Wire.GearNote> heal = new ArrayList<>();
-        stats.shares(Stat.HEAL).forEach((source, value) -> heal.add(GearSheet.part(name(source), times(value))));
+        shares(Stat.HEAL).forEach((source, value) -> heal.add(GearSheet.part(name(source), times(value))));
         if (!heal.isEmpty()) {
             rows.add(new Wire.GearRow("받는 회복", times(stats.raw(Stat.HEAL)), null, heal));
         }
+    }
+
+    /** The shares of a stat by their source: what is worn first, the blessing of the run last. */
+    private SortedMap<String, Double> shares(Stat stat) {
+        SortedMap<String, Double> shares = new TreeMap<>(Comparator.comparingInt(GearStats::rank).thenComparing(Comparator.naturalOrder()));
+        shares.putAll(stats.shares(stat));
+        return shares;
+    }
+
+    private static int rank(String source) {
+        return source.startsWith("shop:") ? 0 : source.startsWith("power:") ? 1 : source.startsWith("core:") ? 3 : 2;
     }
 
     // ---- who a share comes from ---------------------------------------------------------
@@ -215,7 +229,7 @@ final class GearStats {
 
     private List<Wire.GearNote> percents(Stat stat) {
         List<Wire.GearNote> parts = new ArrayList<>();
-        stats.shares(stat).forEach((source, value) -> parts.add(GearSheet.part(name(source), signedPercent(value))));
+        shares(stat).forEach((source, value) -> parts.add(GearSheet.part(name(source), signedPercent(value))));
         return parts;
     }
 
