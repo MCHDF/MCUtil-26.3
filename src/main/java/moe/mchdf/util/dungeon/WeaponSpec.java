@@ -1,5 +1,6 @@
 package moe.mchdf.util.dungeon;
 
+import moe.mchdf.util.mod.Wire;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextColor;
@@ -46,6 +47,8 @@ final class WeaponSpec implements Services.WeaponOffer {
     static final int TWO_TRAIT_TIER = 5;
     /** 태초의, the last of the six tiers. */
     static final int MAX_TIER = 6;
+    /** What the bonus of every melee weapon is called. */
+    static final String STANCE = "근접 태세";
 
     /**
      * Chance in percent of tier 2, 3, 4, "tier 4 with two traits", 5 and 6. The first run goes by depth zone and
@@ -197,11 +200,16 @@ final class WeaponSpec implements Services.WeaponOffer {
     /** "명장의 도끼 · 출혈", "전승의 활 · 관통 II". */
     @Override
     public String name() {
-        StringBuilder name = new StringBuilder(TIER_NAMES[tier - 1]).append(' ').append(family.label);
+        StringBuilder name = new StringBuilder(title());
         for (WeaponTrait trait : traits) {
             name.append(" · ").append(trait.label).append(strength() >= 2 ? " " + WeaponTrait.roman(strength()) : "");
         }
         return name.toString();
+    }
+
+    /** The name without the traits: "명장의 도끼". */
+    String title() {
+        return TIER_NAMES[tier - 1] + ' ' + family.label;
     }
 
     TextColor color() {
@@ -212,24 +220,13 @@ final class WeaponSpec implements Services.WeaponOffer {
     List<Component> lore() {
         List<Component> lore = new ArrayList<>();
         lore.add(line(tier + "단계 · " + family.label, NamedTextColor.GRAY));
-        String numbers = switch (family) {
-            case SWORD, AXE -> "피해 " + number(power()) + " · 공격 속도 " + number(family.attackSpeed);
-            case TRIDENT -> "근접 " + number(power()) + " · 던지기 ×" + number(rangedFactor()) + " · 공격 속도 "
-                    + number(family.attackSpeed) + " · 충성 III";
-            case BOW -> "화살 피해 ×" + number(rangedFactor()) + " (약 " + number(power()) + ")";
-            case RESONANCE -> "음파 피해 " + number(power()) + " · 충전 " + number(family.chargeTicks(tier) / 20.0)
-                    + "초 · 사거리 " + number(WeaponResonance.BASE_RANGE);
-        };
-        lore.add(line(numbers, NamedTextColor.WHITE));
+        lore.add(line(numbers(), NamedTextColor.WHITE));
         if (family.melee()) {
-            lore.add(line("근접 태세: 받는 피해 -" + Math.round((1 - WeaponArsenal.MELEE_TAKEN) * 100) + "%, 근접 피해 +"
-                    + Math.round(WeaponArsenal.MELEE_DAMAGE * 100) + "%, 근접 적중 시 피해의 "
-                    + Math.round(WeaponArsenal.MELEE_HEAL * 100) + "% 회복", NamedTextColor.GREEN));
+            lore.add(line(STANCE + ": " + stance(), NamedTextColor.GREEN));
         }
         if (family == WeaponFamily.RESONANCE) {
             lore.add(line("우클릭으로 모았다가 떼면 일직선 음파를 쏴요. 경로의 적을 모두 뚫어요.", NamedTextColor.GRAY));
-            lore.add(line("잔향: " + number(WeaponResonance.ECHO_DELAY_TICKS / 20.0) + "초 뒤 같은 자리에 "
-                    + Math.round(WeaponResonance.ECHO_FRACTION * 100) + "% 음파가 한 번 더", NamedTextColor.LIGHT_PURPLE));
+            lore.add(line("잔향: " + echo(), NamedTextColor.LIGHT_PURPLE));
         }
         for (WeaponTrait trait : traits) {
             lore.add(line(trait.describe(strength()), NamedTextColor.AQUA));
@@ -237,6 +234,55 @@ final class WeaponSpec implements Services.WeaponOffer {
         lore.add(line(family.usesArrows() ? "내구도가 닳지 않고 화살이 줄지 않아요." : "내구도가 닳지 않아요.",
                 NamedTextColor.DARK_GRAY));
         return lore;
+    }
+
+    private String numbers() {
+        return switch (family) {
+            case SWORD, AXE -> "피해 " + number(power()) + " · 공격 속도 " + number(family.attackSpeed);
+            case TRIDENT -> "근접 " + number(power()) + " · 던지기 ×" + number(rangedFactor()) + " · 공격 속도 "
+                    + number(family.attackSpeed) + " · 충성 III";
+            case BOW -> "화살 피해 ×" + number(rangedFactor()) + " (약 " + number(power()) + ")";
+            case RESONANCE -> "음파 피해 " + number(power()) + " · 충전 " + number(family.chargeTicks(tier) / 20.0)
+                    + "초 · 사거리 " + number(WeaponResonance.BASE_RANGE);
+        };
+    }
+
+    private static String stance() {
+        return "받는 피해 -" + Math.round((1 - WeaponArsenal.MELEE_TAKEN) * 100) + "%, 근접 피해 +"
+                + Math.round(WeaponArsenal.MELEE_DAMAGE * 100) + "%, 근접 적중 시 피해의 "
+                + Math.round(WeaponArsenal.MELEE_HEAL * 100) + "% 회복";
+    }
+
+    private static String echo() {
+        return number(WeaponResonance.ECHO_DELAY_TICKS / 20.0) + "초 뒤 같은 자리에 "
+                + Math.round(WeaponResonance.ECHO_FRACTION * 100) + "% 음파가 한 번 더";
+    }
+
+    /** This weapon in the equipment window: the traits first, then what the family brings along. */
+    Wire.GearPiece gear() {
+        String line = "피해 " + number(power());
+        if (!traits.isEmpty()) {
+            line += " · " + String.join("·", traits.stream().map(trait -> trait.label).toList()) + " " + WeaponTrait.roman(strength());
+        }
+        List<Wire.GearNote> notes = new ArrayList<>();
+        for (WeaponTrait trait : traits) {
+            String[] parts = trait.describe(strength()).split(": ", 2);
+            notes.add(GearSheet.note("RED", parts[0], parts[1]));
+        }
+        if (family.melee()) {
+            notes.add(GearSheet.note("GREEN", STANCE, stance()));
+        }
+        if (family == WeaponFamily.RESONANCE) {
+            notes.add(GearSheet.note("VIOLET", "잔향", echo()));
+        }
+        if (family.ranged()) {
+            notes.add(GearSheet.note(numbers()));
+        }
+        if (tier < TRAIT_TIER) {
+            notes.add(GearSheet.note("SOFT", "특성", TRAIT_TIER + "단계 무기부터 붙어요"));
+        }
+        return new Wire.GearPiece("WEAPON", family.material(tier).getKey().getKey(), title(), null, tier, MAX_TIER,
+                line, notes);
     }
 
     @Override

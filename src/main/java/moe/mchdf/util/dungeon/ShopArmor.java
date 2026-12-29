@@ -2,6 +2,7 @@ package moe.mchdf.util.dungeon;
 
 import io.papermc.paper.datacomponent.DataComponentTypes;
 import io.papermc.paper.datacomponent.item.ItemAttributeModifiers;
+import moe.mchdf.util.mod.Wire;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
@@ -9,6 +10,7 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -79,13 +81,28 @@ final class ShopArmor {
         }
     }
 
-    private static final String SOURCE = "shop:armor";
+    static final String SOURCE = "shop:armor";
 
     private final DungeonApi api;
     private final Map<UUID, Tier> worn = new HashMap<>();
 
     ShopArmor(DungeonApi api) {
         this.api = api;
+    }
+
+    /** What the player wears, for the equipment window. */
+    Wire.GearPiece gear(Player player, int depth) {
+        Tier tier = tier(player);
+        Tier[] tiers = Tier.values();
+        List<Wire.GearNote> notes = new ArrayList<>();
+        notes.add(GearSheet.note("TEXT", "네 부위가 한 벌이에요", "상점에서 한 단계씩 올려요"));
+        if (tier.ordinal() + 1 < tiers.length) {
+            Tier better = tiers[tier.ordinal() + 1];
+            notes.add(GearSheet.note("SOFT", "다음 단계", better.label + " −" + better.percent() + "%"
+                    + (better.firstDepth > depth ? ", D" + better.firstDepth + "부터 팔아요" : "")));
+        }
+        return new Wire.GearPiece("ARMOR", tier.chest.getKey().getKey(), tier.label, null, tier.ordinal() + 1, tiers.length,
+                "받는 피해 −" + tier.percent() + "%", notes);
     }
 
     Tier tier(Player player) {

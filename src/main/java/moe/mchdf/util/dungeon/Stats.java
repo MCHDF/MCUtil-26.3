@@ -3,6 +3,8 @@ package moe.mchdf.util.dungeon;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.SortedMap;
+import java.util.TreeMap;
 
 /**
  * Everything that changes one player's numbers inside a dungeon entry, kept as (source, stat) → value so any
@@ -114,6 +116,18 @@ final class Stats {
             }
         }
         return total;
+    }
+
+    /** What every source contributes to the stat, by the source's id and in the order of the ids. */
+    SortedMap<String, Double> shares(Stat stat) {
+        SortedMap<String, Double> shares = new TreeMap<>();
+        sources.forEach((source, stats) -> {
+            Double value = stats.get(stat);
+            if (value != null) {
+                shares.put(source, value);
+            }
+        });
+        return shares;
     }
 
     /** The cap on the {@link Stat#DAMAGE} sum: {@link #DAMAGE_CAP}, raised by {@link Stat#DAMAGE_CAP_BONUS}. */

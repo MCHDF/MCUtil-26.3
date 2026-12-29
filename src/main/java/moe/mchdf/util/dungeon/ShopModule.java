@@ -356,6 +356,13 @@ final class ShopModule implements DungeonModule, Listener {
 
     /** Everyone starts an entry in the first armour tier. */
     @Override
+    public void gear(DungeonRun run, Player player, PlayerState state, GearSheet sheet) {
+        sheet.spec = arsenal.current(player);
+        sheet.weapon = sheet.spec.gear();
+        sheet.armor = armor.gear(player, run.depth);
+    }
+
+    @Override
     public void onEnter(DungeonRun run, Player player, PlayerState state) {
         armor.equip(player, ShopArmor.Tier.LEATHER);
     }

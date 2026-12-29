@@ -2,6 +2,7 @@ package moe.mchdf.util.dungeon;
 
 import io.papermc.paper.datacomponent.DataComponentTypes;
 import io.papermc.paper.datacomponent.item.UseCooldown;
+import moe.mchdf.util.mod.Wire;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -82,6 +83,15 @@ enum RelicType {
 
     String cooldownText() {
         return cooldown > 0 ? "쿨다운 " + cooldown + "초" : "방마다 1번";
+    }
+
+    /** The relic in the equipment window. */
+    Wire.GearPiece gear() {
+        String text = String.join(" ", lore);
+        // The idol also does something while it is only held.
+        Wire.GearNote effect = cooldown > 0 ? GearSheet.note("VIOLET", "F를 누르면", text) : GearSheet.note(text);
+        return new Wire.GearPiece("RELIC", id, label, "VIOLET", 0, 0, "유물 · " + cooldownText(),
+                List.of(effect, GearSheet.note("유물은 하나만 지닐 수 있어요")));
     }
 
     /** The item for the off hand. */

@@ -122,13 +122,43 @@ public final class Wire {
 
 	// ---- equipment window ---------------------------------------------------------------------------------
 
-	/** Mod → plugin: open the equipment window; the plugin answers with {@link Gear}. */
+	/** Mod → plugin: the equipment window is open; the plugin sends {@link Gear} until {@link GearClose}. */
 	public record GearOpen() implements Message {
 	}
 
-	/** Everything the equipment window shows. Sent again while it is open and something changes. */
-	public record Gear(Weapon weapon, Armor armor, Item relic, List<Stat> stats, List<Item> powers, List<Item> cards,
-			int bagSeals, int bagUpperSeals, int bagFeathers, int silver, boolean practice) implements Message {
+	/** Mod → plugin: the window was closed. */
+	public record GearClose() implements Message {
+	}
+
+	/**
+	 * State while the equipment window is open: all it shows, in the plugin's words. {@code place} is the line under
+	 * the title; {@code pieces} the left side; {@code stats}, {@code powers} and {@code bag} the lists the right side
+	 * can show, {@code bagNotes} what is written under the last of them; {@code held} the power-ups with their stacks
+	 * counted; {@code quit} what giving up costs right now.
+	 */
+	public record Gear(String place, List<GearPiece> pieces, List<GearRow> stats, List<GearRow> powers, int held, List<GearRow> bag,
+			List<GearNote> bagNotes, String quit, boolean practice) implements Message {
+	}
+
+	/**
+	 * Something worn. {@code kind}: WEAPON ARMOR RELIC BOON. {@code icon} is a vanilla item for the first two, a
+	 * relic's id, or a boon's id or {@code "curse"}; null for an empty place. {@code tier} of {@code tiers}, both 0
+	 * where there are none; a weapon takes its colour from the tier, everything else from {@code tone}.
+	 * {@code notes} are shown while it is picked.
+	 */
+	public record GearPiece(String kind, String icon, String name, String tone, int tier, int tiers, String line, List<GearNote> notes) {
+	}
+
+	/** One line of a list on the right side. Without a {@code value} and {@code notes} it is a heading. */
+	public record GearRow(String name, String value, String tone, List<GearNote> notes) {
+	}
+
+	/**
+	 * A paragraph below a list: {@code head}, or null, stands in front of {@code text} in the colour {@code tone};
+	 * {@code value}, or null, at the right end of the line. A tone, here and above, is one of TEXT SOFT DIM RED GOLD
+	 * VIOLET BLUE GREEN, or null for the usual colour.
+	 */
+	public record GearNote(String tone, String head, String text, String value) {
 	}
 
 	/** A weapon as it is described everywhere: held, in the shop, in the equipment window. */
@@ -146,11 +176,10 @@ public final class Wire {
 	public record Item(String id, String name, int level, int max, String color, List<String> lore) {
 	}
 
-	/** One line of the stats side: {@code base} is the value without power-ups, {@code good} whether a change helps. */
-	public record Stat(String id, String name, String value, String base, boolean changed, boolean good) {
-	}
-
-	/** Mod → plugin: open the reward bag's list or the way out, as the hotbar items 8 and 9 did. */
+	/**
+	 * Mod → plugin: a button of the equipment window. {@code action}: {@code "quit"} gives up, already confirmed, or
+	 * leaves the practice room; {@code "practice"} opens the practice menu.
+	 */
 	public record GearAction(String action) implements Message {
 	}
 

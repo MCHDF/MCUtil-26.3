@@ -156,6 +156,17 @@ interface DungeonApi {
      */
     int revealSecrets(DungeonRun run, Player player);
 
+    // ---- leaving ------------------------------------------------------------------------
+
+    /** Asks the player whether to give up. In the practice room they leave at once. */
+    void openGiveUp(Player player);
+
+    /** Gives up without asking again. */
+    void giveUp(Player player);
+
+    /** Opens the menu of the practice room for a player who is in it. */
+    void openPractice(Player player);
+
     // ---- the rest -----------------------------------------------------------------------
 
     /** Every registered module, in registration order. */
