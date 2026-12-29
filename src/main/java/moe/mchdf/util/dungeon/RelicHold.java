@@ -98,11 +98,13 @@ final class RelicHold {
     private static void end(Map<LivingEntity, Integer> holds, int now, Consumer<LivingEntity> free) {
         for (Iterator<Map.Entry<LivingEntity, Integer>> it = holds.entrySet().iterator(); it.hasNext(); ) {
             Map.Entry<LivingEntity, Integer> hold = it.next();
-            if (!hold.getKey().isValid()) {
+            LivingEntity mob = hold.getKey();
+            boolean over = now >= hold.getValue();
+            if (over || !mob.isValid()) {
                 it.remove();
-            } else if (now >= hold.getValue()) {
-                it.remove();
-                free.accept(hold.getKey());
+            }
+            if (over && mob.isValid()) {
+                free.accept(mob);
             }
         }
     }

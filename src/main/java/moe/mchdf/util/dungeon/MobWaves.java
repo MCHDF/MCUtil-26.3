@@ -8,6 +8,7 @@ import org.bukkit.Location;
 import org.bukkit.Particle;
 import org.bukkit.Sound;
 import org.bukkit.World;
+import org.bukkit.entity.EntityType;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Mob;
 import org.bukkit.entity.Player;
@@ -92,11 +93,14 @@ final class MobWaves implements RoomHandler {
         MobFight fight = plan(run, room, extra);
         room.data.put(PLAN, new Plan(fight, extra));
         List<Services.WaitingMob> mobs = new ArrayList<>();
+        int place = 0;
         List<Location> markers = room.markers.isEmpty() ? List.of(room.center()) : room.markers;
         for (MobFight.Planned planned : fight.waves.getFirst()) {
-            Location at = markers.get(mobs.size() % markers.size()).clone();
-            at.setYaw(mobs.size() * 137f % 360);
-            mobs.add(new Services.WaitingMob(MobSpawner.entityType(planned.kind.type), planned.elite, at));
+            Location at = markers.get(place++ % markers.size());
+            EntityType type = MobSpawner.entityType(planned.kind.type);
+            for (int i = 0; i < planned.kind.bodies(); i++) {
+                mobs.add(new Services.WaitingMob(type, planned.elite, at.clone().add(0.7 * (i % 2), 0, 0.7 * (i / 2))));
+            }
         }
         return mobs;
     }
