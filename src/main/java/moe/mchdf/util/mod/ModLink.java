@@ -88,9 +88,10 @@ public final class ModLink implements Listener {
 
     private static void receive(Player player, Wire.Message message) {
         if (message instanceof Wire.Hello hello) {
-            // The answer goes out either way: a mod of another version tells its player about it.
+            // A mod greets again until it hears the answer, and has heard nothing else before that either. The answer
+            // goes out to any version: a mod of another one tells its player about it.
             if (hello.version() == Wire.VERSION) {
-                PLAYERS.putIfAbsent(player.getUniqueId(), new HashMap<>());
+                PLAYERS.put(player.getUniqueId(), new HashMap<>());
             }
             player.sendPluginMessage(plugin, Wire.CHANNEL,
                     Wire.write(new Wire.Welcome(Wire.VERSION, plugin.getPluginMeta().getVersion())));
