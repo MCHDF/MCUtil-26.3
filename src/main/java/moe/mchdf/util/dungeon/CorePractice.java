@@ -1,5 +1,6 @@
 package moe.mchdf.util.dungeon;
 
+import moe.mchdf.util.mod.ModLink;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
@@ -141,7 +142,7 @@ final class CorePractice implements Listener {
 
     private void fill(Inventory inventory, Player player, DungeonRun run, Page page) {
         switch (page) {
-            case MAIN -> fillMain(inventory, run);
+            case MAIN -> fillMain(inventory, player, run);
             case WEAPONS -> fillWeapons(inventory);
             case TRAITS -> fillTraits(inventory, choice(player));
             case POWERS -> fillPowers(inventory, player);
@@ -154,13 +155,13 @@ final class CorePractice implements Listener {
         }
     }
 
-    private void fillMain(Inventory inventory, DungeonRun run) {
+    private void fillMain(Inventory inventory, Player player, DungeonRun run) {
         inventory.setItem(MAIN_WEAPONS, icon(Material.IRON_SWORD, "무기", NamedTextColor.GOLD,
-                "종류·단계·특성을 골라 1번 칸에 받아요."));
+                ModLink.has(player) ? "종류·단계·특성을 골라 손에 받아요." : "종류·단계·특성을 골라 1번 칸에 받아요."));
         inventory.setItem(MAIN_POWERS, icon(Material.BLAZE_POWDER, "파워업", NamedTextColor.LIGHT_PURPLE,
                 "아무 파워업이나 원하는 만큼 받아요."));
         inventory.setItem(MAIN_ITEMS, icon(Material.POTION, "소모품과 유물", NamedTextColor.GREEN,
-                "소모품은 2~6번 칸, 유물은 왼손에 받아요."));
+                ModLink.has(player) ? "소모품은 1~4번 칸, 유물은 유물 칸에 받아요." : "소모품은 2~6번 칸, 유물은 왼손에 받아요."));
         inventory.setItem(MAIN_BOSSES, icon(Material.WITHER_SKELETON_SKULL, "보스 부르기", NamedTextColor.RED,
                 "기본·각성·강한 보스를 골라 이 방에서 싸워요."));
         inventory.setItem(MAIN_MOBS, icon(Material.ZOMBIE_SPAWN_EGG, "몹 부르기", NamedTextColor.DARK_GREEN,
@@ -255,7 +256,7 @@ final class CorePractice implements Listener {
         if (treasures != null) {
             List<String> ids = treasures.relicIds();
             for (int i = 0; i < Math.min(RELIC_SLOTS, ids.size()); i++) {
-                inventory.setItem(RELIC_ROW + i, withHint(treasures.relicIcon(player, ids.get(i)), List.of("클릭: 왼손에 들기")));
+                inventory.setItem(RELIC_ROW + i, withHint(treasures.relicIcon(player, ids.get(i)), List.of(ModLink.has(player) ? "클릭: 유물 칸에 넣기" : "클릭: 왼손에 들기")));
             }
         }
     }
