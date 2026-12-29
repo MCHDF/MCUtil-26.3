@@ -194,9 +194,14 @@ enum MobKind {
         return traits.contains(trait);
     }
 
-    /** Bodies this kind puts into the room when it spawns. */
+    /** Bodies this kind puts into the room when it spawns, a rider included. */
     int heads() {
-        return has(Trait.PACK) ? PACK_SIZE : has(Trait.RIDER) ? 2 : 1;
+        return has(Trait.RIDER) ? 2 : bodies();
+    }
+
+    /** Bodies on their own feet. */
+    int bodies() {
+        return has(Trait.PACK) ? PACK_SIZE : 1;
     }
 
     /** Packs and the rider pair stay plain: an elite is one body. */
