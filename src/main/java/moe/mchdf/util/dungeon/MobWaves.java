@@ -37,6 +37,12 @@ final class MobWaves implements RoomHandler {
     private static final int GLOW_TICKS = 300;
     private static final int GLOW_MOBS = 2;
 
+    /** Key in {@link Room#data} of a fight that was planned before it began, because somebody looked in. */
+    private static final String PLAN = "mob:plan";
+
+    private record Plan(MobFight fight, int extraWaves) {
+    }
+
     private final MobModule module;
     private final DungeonApi api;
 
@@ -47,14 +53,9 @@ final class MobWaves implements RoomHandler {
 
     @Override
     public void fightStart(DungeonRun run, Room room, List<Player> players) {
-        int extra = 0;
-        for (Player player : players) {
-            PlayerState state = api.state(player);
-            if (state != null) {
-                extra = Math.max(extra, (int) Math.round(state.stats.raw(Stats.Stat.EXTRA_WAVES)));
-            }
-        }
-        MobFight fight = MobPlanner.plan(api.random(), run, room, extra);
+        int extra = extraWaves(players);
+        MobFight fight = plan(run, room, extra);
+        room.data.remove(PLAN);
         room.data.put(MobFight.KEY, fight);
         room.waves = fight.waves.size();
         room.wave = 0;
@@ -63,6 +64,41 @@ final class MobWaves implements RoomHandler {
         }
         announce(fight, room, players, Bukkit.getCurrentTick());
         updateBar(run, room, fight);
+    }
+
+    private int extraWaves(List<Player> players) {
+        int extra = 0;
+        for (Player player : players) {
+            PlayerState state = api.state(player);
+            if (state != null) {
+                extra = Math.max(extra, (int) Math.round(state.stats.raw(Stats.Stat.EXTRA_WAVES)));
+            }
+        }
+        return extra;
+    }
+
+    /** The room's fight: as it was seen before, unless the party has changed since. */
+    private MobFight plan(DungeonRun run, Room room, int extraWaves) {
+        if (room.data.get(PLAN) instanceof Plan plan && plan.extraWaves == extraWaves
+                && plan.fight.plannedParty == run.partySize) {
+            return plan.fight;
+        }
+        return MobPlanner.plan(api.random(), run, room, extraWaves);
+    }
+
+    /** The first wave of a fight that has not begun, on the room's spawn markers. The fight will be this one. */
+    List<Services.WaitingMob> waiting(DungeonRun run, Room room) {
+        int extra = extraWaves(api.alive(run));
+        MobFight fight = plan(run, room, extra);
+        room.data.put(PLAN, new Plan(fight, extra));
+        List<Services.WaitingMob> mobs = new ArrayList<>();
+        List<Location> markers = room.markers.isEmpty() ? List.of(room.center()) : room.markers;
+        for (MobFight.Planned planned : fight.waves.getFirst()) {
+            Location at = markers.get(mobs.size() % markers.size()).clone();
+            at.setYaw(mobs.size() * 137f % 360);
+            mobs.add(new Services.WaitingMob(MobSpawner.entityType(planned.kind.type), planned.elite, at));
+        }
+        return mobs;
     }
 
     /**

@@ -323,6 +323,11 @@ final class MobModule implements DungeonModule, Listener, Services.MobSpawns {
     }
 
     @Override
+    public List<Services.WaitingMob> waiting(DungeonRun run, Room room) {
+        return waves.waiting(run, room);
+    }
+
+    @Override
     public EntityType kindType(String id) {
         MobKind kind = kind(id);
         EntityType type = kind == null ? null : MobSpawner.entityType(kind.type);
