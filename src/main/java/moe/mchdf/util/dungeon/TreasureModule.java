@@ -1,9 +1,11 @@
 package moe.mchdf.util.dungeon;
 
+import moe.mchdf.util.mod.ModLink;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
+import org.bukkit.Sound;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
@@ -88,7 +90,8 @@ final class TreasureModule implements DungeonModule, Listener, Services.Treasure
         if (type == ConsumableType.REVIVE_LANTERN && items.count(player, type.id) > 0) {
             return "되살림 등불은 1개까지만 가질 수 있어요.";
         }
-        return api.canFit(player, type.item(amount)) ? null : "소모품 칸(2~6번)에 넣을 자리가 없어요. 칸을 비우고 다시 골라요.";
+        return api.canFit(player, type.item(amount)) ? null : "소모품 칸(" + DungeonItems.consumableKeys(player)
+                + ")에 넣을 자리가 없어요. 칸을 비우고" + (ModLink.has(player) ? "(버리기 키 + 칸 번호)" : "") + " 다시 골라요.";
     }
 
     /** Adds treasure silver to one wallet, through the player's own silver bonus and penalty. Returns what was added. */
@@ -198,6 +201,56 @@ final class TreasureModule implements DungeonModule, Listener, Services.Treasure
             relics.equip(player, type);
             api.refreshStats(player);
         }
+    }
+
+    @Override
+    public Services.@Nullable RelicStatus relicStatus(Player player) {
+        RelicType type = RelicUse.held(player);
+        if (type == null) {
+            return null;
+        }
+        TreasurePlayer profile = profile(player);
+        return new Services.RelicStatus(type.id, type.label, profile.relicReady.getOrDefault(type, 0), type.cooldown * 20,
+                type == RelicType.GREED_IDOL && profile.idolLocked);
+    }
+
+    @Override
+    public int nextConsumable(Player player) {
+        return profile(player).nextUse;
+    }
+
+    @Override
+    public void useConsumable(Player player, int slot) {
+        ConsumableType type = ConsumableType.of(player.getInventory().getItem(slot));
+        DungeonRun run = api.run(player);
+        PlayerState state = api.state(player);
+        if (type == null || run == null || state == null || api.isDown(player)
+                || Services.powerUps != null && Services.powerUps.choosing(player)) {
+            return;
+        }
+        TreasurePlayer profile = profile(player);
+        int now = Bukkit.getCurrentTick();
+        if (now < profile.nextUse) {
+            return;
+        }
+        profile.nextUse = now + ConsumableType.COOLDOWN_TICKS;
+        if (type.use == ConsumableType.Use.DRINK) {
+            player.getWorld().playSound(player.getLocation(), Sound.ENTITY_GENERIC_DRINK, 0.6f, 1f);
+            consumables.drink(player, state, profile, type, now);
+        } else if (!consumables.use(player, run, type, now)) {
+            return;
+        }
+        if (type.use == ConsumableType.Use.THROW) {
+            player.swingMainHand();
+        }
+        // The lantern may have been moved by a revive; take from wherever the stack is now.
+        ItemStack stack = player.getInventory().getItem(slot);
+        if (ConsumableType.of(stack) == type) {
+            player.getInventory().setItem(slot, stack.getAmount() <= 1 ? null : stack.asQuantity(stack.getAmount() - 1));
+        } else {
+            items.take(player, type.id);
+        }
+        player.setCooldown(ConsumableType.COOLDOWN_GROUP, ConsumableType.COOLDOWN_TICKS);
     }
 
     private static @org.jetbrains.annotations.Nullable RelicType relic(String id) {

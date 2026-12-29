@@ -103,8 +103,12 @@ public final class Wire {
 	public record Use(int slot) implements Message {
 	}
 
-	/** State: the wave line. {@code phase}: WARNING, ACTIVE, GAP or null for no line. {@code left} mobs of {@code total}, {@code time} seconds left of {@code timeOf}. */
-	public record Wave(String phase, int wave, int waves, int left, int total, double time, double timeOf) implements Message {
+	/** Mod → plugin: throw away everything in this consumable slot (0-3), to make room. */
+	public record Discard(int slot) implements Message {
+	}
+
+	/** State: the wave line. {@code phase}: WARNING, ACTIVE, GAP or null for no line. {@code left} mobs are still alive. */
+	public record Wave(String phase, int wave, int waves, int left) implements Message {
 	}
 
 	// ---- boss ---------------------------------------------------------------------------------------------

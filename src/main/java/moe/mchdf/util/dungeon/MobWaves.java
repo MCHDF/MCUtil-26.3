@@ -1,5 +1,6 @@
 package moe.mchdf.util.dungeon;
 
+import moe.mchdf.util.mod.ModLink;
 import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -67,7 +68,8 @@ final class MobWaves implements RoomHandler {
 
     /**
      * The waves' bar: "웨이브 2/3 · 남은 적 4", filled by how far the room has come: the waves already beaten
-     * and the share of the current wave that is dead. Shown to the entry's players while the fight runs.
+     * and the share of the current wave that is dead. Shown to the entry's players while the fight runs, but not
+     * to those with the MCUtil mod, which has a line of its own ({@link ModHud}).
      */
     private void updateBar(DungeonRun run, Room room, MobFight fight) {
         BossBar bar = fight.bar;
@@ -99,13 +101,13 @@ final class MobWaves implements RoomHandler {
         bar.progress((float) Math.clamp(done / total, 0, 1));
         java.util.List<Player> players = api.players(run);
         for (Player viewer : new java.util.ArrayList<>(fight.viewers)) {
-            if (!players.contains(viewer) || !viewer.isOnline()) {
+            if (!players.contains(viewer) || !viewer.isOnline() || ModLink.has(viewer)) {
                 viewer.hideBossBar(bar);
                 fight.viewers.remove(viewer);
             }
         }
         for (Player player : players) {
-            if (fight.viewers.add(player)) {
+            if (!ModLink.has(player) && fight.viewers.add(player)) {
                 player.showBossBar(bar);
             }
         }
@@ -242,7 +244,7 @@ final class MobWaves implements RoomHandler {
         fight.spawned = Math.max(1, room.mobs.size());
         if (fight.waves.size() > 1) {
             Component text = Component.text("웨이브 " + room.wave + "/" + fight.waves.size(), NamedTextColor.YELLOW);
-            players.forEach(player -> player.sendActionBar(text));
+            players.stream().filter(player -> !ModLink.has(player)).forEach(player -> player.sendActionBar(text));
         }
     }
 

@@ -514,7 +514,7 @@ final class CorePractice implements Listener {
             }
             int left = manager.giveConsumable(player, item);
             if (left >= item.getAmount()) {
-                manager.error(player, "소모품 칸(2~6번)이 가득 찼어요.");
+                manager.error(player, "소모품 칸(" + DungeonItems.consumableKeys(player) + ")이 가득 찼어요.");
             } else {
                 ding(player);
             }

@@ -1,5 +1,6 @@
 package moe.mchdf.util.dungeon;
 
+import moe.mchdf.util.mod.Wire;
 import org.bukkit.Location;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.LivingEntity;
@@ -234,6 +235,24 @@ final class Services {
 
         /** Puts the relic in the player's off hand, replacing what was there. */
         void equipRelic(Player player, String id);
+
+        // The keys and slots of the MCUtil mod.
+
+        /** The relic in the player's off hand and when it can be used, or null. */
+        @Nullable RelicStatus relicStatus(Player player);
+
+        /** The server tick from which the player can use a consumable again. */
+        int nextConsumable(Player player);
+
+        /** Uses the consumable in this inventory slot as if it were held; a drink is finished at once. */
+        void useConsumable(Player player, int slot);
+    }
+
+    /**
+     * A worn relic. {@code ready} is the server tick from which it can be used, {@code cooldown} how many ticks it
+     * rests after a use, {@code spent} whether it is used up for this room.
+     */
+    record RelicStatus(String id, String name, int ready, int cooldown, boolean spent) {
     }
 
     // ---- weapons ------------------------------------------------------------------------
@@ -330,6 +349,9 @@ final class Services {
 
         /** Damage of a plain melee mob's hit at this depth and run. */
         double referenceDamage(DungeonRun run);
+
+        /** How far the waves of the fight going on have come, or null without a fight or in one of a single wave. */
+        Wire.@Nullable Wave wave(DungeonRun run);
 
         // The practice room spawns mobs by hand.
 

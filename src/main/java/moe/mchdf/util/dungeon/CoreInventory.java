@@ -32,9 +32,9 @@ import java.util.Objects;
 /**
  * The rules of the dungeon inventory that hold whatever the items are. Tagged items other than consumables
  * stay where they were put: they can't be moved, dropped or swapped, the off hand (a relic) included.
- * Consumables live in hotbar slots 2-6, stack up to the item's own limit and vanish when dropped. Nothing is
- * picked up from the floor but consumables (and silver, see {@link CoreSilver}), and only the dungeon's own
- * windows open.
+ * Consumables live in hotbar slots 2-6 (2-5 with the MCUtil mod), stack up to the item's own limit and vanish
+ * when dropped. Nothing is picked up from the floor but consumables (and silver, see {@link CoreSilver}), and
+ * only the dungeon's own windows open.
  */
 final class CoreInventory implements Listener {
 
@@ -66,10 +66,11 @@ final class CoreInventory implements Listener {
         PlayerInventory inventory = player.getInventory();
         int limit = Math.max(1, item.getMaxStackSize());
         int left = item.getAmount();
+        int last = DungeonItems.lastConsumable(player);
         if (limit == 1) {
             // A consumable that doesn't stack is one per player (the revive lantern): a second never fits,
             // whichever module hands it out.
-            for (int slot = DungeonItems.FIRST_CONSUMABLE; slot <= DungeonItems.LAST_CONSUMABLE; slot++) {
+            for (int slot = DungeonItems.FIRST_CONSUMABLE; slot <= last; slot++) {
                 ItemStack there = inventory.getItem(slot);
                 if (there != null && !there.isEmpty() && sameKind(there, item)) {
                     return left;
@@ -78,7 +79,7 @@ final class CoreInventory implements Listener {
             left = 1;
         }
         int refused = item.getAmount() - left;
-        for (int slot = DungeonItems.FIRST_CONSUMABLE; slot <= DungeonItems.LAST_CONSUMABLE && left > 0; slot++) {
+        for (int slot = DungeonItems.FIRST_CONSUMABLE; slot <= last && left > 0; slot++) {
             ItemStack there = inventory.getItem(slot);
             if (there == null || there.isEmpty() || !sameKind(there, item) || there.getAmount() >= limit) {
                 continue;
@@ -90,7 +91,7 @@ final class CoreInventory implements Listener {
                 inventory.setItem(slot, there);
             }
         }
-        for (int slot = DungeonItems.FIRST_CONSUMABLE; slot <= DungeonItems.LAST_CONSUMABLE && left > 0; slot++) {
+        for (int slot = DungeonItems.FIRST_CONSUMABLE; slot <= last && left > 0; slot++) {
             ItemStack there = inventory.getItem(slot);
             if (there != null && !there.isEmpty()) {
                 continue;

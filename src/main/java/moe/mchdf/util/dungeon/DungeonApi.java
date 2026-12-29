@@ -112,10 +112,10 @@ interface DungeonApi {
 
     // ---- items --------------------------------------------------------------------------
 
-    /** Whether the consumable (with its amount) fits in hotbar slots 2-6, stacking onto its own kind. */
+    /** Whether the consumable (with its amount) fits in the player's consumable slots, stacking onto its own kind. */
     boolean canFit(Player player, ItemStack consumable);
 
-    /** Puts the consumable into hotbar slots 2-6, stacking onto its own kind. Returns how many did not fit. */
+    /** Puts the consumable into the player's consumable slots, stacking onto its own kind. Returns how many did not fit. */
     int giveConsumable(Player player, ItemStack consumable);
 
     /** Rebuilds the hotbar-7 indicator (power-ups, fate cards) for the player. */
