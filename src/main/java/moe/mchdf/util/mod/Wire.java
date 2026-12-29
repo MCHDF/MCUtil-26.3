@@ -112,12 +112,12 @@ public final class Wire {
 	/**
 	 * State: the boss's bar, {@code id} null when there is none. {@code bounds} are the HP fractions at which the
 	 * next phases begin. {@code state}: INTRO FIGHT PHASE DYING. {@code shield} and {@code stagger} are fractions,
-	 * -1 where the boss has none; {@code stunned} is how long it still lies open. {@code traits} are awakened
-	 * traits as ready texts.
+	 * -1 where the boss has none; {@code stunned} is how many seconds it still lies open, 0 if it does not.
+	 * {@code traits} are the run traits as ready texts; {@code dark} while the boss darkens the world.
 	 */
 	public record Boss(String id, String name, String state, double hp, double max, int phase, int phases, List<Double> bounds,
-			boolean strong, boolean awakened, boolean enraged, double shield, double stagger, double stunned, List<String> traits)
-			implements Message {
+			boolean strong, boolean awakened, boolean enraged, double shield, double stagger, double stunned, List<String> traits,
+			boolean dark) implements Message {
 	}
 
 	// ---- equipment window ---------------------------------------------------------------------------------
