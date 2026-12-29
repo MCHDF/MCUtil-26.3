@@ -274,6 +274,19 @@ final class BossModule implements DungeonModule, Listener {
         }
     }
 
+    // ---- display ------------------------------------------------------------------------
+
+    @Override
+    public void view(DungeonRun run, Player player, PlayerState state) {
+        BossFight shown = null;
+        for (BossFight fight : fights.values()) {
+            if (fight.run == run && fight.shownTo(player)) {
+                shown = fight;
+            }
+        }
+        ModBoss.show(player, shown);
+    }
+
     // ---- the boss room ------------------------------------------------------------------
 
     private final class Handler implements RoomHandler {

@@ -1,5 +1,7 @@
 package moe.mchdf.util.dungeon;
 
+import moe.mchdf.util.mod.ModLink;
+import moe.mchdf.util.mod.Wire;
 import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -39,6 +41,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -1982,7 +1985,11 @@ abstract class BossFight {
         }
         for (Player player : now) {
             if (viewers.add(player)) {
-                player.showBossBar(bar);
+                if (ModLink.has(player)) {
+                    ModBoss.show(player, this);
+                } else {
+                    player.showBossBar(bar);
+                }
             }
         }
         viewers.removeIf(player -> {
@@ -2043,6 +2050,31 @@ abstract class BossFight {
         if (!enraged) {
             bar.color(shield > 0 ? BossBar.Color.WHITE : barColor);
         }
+        // Right away and not with the next tick of the screens: a hit has to show at once.
+        for (Player player : viewers) {
+            ModBoss.show(player, this);
+        }
+    }
+
+    /** Whether the player is shown this fight's bar. */
+    final boolean shownTo(Player player) {
+        return viewers.contains(player);
+    }
+
+    /** All that the bar tells, for players with the mod. */
+    final Wire.Boss wire() {
+        String now = finished ? "DYING" : switch (state) {
+            case INTRO -> "INTRO";
+            case PHASE_CHANGE -> "PHASE";
+            case DYING, DONE -> "DYING";
+            default -> "FIGHT";
+        };
+        // The awakened phase has no 그로기, so no gauge either.
+        double gauge = awakened && lastPhase() ? -1 : staggerNeed > 0 ? Math.clamp(stagger / staggerNeed, 0, 1) : 0;
+        return new Wire.Boss(type.id, type.name, now, health, maxHealth, phase, phases,
+                Arrays.stream(bounds).boxed().toList(), strong, awakened, enraged,
+                has(BossTrait.SHIELD) ? shield / maxHealth : -1, gauge, groggy ? Math.max(0, stateEnd - age) / 20.0 : 0,
+                traits.stream().map(trait -> trait.label).toList(), bar.hasFlag(BossBar.Flag.DARKEN_SCREEN));
     }
 
     // ---- the end ------------------------------------------------------------------------
@@ -2059,6 +2091,8 @@ abstract class BossFight {
         }
         finished = true;
         cancelPattern();
+        health = 0;
+        updateBar();
         Location spot = room.contains(at) ? onFloor(at) : center();
         for (LivingEntity mob : new ArrayList<>(bodies)) {
             if (mob.isValid() && !mob.isDead()) {
