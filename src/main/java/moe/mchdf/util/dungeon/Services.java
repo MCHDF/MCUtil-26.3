@@ -245,8 +245,11 @@ final class Services {
         /** The relic as an item, for the player's menu: what it says depends on whether they have the MCUtil mod. */
         ItemStack relicIcon(Player player, String id);
 
-        /** Puts the relic in the player's off hand, replacing what was there. */
-        void equipRelic(Player player, String id);
+        /**
+         * Puts the relic in the player's off hand, replacing what was there. False if the player's MCUtil mod is too
+         * old for it, which the player is told.
+         */
+        boolean equipRelic(Player player, String id);
 
         // The keys and slots of the MCUtil mod.
 

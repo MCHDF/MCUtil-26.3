@@ -202,12 +202,19 @@ final class TreasureModule implements DungeonModule, Listener, Services.Treasure
     }
 
     @Override
-    public void equipRelic(Player player, String id) {
+    public boolean equipRelic(Player player, String id) {
         RelicType type = relic(id);
-        if (type != null && api.state(player) != null) {
-            relics.equip(player, type);
-            api.refreshStats(player);
+        if (type == null || api.state(player) == null) {
+            return false;
         }
+        if (type.isTooNewFor(player)) {
+            api.error(player, josa(type.label, "은", "는") + " MCUtil 모드 " + type.since
+                    + "부터 쓸 수 있어요. 모드를 업데이트해 주세요.");
+            return false;
+        }
+        relics.equip(player, type);
+        api.refreshStats(player);
+        return true;
     }
 
     @Override

@@ -1,5 +1,9 @@
 package moe.mchdf.util.mod;
 
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.event.ClickEvent;
+import net.kyori.adventure.text.event.HoverEvent;
+import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -7,10 +11,12 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.plugin.Plugin;
 
+import java.lang.module.ModuleDescriptor.Version;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.function.BiConsumer;
 import java.util.logging.Level;
@@ -19,13 +25,20 @@ import java.util.logging.Level;
  * The connection to players who have the MCUtil mod (MCHDF/MCUtil-mod). The mod says hello when it sees the
  * plugin's channel; from then on {@link #has} is true for that player and the dungeon shows them its state through
  * {@link Wire} messages. For everyone else nothing is ever sent, and they keep the display made of vanilla parts.
+ * Whoever greets with a mod from before {@link #NEEDED} is asked in chat to update it.
  *
  * <p>Main thread only.
  */
 public final class ModLink implements Listener {
 
+    /** The first version of the mod that has everything the plugin uses. */
+    private static final String NEEDED = "1.0.0";
+    private static final String DOWNLOAD_URL = "https://github.com/MCHDF/MCUtil-mod/releases/latest";
+
     /** The last state message of each type a player was sent, for {@link #state}. An entry means: has the mod. */
     private static final Map<UUID, Map<Class<?>, Object>> PLAYERS = new HashMap<>();
+    /** The version of the mod each player greeted with, also of one the plugin cannot talk to. */
+    private static final Map<UUID, String> VERSIONS = new HashMap<>();
     private static final Map<Class<?>, List<BiConsumer<Player, Wire.Message>>> LISTENERS = new HashMap<>();
     private static Plugin plugin;
 
@@ -44,6 +57,23 @@ public final class ModLink implements Listener {
     /** Whether the player's client has the mod in a version this plugin can talk to. */
     public static boolean has(Player player) {
         return PLAYERS.containsKey(player.getUniqueId());
+    }
+
+    /**
+     * Whether the player has the mod, but one from before this version. A beta comes before its release, and a mod
+     * whose version cannot be read before all of them.
+     */
+    public static boolean isOlder(Player player, String version) {
+        String mod = VERSIONS.get(player.getUniqueId());
+        if (mod == null) {
+            return false;
+        }
+        try {
+            // Version would take what follows a + for a beta, but that only names the build.
+            return Version.parse(mod.replaceFirst("\\+.*", "")).compareTo(Version.parse(version)) < 0;
+        } catch (IllegalArgumentException e) {
+            return true;
+        }
     }
 
     /** Sends the message, or does nothing if the player does not have the mod. */
@@ -95,6 +125,11 @@ public final class ModLink implements Listener {
             }
             player.sendPluginMessage(plugin, Wire.CHANNEL,
                     Wire.write(new Wire.Welcome(Wire.VERSION, plugin.getPluginMeta().getVersion())));
+            String mod = Objects.requireNonNullElse(hello.mod(), "");
+            // Once per connection, however often the mod greets before it hears the answer.
+            if (VERSIONS.put(player.getUniqueId(), mod) == null && isOlder(player, NEEDED)) {
+                askToUpdate(player, mod);
+            }
             return;
         }
         if (message == null || !has(player)) {
@@ -109,8 +144,19 @@ public final class ModLink implements Listener {
         }
     }
 
+    private static void askToUpdate(Player player, String version) {
+        player.sendMessage(Component.text("[MCUtil 모드] ", NamedTextColor.GOLD)
+                .append(Component.text("지금 모드(" + version + ")는 구버전이라 일부 유물이 나오지 않아요. " + NEEDED
+                        + " 이상으로 업데이트해 주세요. ", NamedTextColor.YELLOW))
+                .append(Component.text("[새 버전 받기]", NamedTextColor.AQUA)
+                        .clickEvent(ClickEvent.openUrl(DOWNLOAD_URL))
+                        .hoverEvent(HoverEvent.showText(Component.text("클릭하면 다운로드 페이지를 열어요\n" + DOWNLOAD_URL,
+                                NamedTextColor.GRAY)))));
+    }
+
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         PLAYERS.remove(event.getPlayer().getUniqueId());
+        VERSIONS.remove(event.getPlayer().getUniqueId());
     }
 }

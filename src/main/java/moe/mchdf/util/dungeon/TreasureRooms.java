@@ -534,7 +534,8 @@ final class TreasureRooms implements RoomHandler {
         boolean mod = ModLink.has(player);
         List<RelicType> pool = new ArrayList<>();
         for (RelicType type : RelicType.values()) {
-            if (type.minDepth <= depth && type != held && type != taken && (mod || !type.modOnly)) {
+            if (type.minDepth <= depth && type != held && type != taken && (mod || !type.modOnly)
+                    && !type.isTooNewFor(player)) {
                 pool.add(type);
             }
         }

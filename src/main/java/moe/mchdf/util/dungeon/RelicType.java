@@ -2,12 +2,14 @@ package moe.mchdf.util.dungeon;
 
 import io.papermc.paper.datacomponent.DataComponentTypes;
 import io.papermc.paper.datacomponent.item.UseCooldown;
+import moe.mchdf.util.mod.ModLink;
 import moe.mchdf.util.mod.Wire;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.Material;
+import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemFlag;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataType;
@@ -22,7 +24,8 @@ import java.util.List;
  * lore says, what it says to a player with the MCUtil mod (null when that is the same) and how the mod uses it.
  *
  * <p>The first eight work for everyone: {@link RelicUse} is what they do for a player without the mod, the
- * {@link RelicSkill}s what they do for one with it. The last eight ({@link #modOnly}) need the mod.
+ * {@link RelicSkill}s what they do for one with it. The last eight ({@link #modOnly}) need the mod. The row of one
+ * that a later version of the mod brought names that version ({@link #since}) before the lore.
  */
 enum RelicType {
     // A real goat horn would be blown on right click, so the look is borrowed through the item model.
@@ -55,7 +58,7 @@ enum RelicType {
     // ---- only with the mod -------------------------------------------------------------
     CHAIN_HOOK("chain_hook", "갈고리 사슬", Material.IRON_CHAIN, null, 14, 1,
             lines("몹에 걸면 눈앞으로 끌어오고 무기 공격력 × 0.8 피해를 줘요.", "벽에 걸면 그곳으로 날아가요."), "F를 누르고 있다가 떼기"),
-    TUMBLING_WEIGHT("tumbling_weight", "뒤집는 추", Material.HEAVY_CORE, null, 22, 1,
+    TUMBLING_WEIGHT("tumbling_weight", "뒤집는 추", Material.HEAVY_CORE, null, 22, 1, "1.0.0",
             lines("2초 동안 몹이 튕긴 쪽으로 떨어져요.", "천장에 부딪히고 다시 떨어지거나, 벽에 처박히거나, 바닥에 눌려요."),
             "F를 누른 채 마우스 튕기기"),
     BLOOD_BRUSH("blood_brush", "피의 붓", Material.BRUSH, null, 20, 3,
@@ -91,23 +94,31 @@ enum RelicType {
     final String key;
     /** Whether only a player with the mod can use it. */
     final boolean modOnly;
+    /** The version of the mod that brought it, or null when every version has it. */
+    final @Nullable String since;
     /** The relic's own cooldown group, so the vanilla overlay shows on it and on nothing else. */
     final Key group;
 
     /** A relic for everyone. */
     RelicType(String id, String label, Material material, @Nullable String model, int cooldown, int minDepth,
               String[] lore, String @Nullable [] modLore, String key) {
-        this(id, label, material, model, cooldown, minDepth, lore, modLore == null ? lore : modLore, key, false);
+        this(id, label, material, model, cooldown, minDepth, null, lore, modLore == null ? lore : modLore, key, false);
     }
 
     /** A relic only for players with the mod. */
     RelicType(String id, String label, Material material, @Nullable String model, int cooldown, int minDepth,
               String[] lore, String key) {
-        this(id, label, material, model, cooldown, minDepth, lore, lore, key, true);
+        this(id, label, material, model, cooldown, minDepth, null, lore, lore, key, true);
+    }
+
+    /** A relic only for players with the mod in version {@code since} or a later one. */
+    RelicType(String id, String label, Material material, @Nullable String model, int cooldown, int minDepth,
+              String since, String[] lore, String key) {
+        this(id, label, material, model, cooldown, minDepth, since, lore, lore, key, true);
     }
 
     RelicType(String id, String label, Material material, @Nullable String model, int cooldown, int minDepth,
-              String[] lore, String[] modLore, String key, boolean modOnly) {
+              @Nullable String since, String[] lore, String[] modLore, String key, boolean modOnly) {
         this.id = id;
         this.label = label;
         this.material = material;
@@ -118,6 +129,7 @@ enum RelicType {
         this.modLore = modLore;
         this.key = key;
         this.modOnly = modOnly;
+        this.since = since;
         this.group = Key.key("mcutil", "dungeon_relic_" + id);
     }
 
@@ -138,6 +150,11 @@ enum RelicType {
             }
         }
         return null;
+    }
+
+    /** Whether the player has the mod, but one from before this relic, which can neither show nor use it. */
+    boolean isTooNewFor(Player player) {
+        return since != null && ModLink.isOlder(player, since);
     }
 
     String cooldownText() {

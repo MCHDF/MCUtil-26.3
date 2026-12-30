@@ -526,8 +526,9 @@ final class CorePractice implements Listener {
             if (treasures == null || slot - RELIC_ROW >= treasures.relicIds().size()) {
                 return;
             }
-            treasures.equipRelic(player, treasures.relicIds().get(slot - RELIC_ROW));
-            ding(player);
+            if (treasures.equipRelic(player, treasures.relicIds().get(slot - RELIC_ROW))) {
+                ding(player);
+            }
         }
     }
 
