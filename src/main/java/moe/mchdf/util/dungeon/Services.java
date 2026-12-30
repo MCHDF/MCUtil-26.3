@@ -340,14 +340,7 @@ final class Services {
 
     // ---- mobs ---------------------------------------------------------------------------
 
-    /** A mob of a fight that has not begun, and where it may appear. */
-    record WaitingMob(EntityType type, boolean elite, Location at) {
-    }
-
     interface MobSpawns {
-        /** The first wave of a combat room nobody has fought in yet. The fight will begin with the same mobs. */
-        List<WaitingMob> waiting(DungeonRun run, Room room);
-
         /**
          * Spawns one ordinary mob from the depth's pool with the run's and party's multipliers, targeting the
          * nearest player, and adds it to {@link Room#mobs} when {@code counted}.

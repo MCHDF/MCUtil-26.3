@@ -54,7 +54,7 @@ final class RelicSkills {
             case STOPPED_CLOCK -> new RelicStoppedClock(this, player, run);
             case LIGHTNING_ROD -> new RelicLightningRod(this, player, run);
             case CHAIN_HOOK -> new RelicChainHook(this, player, run);
-            case PIERCING_EYE -> new RelicPiercingEye(this, player, run);
+            case TUMBLING_WEIGHT -> new RelicTumblingWeight(this, player, run);
             case BLOOD_BRUSH -> new RelicBloodBrush(this, player, run);
             case REWIND_GLASS -> new RelicRewindGlass(this, player, run);
             case PUPPET_STRING -> new RelicPuppetString(this, player, run);

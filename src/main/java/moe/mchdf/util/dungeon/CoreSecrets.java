@@ -168,7 +168,7 @@ final class CoreSecrets implements Listener {
     }
 
     /** Lets the cracked wall on that side of the room glow for a minute and shows the room behind it. False if it does already. */
-    boolean reveal(DungeonRun run, Room room, Dir dir) {
+    private boolean reveal(DungeonRun run, Room room, Dir dir) {
         Room other = FloorPlan.at(run.rooms, room.gx + dir.dx, room.gz + dir.dz);
         if (other != null) {
             other.revealed = true;

@@ -22,6 +22,7 @@ import org.bukkit.entity.Entity;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.EvokerFangs;
 import org.bukkit.entity.LivingEntity;
+import org.bukkit.entity.Mob;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Projectile;
 import org.bukkit.entity.Trident;
@@ -332,11 +333,6 @@ final class MobModule implements DungeonModule, Listener, Services.MobSpawns {
     public String kindName(String id) {
         MobKind kind = kind(id);
         return kind == null ? id : kind.label;
-    }
-
-    @Override
-    public List<Services.WaitingMob> waiting(DungeonRun run, Room room) {
-        return waves.waiting(run, room);
     }
 
     @Override
@@ -662,7 +658,8 @@ final class MobModule implements DungeonModule, Listener, Services.MobSpawns {
             }
         }
         if (data.affixes.contains(MobAffix.TELEPORT) && now >= data.nextBlink && data.alive()
-                && !data.entity.isInsideVehicle() && data.room.origin != null) {
+                && !data.entity.isInsideVehicle() && data.room.origin != null
+                && !(data.entity instanceof Mob mob && RelicHold.isHeld(mob))) {
             blink(data, now);
         }
     }

@@ -156,9 +156,6 @@ interface DungeonApi {
      */
     int revealSecrets(DungeonRun run, Player player);
 
-    /** The same for the one cracked wall on that side of the room, without the line that points to it. */
-    void revealSecret(DungeonRun run, Room room, Dir dir);
-
     // ---- leaving ------------------------------------------------------------------------
 
     /** Asks the player whether to give up. In the practice room they leave at once. */

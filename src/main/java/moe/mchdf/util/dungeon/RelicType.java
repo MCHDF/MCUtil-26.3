@@ -55,8 +55,9 @@ enum RelicType {
     // ---- only with the mod -------------------------------------------------------------
     CHAIN_HOOK("chain_hook", "갈고리 사슬", Material.IRON_CHAIN, null, 14, 1,
             lines("몹에 걸면 눈앞으로 끌어오고 무기 공격력 × 0.8 피해를 줘요.", "벽에 걸면 그곳으로 날아가요."), "F를 누르고 있다가 떼기"),
-    PIERCING_EYE("piercing_eye", "꿰뚫는 눈", Material.ENDER_EYE, null, 30, 1,
-            lines("벽이 눈처럼 열려 옆방의 몹이 보여요.", "금 간 벽 너머의 비밀 방도 찾아내요."), "F를 누르고 있기"),
+    TUMBLING_WEIGHT("tumbling_weight", "뒤집는 추", Material.HEAVY_CORE, null, 22, 1,
+            lines("2초 동안 몹이 튕긴 쪽으로 떨어져요.", "천장에 부딪히고 다시 떨어지거나, 벽에 처박히거나, 바닥에 눌려요."),
+            "F를 누른 채 마우스 튕기기"),
     BLOOD_BRUSH("blood_brush", "피의 붓", Material.BRUSH, null, 20, 3,
             lines("동그라미는 묶고, 한 줄은 베고,", "번개 모양은 핏빛 번개를 불러요.", "그리는 동안 둘레의 몹이 느려져요."),
             "F를 누른 채 그리기"),

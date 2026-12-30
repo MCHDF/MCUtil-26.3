@@ -20,11 +20,15 @@ final class RelicHold {
 
     /** A carried mob is let go when it has not been carried on for this long. */
     private static final int CARRY_TICKS = 2;
+    /** Long enough to come down from any ceiling. */
+    private static final int SOFT_TICKS = 40;
 
     /** Mobs and the tick each hold on them ends. */
     private final Map<LivingEntity, Integer> stopped = new IdentityHashMap<>();
     private final Map<LivingEntity, Integer> dazed = new IdentityHashMap<>();
     private final Map<LivingEntity, Integer> afloat = new IdentityHashMap<>();
+    /** Mobs dropped from a height, which that fall does not hurt. */
+    private final Map<LivingEntity, Integer> soft = new IdentityHashMap<>();
 
     /** Stops the mob dead: no movement, no gravity, no attacks. */
     void stop(LivingEntity mob, int ticks) {
@@ -56,6 +60,21 @@ final class RelicHold {
         body.setVelocity(step);
     }
 
+    /** Whether a relic is moving the mob right now. */
+    boolean isCarried(LivingEntity mob) {
+        return afloat.containsKey(body(mob));
+    }
+
+    /** The mob is let go in the air: the fall to the floor does not hurt it. */
+    void landSoftly(LivingEntity mob) {
+        extend(soft, mob, SOFT_TICKS);
+    }
+
+    /** Whether something keeps the mob from acting on its own will, be it a relic or the fight it belongs to. */
+    static boolean isHeld(Mob mob) {
+        return !mob.hasAI() || !mob.isAware();
+    }
+
     /** What has to be moved to move the mob: the animal under a rider. */
     static LivingEntity body(LivingEntity mob) {
         Entity vehicle = mob.getVehicle();
@@ -81,6 +100,9 @@ final class RelicHold {
         end(stopped, now, RelicHold::wake);
         end(dazed, now, RelicHold::rouse);
         end(afloat, now, mob -> mob.setGravity(true));
+        soft.keySet().forEach(mob -> mob.setFallDistance(0));
+        end(soft, now, mob -> {
+        });
     }
 
     void shutdown() {

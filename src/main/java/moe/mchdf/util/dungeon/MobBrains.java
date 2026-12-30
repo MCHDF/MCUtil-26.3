@@ -148,7 +148,7 @@ final class MobBrains {
         if (data.frozen && data.chargePhase == 0 && now >= data.stunnedUntil) {
             freeze(mob, data, false);
         }
-        if (!mob.hasAI() || !mob.isAware()) {
+        if (RelicHold.isHeld(mob)) {
             // A relic holds it: no ability comes of its own will.
             return;
         }
