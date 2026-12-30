@@ -2,6 +2,7 @@ package moe.mchdf.util.dungeon;
 
 import io.papermc.paper.event.player.PlayerArmSwingEvent;
 import moe.mchdf.util.dungeon.Stats.Stat;
+import moe.mchdf.util.mod.Wire;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
@@ -54,8 +55,8 @@ final class PowerModule implements DungeonModule, Listener, Services.PowerUps {
     static final double MAX_HEALTH_BONUS_CAP = 10;
     private static final int COMBO_BAR_DELAY_TICKS = 60;
 
-    private static final String SOURCE_MAX_HEALTH = "power:max_health";
-    private static final String SOURCE_WAR_CRY_AURA = "power:war_cry_aura";
+    static final String SOURCE_MAX_HEALTH = "power:max_health";
+    static final String SOURCE_WAR_CRY_AURA = "power:war_cry_aura";
 
     private final DungeonApi api;
     private final PowerEffects effects;
@@ -320,6 +321,11 @@ final class PowerModule implements DungeonModule, Listener, Services.PowerUps {
                 case RARE, TRADE -> 1;
                 case MYSTIC -> 2;
             };
+        }
+
+        @Override
+        public Wire.Supply supply(Player player) {
+            return module.display.supply(player, type);
         }
     }
 
@@ -669,6 +675,11 @@ final class PowerModule implements DungeonModule, Listener, Services.PowerUps {
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         closeStage(event.getPlayer());
+    }
+
+    @Override
+    public void gear(DungeonRun run, Player player, PlayerState state, GearSheet sheet) {
+        display.gear(player, run, sheet);
     }
 
     // ---- lifecycle --------------------------------------------------------------------------------------

@@ -1,5 +1,6 @@
 package moe.mchdf.util.dungeon;
 
+import moe.mchdf.util.mod.ModLink;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
@@ -91,6 +92,8 @@ final class CorePractice implements Listener {
     private static final int BACK = 45;
     private static final int ACTION = 49;
     private static final int RELIC_ROW = 27;
+    /** Two rows, down to the one with the back arrow. */
+    private static final int RELIC_SLOTS = 18;
     private static final int AFFIX_ROW = 36;
 
     private final DungeonManager manager;
@@ -139,11 +142,11 @@ final class CorePractice implements Listener {
 
     private void fill(Inventory inventory, Player player, DungeonRun run, Page page) {
         switch (page) {
-            case MAIN -> fillMain(inventory, run);
+            case MAIN -> fillMain(inventory, player, run);
             case WEAPONS -> fillWeapons(inventory);
             case TRAITS -> fillTraits(inventory, choice(player));
             case POWERS -> fillPowers(inventory, player);
-            case ITEMS -> fillItems(inventory);
+            case ITEMS -> fillItems(inventory, player);
             case BOSSES -> fillBosses(inventory);
             case MOBS -> fillMobs(inventory, choice(player));
         }
@@ -152,13 +155,13 @@ final class CorePractice implements Listener {
         }
     }
 
-    private void fillMain(Inventory inventory, DungeonRun run) {
+    private void fillMain(Inventory inventory, Player player, DungeonRun run) {
         inventory.setItem(MAIN_WEAPONS, icon(Material.IRON_SWORD, "무기", NamedTextColor.GOLD,
-                "종류·단계·특성을 골라 1번 칸에 받아요."));
+                ModLink.has(player) ? "종류·단계·특성을 골라 손에 받아요." : "종류·단계·특성을 골라 1번 칸에 받아요."));
         inventory.setItem(MAIN_POWERS, icon(Material.BLAZE_POWDER, "파워업", NamedTextColor.LIGHT_PURPLE,
                 "아무 파워업이나 원하는 만큼 받아요."));
         inventory.setItem(MAIN_ITEMS, icon(Material.POTION, "소모품과 유물", NamedTextColor.GREEN,
-                "소모품은 2~6번 칸, 유물은 왼손에 받아요."));
+                ModLink.has(player) ? "소모품은 1~4번 칸, 유물은 유물 칸에 받아요." : "소모품은 2~6번 칸, 유물은 왼손에 받아요."));
         inventory.setItem(MAIN_BOSSES, icon(Material.WITHER_SKELETON_SKULL, "보스 부르기", NamedTextColor.RED,
                 "기본·각성·강한 보스를 골라 이 방에서 싸워요."));
         inventory.setItem(MAIN_MOBS, icon(Material.ZOMBIE_SPAWN_EGG, "몹 부르기", NamedTextColor.DARK_GREEN,
@@ -240,7 +243,7 @@ final class CorePractice implements Listener {
         inventory.setItem(ACTION, icon(Material.FERMENTED_SPIDER_EYE, "파워업 모두 지우기", NamedTextColor.DARK_RED));
     }
 
-    private void fillItems(Inventory inventory) {
+    private void fillItems(Inventory inventory, Player player) {
         Services.Consumables consumables = Services.consumables;
         if (consumables != null) {
             List<String> ids = consumables.ids();
@@ -252,8 +255,8 @@ final class CorePractice implements Listener {
         Services.Treasures treasures = Services.treasures;
         if (treasures != null) {
             List<String> ids = treasures.relicIds();
-            for (int i = 0; i < Math.min(9, ids.size()); i++) {
-                inventory.setItem(RELIC_ROW + i, withHint(treasures.relicIcon(ids.get(i)), List.of("클릭: 왼손에 들기")));
+            for (int i = 0; i < Math.min(RELIC_SLOTS, ids.size()); i++) {
+                inventory.setItem(RELIC_ROW + i, withHint(treasures.relicIcon(player, ids.get(i)), List.of(ModLink.has(player) ? "클릭: 유물 칸에 넣기" : "클릭: 왼손에 들기")));
             }
         }
     }
@@ -514,11 +517,11 @@ final class CorePractice implements Listener {
             }
             int left = manager.giveConsumable(player, item);
             if (left >= item.getAmount()) {
-                manager.error(player, "소모품 칸(2~6번)이 가득 찼어요.");
+                manager.error(player, "소모품 칸(" + DungeonItems.consumableKeys(player) + ")이 가득 찼어요.");
             } else {
                 ding(player);
             }
-        } else if (slot < RELIC_ROW + 9) {
+        } else if (slot < RELIC_ROW + RELIC_SLOTS) {
             Services.Treasures treasures = Services.treasures;
             if (treasures == null || slot - RELIC_ROW >= treasures.relicIds().size()) {
                 return;

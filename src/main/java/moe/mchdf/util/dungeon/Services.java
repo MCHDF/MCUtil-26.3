@@ -1,5 +1,6 @@
 package moe.mchdf.util.dungeon;
 
+import moe.mchdf.util.mod.Wire;
 import org.bukkit.Location;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.LivingEntity;
@@ -134,6 +135,9 @@ final class Services {
 
         /** 0 보통, 1 귀함, 2 신비: the shop multiplies the price by 1.5 per step. */
         int rarityStep();
+
+        /** The same as {@link #icon} for the window of the mod. */
+        Wire.Supply supply(Player player);
     }
 
     interface PowerUps {
@@ -215,6 +219,9 @@ final class Services {
 
         /** Takes one of the id from the player's slots; false if they have none. */
         boolean take(Player player, String id);
+
+        /** The consumable for a window of the mod. */
+        Wire.Supply supply(Player player, String id);
     }
 
     // ---- treasure-room state other modules read -----------------------------------------
@@ -226,14 +233,39 @@ final class Services {
         /** Uses one token (the shop applies 30% off one item); false if the player has none. */
         boolean useDiscountToken(Player player);
 
+        /** The player's boon and the rooms left of it as one short line ("사냥꾼의 가호 · 방 2개"), or null. */
+        @Nullable String boon(Player player);
+
+        /** What the player's curse does as one short line ("최대 체력 −4"), or null. */
+        @Nullable String curse(Player player);
+
         /** Every relic's id (the practice room). */
         List<String> relicIds();
 
-        /** The relic as an item, for a menu icon. */
-        ItemStack relicIcon(String id);
+        /** The relic as an item, for the player's menu: what it says depends on whether they have the MCUtil mod. */
+        ItemStack relicIcon(Player player, String id);
 
         /** Puts the relic in the player's off hand, replacing what was there. */
         void equipRelic(Player player, String id);
+
+        // The keys and slots of the MCUtil mod.
+
+        /** The relic in the player's off hand and when it can be used, or null. */
+        @Nullable RelicStatus relicStatus(Player player);
+
+        /** The server tick from which the player can use a consumable again. */
+        int nextConsumable(Player player);
+
+        /** Uses the consumable in this inventory slot as if it were held; a drink is finished at once. */
+        void useConsumable(Player player, int slot);
+    }
+
+    /**
+     * A worn relic. {@code ready} is the server tick from which it can be used, {@code cooldown} how many ticks it
+     * rests after a use, {@code spent} whether it is used up for this room, {@code charge} of {@code chargeOf} how
+     * full it is (0 of 0 for a relic that does not fill).
+     */
+    record RelicStatus(String id, String name, int ready, int cooldown, boolean spent, int charge, int chargeOf) {
     }
 
     // ---- weapons ------------------------------------------------------------------------
@@ -308,7 +340,14 @@ final class Services {
 
     // ---- mobs ---------------------------------------------------------------------------
 
+    /** A mob of a fight that has not begun, and where it may appear. */
+    record WaitingMob(EntityType type, boolean elite, Location at) {
+    }
+
     interface MobSpawns {
+        /** The first wave of a combat room nobody has fought in yet. The fight will begin with the same mobs. */
+        List<WaitingMob> waiting(DungeonRun run, Room room);
+
         /**
          * Spawns one ordinary mob from the depth's pool with the run's and party's multipliers, targeting the
          * nearest player, and adds it to {@link Room#mobs} when {@code counted}.
@@ -330,6 +369,9 @@ final class Services {
 
         /** Damage of a plain melee mob's hit at this depth and run. */
         double referenceDamage(DungeonRun run);
+
+        /** How far the waves of the fight going on have come, or null without a fight or in one of a single wave. */
+        Wire.@Nullable Wave wave(DungeonRun run);
 
         // The practice room spawns mobs by hand.
 

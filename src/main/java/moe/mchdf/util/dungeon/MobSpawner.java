@@ -98,7 +98,7 @@ final class MobSpawner {
         double health = MobPlanner.healthFactor(run) * (elite ? MobPlanner.ELITE_HEALTH : 1);
         double attack = kind.attack * MobPlanner.attackFactor(run);
         MobData.Pack pack = kind.heads() > 1 ? new MobData.Pack() : null;
-        int bodies = kind.has(MobKind.Trait.PACK) ? MobKind.PACK_SIZE : 1;
+        int bodies = kind.bodies();
         List<MobData> spawned = new ArrayList<>();
         for (int i = 0; i < bodies; i++) {
             Location spot = i == 0 ? at : at.clone().add(random.nextDouble() - 0.5, 0, random.nextDouble() - 0.5);

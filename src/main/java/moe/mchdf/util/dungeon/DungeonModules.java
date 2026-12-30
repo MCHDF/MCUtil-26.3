@@ -24,6 +24,9 @@ final class DungeonModules {
         modules.add(new ShopModule(api));
         modules.add(new MobModule(api));
         modules.add(new BossModule(api));
+        modules.add(new ModHud(api));
+        modules.add(new ModMap(api));
+        modules.add(new ModGear(api));
         // Last: it records what the others have settled. Without dungeon.db the dungeon still runs, unrecorded.
         try {
             modules.add(new RecordModule(api));

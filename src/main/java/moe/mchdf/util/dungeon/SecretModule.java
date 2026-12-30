@@ -39,7 +39,7 @@ import java.util.UUID;
 final class SecretModule implements DungeonModule, RoomHandler, Listener {
 
     /** {@link Stats} source of the max health given at blood altars. */
-    private static final String ALTAR_SOURCE = "secret:blood_altar";
+    static final String ALTAR_SOURCE = "secret:blood_altar";
     /** Key in {@link Room#data} of the kind's Korean name, for whoever shows the room on a map. */
     static final String NAME_KEY = "secret:name";
     /** A player is told the same kind of "you can't" at most this often, however fast they click. */
@@ -241,6 +241,11 @@ final class SecretModule implements DungeonModule, RoomHandler, Listener {
     @Override
     public boolean onLethal(DungeonRun run, Player player, PlayerState state) {
         return fate.onLethal(player);
+    }
+
+    @Override
+    public void gear(DungeonRun run, Player player, PlayerState state, GearSheet sheet) {
+        fate.gear(player, sheet.powers);
     }
 
     @Override

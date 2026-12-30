@@ -2,6 +2,7 @@ package moe.mchdf.util.dungeon;
 
 import com.destroystokyo.paper.event.entity.WitchThrowPotionEvent;
 import io.papermc.paper.event.entity.EntityKnockbackEvent;
+import moe.mchdf.util.mod.Wire;
 import org.bukkit.Bukkit;
 import org.bukkit.Color;
 import org.bukkit.Location;
@@ -151,6 +152,17 @@ final class MobModule implements DungeonModule, Listener, Services.MobSpawns {
 
     @Nullable MobFight fight(Room room) {
         return room.data.get(MobFight.KEY) instanceof MobFight fight ? fight : null;
+    }
+
+    @Override
+    public Wire.@Nullable Wave wave(DungeonRun run) {
+        for (Room room : run.rooms) {
+            MobFight fight = room.state == Room.State.FIGHTING ? fight(room) : null;
+            if (fight != null && fight.waves.size() > 1) {
+                return new Wire.Wave(fight.phase.name(), fight.index + 1, fight.waves.size(), room.mobs.size());
+            }
+        }
+        return null;
     }
 
     RunRecord record(DungeonRun run) {
@@ -320,6 +332,11 @@ final class MobModule implements DungeonModule, Listener, Services.MobSpawns {
     public String kindName(String id) {
         MobKind kind = kind(id);
         return kind == null ? id : kind.label;
+    }
+
+    @Override
+    public List<Services.WaitingMob> waiting(DungeonRun run, Room room) {
+        return waves.waiting(run, room);
     }
 
     @Override

@@ -1,5 +1,6 @@
 package moe.mchdf.util.dungeon;
 
+import moe.mchdf.util.mod.ModLink;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.sound.Sound;
 import net.kyori.adventure.text.Component;
@@ -109,8 +110,11 @@ final class CoreSilver implements Listener {
     }
 
     private static void gained(Player player, PlayerState state, int gain) {
-        player.sendActionBar(Component.text("은화 " + state.silver + " ", NamedTextColor.WHITE)
-                .append(Component.text("(+" + gain + ")", NamedTextColor.GREEN)));
+        if (!ModLink.has(player)) {
+            // The mod shows it on its coin.
+            player.sendActionBar(Component.text("은화 " + state.silver + " ", NamedTextColor.WHITE)
+                    .append(Component.text("(+" + gain + ")", NamedTextColor.GREEN)));
+        }
         player.playSound(CHIME, Sound.Emitter.self());
     }
 

@@ -1,5 +1,6 @@
 package moe.mchdf.util.dungeon;
 
+import moe.mchdf.util.mod.Wire;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
@@ -206,6 +207,24 @@ final class FateCards {
     }
 
     /** The "운명 카드" block of the hotbar-7 indicator: one line per card held. */
+    /** The player's cards as lines of the equipment window. */
+    void gear(Player player, List<Wire.GearRow> rows) {
+        Hand hand = hands.get(player.getUniqueId());
+        if (hand == null || hand.cards.isEmpty()) {
+            return;
+        }
+        rows.add(GearSheet.heading("운명 카드"));
+        hand.cards.forEach((card, scale) -> {
+            String tone = switch (card.category) {
+                case GOOD -> "GREEN";
+                case EDGED -> "GOLD";
+                case BAD -> "RED";
+            };
+            String spent = card == FateCard.SECOND_BREATH && hand.breathUsed ? "사용함" : null;
+            rows.add(new Wire.GearRow(card.label, spent, tone, List.of(GearSheet.note(card.describe(scale)))));
+        });
+    }
+
     void indicatorLore(Player player, List<Component> lore) {
         Hand hand = hands.get(player.getUniqueId());
         if (hand == null || hand.cards.isEmpty()) {

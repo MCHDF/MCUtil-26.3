@@ -1,5 +1,6 @@
 package moe.mchdf.util.dungeon;
 
+import moe.mchdf.util.mod.ModLink;
 import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -8,6 +9,7 @@ import org.bukkit.Location;
 import org.bukkit.Particle;
 import org.bukkit.Sound;
 import org.bukkit.World;
+import org.bukkit.entity.EntityType;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Mob;
 import org.bukkit.entity.Player;
@@ -37,6 +39,12 @@ final class MobWaves implements RoomHandler {
     private static final int GLOW_TICKS = 300;
     private static final int GLOW_MOBS = 2;
 
+    /** Key in {@link Room#data} of a fight that was planned before it began, because somebody looked in. */
+    private static final String PLAN = "mob:plan";
+
+    private record Plan(MobFight fight, int extraWaves) {
+    }
+
     private final MobModule module;
     private final DungeonApi api;
 
@@ -47,14 +55,9 @@ final class MobWaves implements RoomHandler {
 
     @Override
     public void fightStart(DungeonRun run, Room room, List<Player> players) {
-        int extra = 0;
-        for (Player player : players) {
-            PlayerState state = api.state(player);
-            if (state != null) {
-                extra = Math.max(extra, (int) Math.round(state.stats.raw(Stats.Stat.EXTRA_WAVES)));
-            }
-        }
-        MobFight fight = MobPlanner.plan(api.random(), run, room, extra);
+        int extra = extraWaves(players);
+        MobFight fight = plan(run, room, extra);
+        room.data.remove(PLAN);
         room.data.put(MobFight.KEY, fight);
         room.waves = fight.waves.size();
         room.wave = 0;
@@ -65,9 +68,48 @@ final class MobWaves implements RoomHandler {
         updateBar(run, room, fight);
     }
 
+    private int extraWaves(List<Player> players) {
+        int extra = 0;
+        for (Player player : players) {
+            PlayerState state = api.state(player);
+            if (state != null) {
+                extra = Math.max(extra, (int) Math.round(state.stats.raw(Stats.Stat.EXTRA_WAVES)));
+            }
+        }
+        return extra;
+    }
+
+    /** The room's fight: as it was seen before, unless the party has changed since. */
+    private MobFight plan(DungeonRun run, Room room, int extraWaves) {
+        if (room.data.get(PLAN) instanceof Plan plan && plan.extraWaves == extraWaves
+                && plan.fight.plannedParty == run.partySize) {
+            return plan.fight;
+        }
+        return MobPlanner.plan(api.random(), run, room, extraWaves);
+    }
+
+    /** The first wave of a fight that has not begun, on the room's spawn markers. The fight will be this one. */
+    List<Services.WaitingMob> waiting(DungeonRun run, Room room) {
+        int extra = extraWaves(api.alive(run));
+        MobFight fight = plan(run, room, extra);
+        room.data.put(PLAN, new Plan(fight, extra));
+        List<Services.WaitingMob> mobs = new ArrayList<>();
+        int place = 0;
+        List<Location> markers = room.markers.isEmpty() ? List.of(room.center()) : room.markers;
+        for (MobFight.Planned planned : fight.waves.getFirst()) {
+            Location at = markers.get(place++ % markers.size());
+            EntityType type = MobSpawner.entityType(planned.kind.type);
+            for (int i = 0; i < planned.kind.bodies(); i++) {
+                mobs.add(new Services.WaitingMob(type, planned.elite, at.clone().add(0.7 * (i % 2), 0, 0.7 * (i / 2))));
+            }
+        }
+        return mobs;
+    }
+
     /**
      * The waves' bar: "웨이브 2/3 · 남은 적 4", filled by how far the room has come: the waves already beaten
-     * and the share of the current wave that is dead. Shown to the entry's players while the fight runs.
+     * and the share of the current wave that is dead. Shown to the entry's players while the fight runs, but not
+     * to those with the MCUtil mod, which has a line of its own ({@link ModHud}).
      */
     private void updateBar(DungeonRun run, Room room, MobFight fight) {
         BossBar bar = fight.bar;
@@ -99,13 +141,13 @@ final class MobWaves implements RoomHandler {
         bar.progress((float) Math.clamp(done / total, 0, 1));
         java.util.List<Player> players = api.players(run);
         for (Player viewer : new java.util.ArrayList<>(fight.viewers)) {
-            if (!players.contains(viewer) || !viewer.isOnline()) {
+            if (!players.contains(viewer) || !viewer.isOnline() || ModLink.has(viewer)) {
                 viewer.hideBossBar(bar);
                 fight.viewers.remove(viewer);
             }
         }
         for (Player player : players) {
-            if (fight.viewers.add(player)) {
+            if (!ModLink.has(player) && fight.viewers.add(player)) {
                 player.showBossBar(bar);
             }
         }
@@ -242,7 +284,7 @@ final class MobWaves implements RoomHandler {
         fight.spawned = Math.max(1, room.mobs.size());
         if (fight.waves.size() > 1) {
             Component text = Component.text("웨이브 " + room.wave + "/" + fight.waves.size(), NamedTextColor.YELLOW);
-            players.forEach(player -> player.sendActionBar(text));
+            players.stream().filter(player -> !ModLink.has(player)).forEach(player -> player.sendActionBar(text));
         }
     }
 

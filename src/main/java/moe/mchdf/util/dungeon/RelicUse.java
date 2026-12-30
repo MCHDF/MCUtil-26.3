@@ -1,5 +1,6 @@
 package moe.mchdf.util.dungeon;
 
+import moe.mchdf.util.mod.ModLink;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
@@ -19,14 +20,12 @@ import org.bukkit.util.Vector;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.HashSet;
-import java.util.IdentityHashMap;
-import java.util.Iterator;
-import java.util.Map;
 import java.util.Set;
 
 /**
- * What the eight relics do and how one is carried: a single relic in the off hand, used with the swap-hands
- * key, its cooldown shown by the vanilla item cooldown of the relic's own group.
+ * How a relic is carried: a single one in the off hand, its cooldown shown by the vanilla item cooldown of the
+ * relic's own group. And what the first eight do when a player without the MCUtil mod uses them with the
+ * swap-hands key; for players with it see {@link RelicSkills}, which shares the numbers here.
  */
 final class RelicUse {
 
@@ -65,12 +64,12 @@ final class RelicUse {
 
     private final DungeonApi api;
     private final TreasureModule module;
-    /** Mobs stopped by the clock and the tick their AI comes back. */
-    private final Map<LivingEntity, Integer> frozen = new IdentityHashMap<>();
+    private final RelicHold hold;
 
-    RelicUse(DungeonApi api, TreasureModule module) {
+    RelicUse(DungeonApi api, TreasureModule module, RelicHold hold) {
         this.api = api;
         this.module = module;
+        this.hold = hold;
     }
 
     /** The relic in the player's off hand, or null. */
@@ -84,7 +83,7 @@ final class RelicUse {
      */
     @Nullable RelicType equip(Player player, @Nullable RelicType type) {
         RelicType previous = held(player);
-        ItemStack item = type == null ? null : type.item();
+        ItemStack item = type == null ? null : type.item(ModLink.has(player));
         player.getInventory().setItemInOffHand(item);
         PlayerState state = api.state(player);
         if (state != null) {
@@ -101,8 +100,12 @@ final class RelicUse {
         return previous;
     }
 
-    /** The swap-hands key was pressed with a relic in the off hand. */
-    void activate(Player player, DungeonRun run, PlayerState state, TreasurePlayer profile, RelicType type, int now) {
+    /** A player without the mod pressed the swap-hands key with a relic in the off hand. */
+    void activate(Player player, DungeonRun run, TreasurePlayer profile, RelicType type, int now) {
+        if (type.modOnly) {
+            player.sendActionBar(Component.text("이 유물은 MCUtil 모드가 있어야 쓸 수 있어요.", NamedTextColor.GRAY));
+            return;
+        }
         if (type == RelicType.GREED_IDOL) {
             idol(player, run, profile);
             return;
@@ -129,7 +132,7 @@ final class RelicUse {
                 player.sendActionBar(Component.text("5초 동안 주는 피해로 체력을 회복해요.", NamedTextColor.RED));
                 yield true;
             }
-            case STOPPED_CLOCK -> clock(player, now);
+            case STOPPED_CLOCK -> clock(player);
             case LIGHTNING_ROD -> rod(player, run);
             default -> false;
         };
@@ -240,19 +243,12 @@ final class RelicUse {
         api.info(player, "탐욕의 우상에 " + cost + "은화를 바치고 체력을 모두 회복했어요.");
     }
 
-    private boolean clock(Player player, int now) {
+    private boolean clock(Player player) {
         Location at = player.getLocation();
         at.getWorld().playSound(at, Sound.BLOCK_BELL_RESONATE, 1f, 1.6f);
         at.getWorld().spawnParticle(Particle.END_ROD, at.clone().add(0, 1, 0), 60, CLOCK_RADIUS / 2, 0.8, CLOCK_RADIUS / 2, 0.01);
         for (LivingEntity mob : module.mobsNear(at, CLOCK_RADIUS)) {
-            int until = now + (api.isBoss(mob) ? CLOCK_BOSS_TICKS : CLOCK_TICKS);
-            Integer already = frozen.get(mob);
-            if (already != null) {
-                frozen.put(mob, Math.max(already, until));
-            } else if (mob.hasAI()) {
-                mob.setAI(false);
-                frozen.put(mob, until);
-            }
+            hold.stop(mob, api.isBoss(mob) ? CLOCK_BOSS_TICKS : CLOCK_TICKS);
         }
         return true;
     }
@@ -304,9 +300,12 @@ final class RelicUse {
         if (now >= profile.tearUntil || hit.damage <= 0) {
             return;
         }
-        // A boss keeps its health in its own pool, so only an ordinary mob's health caps the heal.
-        double dealt = api.isBoss(hit.victim) ? hit.damage : Math.min(hit.damage, hit.victim.getHealth());
-        api.heal(hit.attacker, dealt * TEAR_LIFESTEAL);
+        api.heal(hit.attacker, dealt(api, hit) * TEAR_LIFESTEAL);
+    }
+
+    /** What the hit takes from the mob. A boss keeps its health in its own pool, so only an ordinary mob's caps it. */
+    static double dealt(DungeonApi api, DungeonModule.Hit hit) {
+        return api.isBoss(hit.victim) ? hit.damage : Math.min(hit.damage, hit.victim.getHealth());
     }
 
     /** Keeps the idol's bonus and its once-a-room display in step with the off hand and the room. */
@@ -323,27 +322,5 @@ final class RelicUse {
                 player.setCooldown(RelicType.GREED_IDOL.group, locked ? IDOL_LOCK_TICKS : 0);
             }
         }
-    }
-
-    /** Gives stopped mobs their AI back when their time is up. */
-    void tick(int now) {
-        for (Iterator<Map.Entry<LivingEntity, Integer>> it = frozen.entrySet().iterator(); it.hasNext(); ) {
-            Map.Entry<LivingEntity, Integer> entry = it.next();
-            if (!entry.getKey().isValid()) {
-                it.remove();
-            } else if (now >= entry.getValue()) {
-                entry.getKey().setAI(true);
-                it.remove();
-            }
-        }
-    }
-
-    void shutdown() {
-        for (LivingEntity mob : frozen.keySet()) {
-            if (mob.isValid()) {
-                mob.setAI(true);
-            }
-        }
-        frozen.clear();
     }
 }

@@ -1,10 +1,14 @@
 package moe.mchdf.util.dungeon;
 
+import moe.mchdf.util.mod.Wire;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumMap;
 import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -47,4 +51,21 @@ final class TreasurePlayer {
     final Set<Room> idolRooms = Collections.newSetFromMap(new IdentityHashMap<>());
     /** Whether the idol currently shows as on cooldown. */
     boolean idolLocked;
+
+    /** The boon in the equipment window. A curse is written under it, or stands in its place when there is none. */
+    Wire.GearPiece gear() {
+        List<Wire.GearNote> notes = new ArrayList<>();
+        String ends = curse == TreasureCurse.RESTLESS ? "남은 전투 방 " + curseRooms + "개" : "이 층 보스를 잡으면 풀려요";
+        if (boon == null) {
+            notes.add(GearSheet.note(curse.description));
+            return new Wire.GearPiece("BOON", "curse", curse.label, "RED", 0, 0, ends, notes);
+        }
+        notes.add(GearSheet.note(boon.description));
+        notes.add(GearSheet.note("전투 방이나 보스 방을 " + boonRooms + "개 더 깨면 끝나요"));
+        if (curse != null) {
+            notes.add(GearSheet.note("RED", curse.label, curse.description + ". " + ends));
+        }
+        return new Wire.GearPiece("BOON", boon.name().toLowerCase(Locale.ROOT), boon.label, "GREEN", 0, 0,
+                "남은 방 " + boonRooms + "개", notes);
+    }
 }

@@ -112,10 +112,10 @@ interface DungeonApi {
 
     // ---- items --------------------------------------------------------------------------
 
-    /** Whether the consumable (with its amount) fits in hotbar slots 2-6, stacking onto its own kind. */
+    /** Whether the consumable (with its amount) fits in the player's consumable slots, stacking onto its own kind. */
     boolean canFit(Player player, ItemStack consumable);
 
-    /** Puts the consumable into hotbar slots 2-6, stacking onto its own kind. Returns how many did not fit. */
+    /** Puts the consumable into the player's consumable slots, stacking onto its own kind. Returns how many did not fit. */
     int giveConsumable(Player player, ItemStack consumable);
 
     /** Rebuilds the hotbar-7 indicator (power-ups, fate cards) for the player. */
@@ -155,6 +155,20 @@ interface DungeonApi {
      * from them). Returns how many walls were revealed, 0 when the floor has none left.
      */
     int revealSecrets(DungeonRun run, Player player);
+
+    /** The same for the one cracked wall on that side of the room, without the line that points to it. */
+    void revealSecret(DungeonRun run, Room room, Dir dir);
+
+    // ---- leaving ------------------------------------------------------------------------
+
+    /** Asks the player whether to give up. In the practice room they leave at once. */
+    void openGiveUp(Player player);
+
+    /** Gives up without asking again. */
+    void giveUp(Player player);
+
+    /** Opens the menu of the practice room for a player who is in it. */
+    void openPractice(Player player);
 
     // ---- the rest -----------------------------------------------------------------------
 

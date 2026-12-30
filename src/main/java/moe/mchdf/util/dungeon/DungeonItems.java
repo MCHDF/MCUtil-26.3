@@ -1,11 +1,13 @@
 package moe.mchdf.util.dungeon;
 
+import moe.mchdf.util.mod.ModLink;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextColor;
 import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
+import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemFlag;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataType;
@@ -15,10 +17,10 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The items of the dungeon's own inventory. Hotbar: slot 1 the weapon, 2-6 consumables, 7 the power-up
- * indicator, 8 the reward bag, 9 give up; the off hand holds a relic. Every item carries a
- * {@code mcutil:dungeon_item} tag saying what kind it is ("weapon", "consumable", "relic", "arrow", ...);
- * anything but a consumable is fixed in its slot. The weapon, the consumables, the relic and the indicator
+ * The items of the dungeon's own inventory. Hotbar: slot 1 the weapon, 2-6 consumables (2-5 for a player with
+ * the MCUtil mod), 7 the power-up indicator, 8 the reward bag, 9 give up; the off hand holds a relic. Every item
+ * carries a {@code mcutil:dungeon_item} tag saying what kind it is ("weapon", "consumable", "relic", "arrow",
+ * ...); anything but a consumable is fixed in its slot. The weapon, the consumables, the relic and the indicator
  * are made by their modules; the bag and the give-up item are made here.
  */
 final class DungeonItems {
@@ -30,6 +32,8 @@ final class DungeonItems {
     static final int WEAPON_SLOT = 0;
     static final int FIRST_CONSUMABLE = 1;
     static final int LAST_CONSUMABLE = 5;
+    /** How many of the consumable slots a player with the MCUtil mod has: its keys 1-4. */
+    static final int MOD_CONSUMABLES = 4;
     static final int INDICATOR_SLOT = 6;
     static final int BAG_SLOT = 7;
     static final int GIVE_UP_SLOT = 8;
@@ -42,6 +46,16 @@ final class DungeonItems {
     static @Nullable String kind(@Nullable ItemStack item) {
         return item == null || item.isEmpty() ? null
                 : item.getPersistentDataContainer().get(TAG, PersistentDataType.STRING);
+    }
+
+    /** The last hotbar slot this player's consumables go into. */
+    static int lastConsumable(Player player) {
+        return ModLink.has(player) ? FIRST_CONSUMABLE + MOD_CONSUMABLES - 1 : LAST_CONSUMABLE;
+    }
+
+    /** The consumable slots by the keys the player presses for them ("2~6번"). */
+    static String consumableKeys(Player player) {
+        return ModLink.has(player) ? "1~" + MOD_CONSUMABLES + "번" : "2~6번";
     }
 
     static boolean isConsumable(@Nullable ItemStack item) {

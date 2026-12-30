@@ -116,6 +116,18 @@ final class Stats {
         return total;
     }
 
+    /** What every source contributes to the stat, by the source's id. */
+    Map<String, Double> shares(Stat stat) {
+        Map<String, Double> shares = new HashMap<>();
+        sources.forEach((source, stats) -> {
+            Double value = stats.get(stat);
+            if (value != null) {
+                shares.put(source, value);
+            }
+        });
+        return shares;
+    }
+
     /** The cap on the {@link Stat#DAMAGE} sum: {@link #DAMAGE_CAP}, raised by {@link Stat#DAMAGE_CAP_BONUS}. */
     double damageCap() {
         return DAMAGE_CAP + Math.max(0, raw(Stat.DAMAGE_CAP_BONUS));

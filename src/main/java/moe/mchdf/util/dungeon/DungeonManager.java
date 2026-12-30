@@ -5,6 +5,8 @@ import com.destroystokyo.paper.event.player.PlayerStartSpectatingEntityEvent;
 import com.destroystokyo.paper.event.player.PlayerStopSpectatingEntityEvent;
 import moe.mchdf.util.custom.CustomItem;
 import moe.mchdf.util.custom.Keys;
+import moe.mchdf.util.mod.ModLink;
+import moe.mchdf.util.mod.Wire;
 import moe.mchdf.util.store.PlayerStore;
 import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.key.Key;
@@ -257,6 +259,7 @@ public final class DungeonManager implements Listener, DungeonApi {
             }
         }
         Bukkit.getScheduler().runTaskTimer(plugin, this::tick, TICK, TICK);
+        Bukkit.getScheduler().runTaskTimer(plugin, this::view, 1L, 2L);
         // Players already online (a plugin reload) who were left inside get their inventory back.
         Bukkit.getScheduler().runTask(plugin, () -> Bukkit.getOnlinePlayers().forEach(player -> {
             strip(player);
@@ -765,6 +768,11 @@ public final class DungeonManager implements Listener, DungeonApi {
     }
 
     @Override
+    public void revealSecret(DungeonRun run, Room room, Dir dir) {
+        secrets.reveal(run, room, dir);
+    }
+
+    @Override
     public List<DungeonModule> modules() {
         return modules;
     }
@@ -955,7 +963,8 @@ public final class DungeonManager implements Listener, DungeonApi {
                 + run.depth + " (" + Depth.zone(run.depth).label + ")" + blessing + " · " + run.partySize + "명 기준 난이도",
                 NamedTextColor.WHITE)));
         player.sendMessage(statLine("은화", Component.text(silver(player) + "", NamedTextColor.WHITE)));
-        player.sendMessage(Component.text(" 파워업 목록은 7번 칸을 우클릭해서 봐요.", NamedTextColor.DARK_GRAY));
+        player.sendMessage(Component.text(ModLink.has(player)
+                ? " 파워업 목록은 장비창에서 봐요." : " 파워업 목록은 7번 칸을 우클릭해서 봐요.", NamedTextColor.DARK_GRAY));
     }
 
     private static Component statLine(String label, Component value) {
@@ -1232,9 +1241,12 @@ public final class DungeonManager implements Listener, DungeonApi {
         each("onFloorStart", module -> module.onFloorStart(run));
         if (run.practice) {
             for (Player player : players(run)) {
-                player.showTitle(title("연습방", "8번 칸의 연습 메뉴를 우클릭하세요", 60));
-                info(player, "연습방이에요. 8번 칸의 연습 메뉴(또는 /던전 연습)로 무기·파워업·소모품을 받고 보스·몹을 불러요."
-                        + " 보상은 없고, 쓰러질 피해를 받으면 체력이 다시 차요. 9번 칸으로 나가요.");
+                boolean mod = ModLink.has(player);
+                player.showTitle(title("연습방", mod ? "장비창에서 연습 메뉴를 열어요" : "8번 칸의 연습 메뉴를 우클릭하세요", 60));
+                info(player, "연습방이에요. " + (mod ? "장비창의 연습 메뉴" : "8번 칸의 연습 메뉴")
+                        + "(또는 /던전 연습)로 무기·파워업·소모품을 받고 보스·몹을 불러요."
+                        + " 보상은 없고, 쓰러질 피해를 받으면 체력이 다시 차요. "
+                        + (mod ? "나갈 때도 장비창에서 나가요." : "9번 칸으로 나가요."));
                 refreshIndicator(player);
             }
             return;
@@ -1243,7 +1255,9 @@ public final class DungeonManager implements Listener, DungeonApi {
                 : run.floor == 1 ? "이번 회차는 " + run.floorsInRun + "층이에요 · 보스 방을 찾아 처치하세요"
                 : "보스 방을 찾아 처치하세요";
         for (Player player : players(run)) {
-            player.showTitle(title(run.run + "회차 · " + run.floor + "/" + run.floorsInRun + "층", sub, 60));
+            if (!ModMap.card(player, run, "floor", sub)) {
+                player.showTitle(title(run.run + "회차 · " + run.floor + "/" + run.floorsInRun + "층", sub, 60));
+            }
             player.playSound(Sound.sound(Key.key("block.portal.travel"), Sound.Source.MASTER, 0.3f, 1.4f), Sound.Emitter.self());
             refreshIndicator(player);
         }
@@ -1329,7 +1343,12 @@ public final class DungeonManager implements Listener, DungeonApi {
         }
         hideBossBar(run);
         logIncome(run);
-        players(run).forEach(player -> player.showTitle(title("다음 층으로", "층을 만드는 중이에요", 40)));
+        for (Player player : players(run)) {
+            // The mod's card for the new floor follows as soon as it stands.
+            if (!ModLink.has(player)) {
+                player.showTitle(title("다음 층으로", "층을 만드는 중이에요", 40));
+            }
+        }
         buildFloor(run);
     }
 
@@ -1411,6 +1430,19 @@ public final class DungeonManager implements Listener, DungeonApi {
             }
         }
         silver.tick(now);
+    }
+
+    /** Keeps the screens of players with the MCUtil mod up to date. */
+    private void view() {
+        for (DungeonRun run : List.copyOf(runs)) {
+            for (Player player : players(run)) {
+                PlayerState state = run.states.get(player.getUniqueId());
+                if (state != null && state.admitted && ModLink.has(player)) {
+                    ModLink.state(player, new Wire.Dungeon(true, run.practice, building(player)));
+                    each("view", module -> module.view(run, player, state));
+                }
+            }
+        }
     }
 
     private void tickRoom(DungeonRun run, Room room, int now) {
@@ -1624,7 +1656,10 @@ public final class DungeonManager implements Listener, DungeonApi {
             run.bossesBeaten++;
             for (Player player : players(run)) {
                 player.playSound(cheer, Sound.Emitter.self());
-                player.showTitle(title(run.floor + "층 클리어", "방 가운데 자석석을 우클릭하면 다음 층으로 가요", 60));
+                String sub = "방 가운데 자석석을 우클릭하면 다음 층으로 가요";
+                if (!ModMap.card(player, run, "clear", sub)) {
+                    player.showTitle(title(run.floor + "층 클리어", sub, 60));
+                }
             }
             return;
         }
@@ -1636,7 +1671,10 @@ public final class DungeonManager implements Listener, DungeonApi {
             state.feathers += FEATHERS_PER_RUN;
             state.upperSeals += upperSeals(run.run);
             player.playSound(cheer, Sound.Emitter.self());
-            player.showTitle(title(run.run + "회차 클리어!", "보상이 확정됐어요. 자석석을 우클릭해 귀환하거나 계속하세요", 80));
+            String sub = "보상이 확정됐어요. 자석석을 우클릭해 귀환하거나 계속하세요";
+            if (!ModMap.card(player, run, "run", sub)) {
+                player.showTitle(title(run.run + "회차 클리어!", sub, 80));
+            }
             info(player, run.run + "회차 보상 확정: 일반 인장 " + SEALS_PER_RUN
                     + ", 상위 인장 " + upperSeals(run.run) + ", 귀환의 깃털 " + FEATHERS_PER_RUN
                     + " · 보상 가방에서 볼 수 있어요.");
@@ -1877,6 +1915,8 @@ public final class DungeonManager implements Listener, DungeonApi {
             player.setAbsorptionAmount(0);
             each("onLeave", module -> module.onLeave(run, player, state));
             sidebar.hide(player, state);
+            ModLink.send(player, new Wire.Dungeon(false, false, false));
+            ModLink.forget(player);
         }
         if (run.members.isEmpty()) {
             endRun(run);
@@ -1986,6 +2026,7 @@ public final class DungeonManager implements Listener, DungeonApi {
         }
     }
 
+    @Override
     public void openGiveUp(Player player) {
         DungeonRun run = run(player);
         if (run == null) {
@@ -2007,7 +2048,13 @@ public final class DungeonManager implements Listener, DungeonApi {
         player.openInventory(DungeonMenus.giveUp(run));
     }
 
+    @Override
+    public void openPractice(Player player) {
+        practice.open(player);
+    }
+
     /** Gives up without asking again: the confirmed answer of the give-up window or of the chat question. */
+    @Override
     public void giveUp(Player player) {
         DungeonRun run = run(player);
         if (run == null) {
