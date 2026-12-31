@@ -113,6 +113,8 @@ abstract class BossFight {
     /** Ticks between two steps of the fight's own timer. */
     static final int STEP = 2;
     static final int INTRO_TICKS = 60;
+    /** The first version of the mod in which bosses make an entrance ({@link Wire.Entrance}). */
+    private static final String ENTRANCES_SINCE = "1.1.0";
     static final int PHASE_CHANGE_TICKS = 40;
     /** A charge line stops following its target this long before the attack: 0.4 s. */
     static final int AIM_LOCK = 8;
@@ -207,6 +209,12 @@ abstract class BossFight {
     private BossBar bar;
 
     State state = State.INTRO;
+    /** How long the boss stands there and cannot be hurt before the fight: as long as its entrance if somebody sees one. */
+    private int introTicks = INTRO_TICKS;
+    /** The side the party came in through; the boss faces it. */
+    private Dir toward = Dir.SOUTH;
+    /** Where the boss stands during the intro. */
+    private Location stage;
     /** Ticks since the fight began. */
     int age;
     private int stateStart;
@@ -367,8 +375,17 @@ abstract class BossFight {
 
     final void start(List<Player> players) {
         fighters = new ArrayList<>(players);
-        body = spawnBody(room.spot(RoomSpot.BOSS, room.center()));
+        stage = room.spot(RoomSpot.BOSS, room.center()).clone();
+        if (room.enteredBy != null) {
+            toward = room.enteredBy;
+        }
+        stage.setDirection(new Vector(toward.dx, 0, toward.dz));
+        if (players.stream().anyMatch(BossFight::seesEntrances)) {
+            introTicks = (int) Math.round(type.entrance * 20);
+        }
+        body = spawnBody(stage.clone());
         adopt(body);
+        bodies.forEach(mob -> mob.setCollidable(false));
         room.boss = body;
         patterns();
         freeze(true);
@@ -380,10 +397,29 @@ abstract class BossFight {
         Title title = Title.title(Component.text(type.name, NamedTextColor.RED), subtitle,
                 Title.Times.times(Duration.ofMillis(300), Duration.ofMillis(2000), Duration.ofMillis(500)));
         for (Player player : players) {
-            player.showTitle(title);
+            // Those who see it come have its name on its bar and its own sounds.
+            if (!seesEntrances(player)) {
+                player.showTitle(title);
+                player.playSound(body.getLocation(), Sound.ENTITY_WITHER_SPAWN, 0.5f, 1.2f);
+            }
         }
-        world.playSound(body.getLocation(), Sound.ENTITY_WITHER_SPAWN, 0.5f, 1.2f);
         showBar();
+    }
+
+    static boolean seesEntrances(Player player) {
+        return ModLink.has(player) && !ModLink.isOlder(player, ENTRANCES_SINCE);
+    }
+
+    /** How the boss comes in, for players with the mod; {@code age} seconds of it are over. */
+    final Wire.Entrance entrance(boolean counted) {
+        List<Integer> ids = new ArrayList<>(List.of(body.getEntityId()));
+        for (LivingEntity mob : bodies) {
+            if (mob != body) {
+                ids.add(mob.getEntityId());
+            }
+        }
+        return new Wire.Entrance(type.id, awakened, ids, counted ? age / 20.0 : 0, introTicks / 20.0, stage.getX(), stage.getY(), stage.getZ(),
+                toward.dx, toward.dz, room.origin.getBlockX(), room.origin.getBlockY(), room.origin.getBlockZ(), Room.SIZE, Room.HEIGHT);
     }
 
     /**
@@ -1704,8 +1740,9 @@ abstract class BossFight {
         keepLow();
         switch (state) {
             case INTRO -> {
-                if (age >= INTRO_TICKS) {
+                if (age >= introTicks) {
                     state = State.IDLE;
+                    bodies.forEach(mob -> mob.setCollidable(true));
                     nextPatternAt = age + 30;
                     freeze(false);
                     startPhaseTraits();

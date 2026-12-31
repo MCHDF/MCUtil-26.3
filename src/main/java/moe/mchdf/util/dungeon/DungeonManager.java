@@ -1475,6 +1475,16 @@ public final class DungeonManager implements Listener, DungeonApi {
         }
         List<Player> outside = new ArrayList<>(alive);
         outside.removeIf(player -> room.contains(player.getLocation()));
+        if (outside.size() == alive.size()) {
+            room.enteredBy = null;
+        } else if (room.enteredBy == null) {
+            for (Player player : alive) {
+                if (!outside.contains(player)) {
+                    room.enteredBy = room.nearestDoor(player.getLocation());
+                    break;
+                }
+            }
+        }
         if (outside.isEmpty()) {
             return true;
         }
@@ -1503,10 +1513,13 @@ public final class DungeonManager implements Listener, DungeonApi {
         return true;
     }
 
-    /** The player spot the template marked, else two blocks inside the room's first open doorway, facing in. */
+    /** The player spot the template marked, else two blocks inside the doorway the others came in through, facing in. */
     private static Location entrance(Room room) {
         if (room.marked(RoomSpot.PLAYER) != null) {
             return room.arrival();
+        }
+        if (room.enteredBy != null) {
+            return RoomBuilder.insideDoor(room, room.enteredBy, 2);
         }
         for (Dir dir : room.doors) {
             if (!room.hidden.contains(dir)) {
