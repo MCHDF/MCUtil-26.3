@@ -6,9 +6,7 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
-import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
-import org.bukkit.block.Block;
 import org.bukkit.entity.AbstractArrow;
 import org.bukkit.entity.Display;
 import org.bukkit.entity.LivingEntity;
@@ -46,9 +44,8 @@ final class ShopModule implements DungeonModule, Listener {
     private static final String MERCHANT_NAME = "던전 상인";
     private static final String MERCHANT_HINT = "우클릭해서 거래";
 
-    /** The middle of a wall, and where the stall moves to when every wall has a door. */
-    private static final int WALL_MIDDLE = Room.SIZE / 2;
-    private static final int WALL_CORNER = 5;
+    /** How far from the wall the merchant stands, behind the counter. */
+    private static final int MERCHANT_DEPTH = 2;
 
     private final DungeonApi api;
     private final WeaponArsenal arsenal;
@@ -78,47 +75,16 @@ final class ShopModule implements DungeonModule, Listener {
     // ---- the room -----------------------------------------------------------------------
 
     /**
-     * The stall against a wall without a door (the north one if it is free): the merchant behind a spruce
-     * counter with a lantern on each end and a barrel on each side. The middle of the room stays empty. A
-     * template that marked the merchant's place ({@link RoomSpot#MERCHANT}) has built its own stall: only the
-     * merchant goes there, looking at the middle of the room.
+     * The merchant, behind the counter of the stall the floor's theme has built at the room's own north wall, a
+     * side without a doorway ({@link FloorTheme#buildStall}).
      */
     private void furnish(Room room) {
         if (room.origin == null) {
             return;
         }
-        Location marked = room.marked(RoomSpot.MERCHANT);
-        if (marked != null) {
-            spawnMerchant(room, room.facingMiddle(marked));
-            return;
-        }
-        Dir side = null;
-        for (Dir dir : new Dir[]{Dir.NORTH, Dir.EAST, Dir.WEST, Dir.SOUTH}) {
-            if (!room.doors.contains(dir)) {
-                side = dir;
-                break;
-            }
-        }
-        int middle = WALL_MIDDLE;
-        if (side == null) {
-            side = Dir.NORTH;
-            middle = WALL_CORNER;
-        }
-        for (int along = middle - 2; along <= middle + 2; along++) {
-            place(room, side, along, 3, 1, Material.SPRUCE_PLANKS);
-        }
-        place(room, side, middle - 2, 3, 2, Material.LANTERN);
-        place(room, side, middle + 2, 3, 2, Material.LANTERN);
-        place(room, side, middle - 3, 1, 1, Material.BARREL);
-        place(room, side, middle + 3, 1, 1, Material.BARREL);
-
-        Location at = block(room, side, middle, 2, 1).getLocation().add(0.5, 0, 0.5);
-        at.setYaw(switch (side) {
-            case NORTH -> 0f;
-            case SOUTH -> 180f;
-            case WEST -> -90f;
-            case EAST -> 90f;
-        });
+        Location at = room.at(Room.SIZE / 2, 1, MERCHANT_DEPTH);
+        Dir wall = room.north();
+        at.setDirection(new org.bukkit.util.Vector(-wall.dx, 0, -wall.dz));
         spawnMerchant(room, at);
     }
 
@@ -145,30 +111,6 @@ final class ShopModule implements DungeonModule, Listener {
             display.setBillboard(Display.Billboard.CENTER);
             display.setPersistent(false);
         }));
-    }
-
-    /** The block {@code along} a wall of the room and {@code depth} blocks in from it, {@code y} above the room's floor level. */
-    private static Block block(Room room, Dir side, int along, int depth, int y) {
-        int x = switch (side) {
-            case WEST -> depth;
-            case EAST -> Room.SIZE - 1 - depth;
-            default -> along;
-        };
-        int z = switch (side) {
-            case NORTH -> depth;
-            case SOUTH -> Room.SIZE - 1 - depth;
-            default -> along;
-        };
-        return room.origin.getWorld().getBlockAt(room.origin.getBlockX() + x, room.origin.getBlockY() + y,
-                room.origin.getBlockZ() + z);
-    }
-
-    /** Decoration only goes where the room (a hand-built template, perhaps) has left air. */
-    private static void place(Room room, Dir side, int along, int depth, int y, Material type) {
-        Block block = block(room, side, along, depth, y);
-        if (block.getType().isAir()) {
-            block.setType(type, false);
-        }
     }
 
     private static boolean isShopkeeper(org.bukkit.entity.Entity entity) {

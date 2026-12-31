@@ -30,8 +30,6 @@ import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
 import org.bukkit.attribute.AttributeModifier;
 import org.bukkit.block.Block;
-import org.bukkit.block.structure.Mirror;
-import org.bukkit.block.structure.StructureRotation;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
@@ -64,21 +62,16 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.scheduler.BukkitRunnable;
-import org.bukkit.persistence.PersistentDataType;
-import org.bukkit.structure.Structure;
-import org.bukkit.util.BlockVector;
 import org.jetbrains.annotations.Nullable;
 
-import java.io.File;
-import java.io.IOException;
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
@@ -160,7 +153,6 @@ public final class DungeonManager implements Listener, DungeonApi {
     private final PlayerStore store;
     private final SavedInventory saved;
     private final World world;
-    private final File templateFolder;
     private final Random random = new Random();
 
     private final List<DungeonRun> runs = new ArrayList<>();
@@ -171,53 +163,6 @@ public final class DungeonManager implements Listener, DungeonApi {
     private final Set<UUID> moving = new HashSet<>();
     /** Players who really died inside (a kill command, the void) and are restored when they respawn. */
     private final Map<UUID, PlayerState> respawning = new HashMap<>();
-    private final Map<RoomType, List<Template>> templates = new HashMap<>();
-
-    /** On a template's structure: the first and last floor of a run it is for. Absent: every floor. */
-    private static final NamespacedKey TEMPLATE_FLOORS = new NamespacedKey("mcutil", "dungeon_template_floors");
-    /** On a template's structure: present when the template is switched off and never picked for a run. */
-    private static final NamespacedKey TEMPLATE_OFF = new NamespacedKey("mcutil", "dungeon_template_off");
-    /** On a template's structure: the floor whose look it is built in. Absent (older templates): told from the blocks. */
-    private static final NamespacedKey TEMPLATE_LOOK = new NamespacedKey("mcutil", "dungeon_template_look");
-    /** A run has at most five floors; the rest is room to grow. */
-    private static final int TEMPLATE_MAX_FLOOR = 9;
-
-    /**
-     * A hand-built room and the floors of a run it is for; {@code from} is 0 when it is for every floor. One
-     * that is not {@code enabled} is kept but never picked for a run. {@code look} is the floor whose look its
-     * blocks are in; on other floors they are swapped for that floor's ({@link RoomBuilder#retheme}).
-     */
-    record Template(String name, Structure structure, int from, int to, boolean enabled, int look) {
-        boolean anyFloor() {
-            return from == 0;
-        }
-
-        boolean fits(int floor) {
-            return from <= floor && floor <= to;
-        }
-
-        /** "용암방", "용암방(3층)", "용암방(3-4층)", "용암방(꺼짐)". */
-        String label() {
-            String floors = anyFloor() ? "" : (from == to ? String.valueOf(from) : from + "-" + to) + "층";
-            String off = enabled ? "" : "꺼짐";
-            String note = floors.isEmpty() || off.isEmpty() ? floors + off : floors + " · " + off;
-            return note.isEmpty() ? name : name + "(" + note + ")";
-        }
-
-        /** "모든 층", "3층", "3~4층". */
-        String floorsText() {
-            return anyFloor() ? "모든 층" : from == to ? from + "층" : from + "~" + to + "층";
-        }
-    }
-    /**
-     * What stood where an admin built a shell or preview, newest last, so it can be put back. Memory only: gone
-     * after a restart.
-     */
-    private final Map<UUID, List<Snapshot>> previews = new HashMap<>();
-
-    private record Snapshot(Location origin, Structure before) {
-    }
-
     // Parties: leader -> members (leader first), member -> leader, invited -> inviting leader.
     private final Map<UUID, List<UUID>> parties = new HashMap<>();
     private final Map<UUID, UUID> partyOf = new HashMap<>();
@@ -228,7 +173,6 @@ public final class DungeonManager implements Listener, DungeonApi {
     private final CoreSidebar sidebar;
     private final CoreInventory inventory;
     private final CorePractice practice;
-    private final CoreWorkshop workshop;
     private final List<DungeonModule> modules;
 
     /** Counts the calls of {@link #tick()}. */
@@ -241,15 +185,13 @@ public final class DungeonManager implements Listener, DungeonApi {
         this.plugin = plugin;
         this.store = store;
         this.saved = new SavedInventory(plugin);
-        this.templateFolder = new File(plugin.getDataFolder(), "dungeon/templates");
         this.world = createWorld();
         this.silver = new CoreSilver(this);
         this.secrets = new CoreSecrets(this);
         this.sidebar = new CoreSidebar(this);
         this.inventory = new CoreInventory(this);
         this.practice = new CorePractice(this);
-        this.workshop = new CoreWorkshop(this);
-        for (Listener listener : List.of(silver, secrets, inventory, practice, workshop)) {
+        for (Listener listener : List.of(silver, secrets, inventory, practice, new CoreDecor())) {
             Bukkit.getPluginManager().registerEvents(listener, plugin);
         }
         // Last, so a module's constructor finds a finished core behind the api.
@@ -280,6 +222,9 @@ public final class DungeonManager implements Listener, DungeonApi {
         world.setGameRule(GameRules.ADVANCE_WEATHER, false);
         world.setGameRule(GameRules.MOB_GRIEFING, false);
         world.setGameRule(GameRules.FIRE_SPREAD_RADIUS_AROUND_PLAYER, 0);
+        // Nothing in the rooms grows, melts, tarnishes or withers.
+        world.setGameRule(GameRules.RANDOM_TICK_SPEED, 0);
+        world.setGameRule(GameRules.PROJECTILES_CAN_BREAK_BLOCKS, false);
         world.setGameRule(GameRules.MOB_DROPS, false);
         world.setGameRule(GameRules.KEEP_INVENTORY, true);
         world.setGameRule(GameRules.IMMEDIATE_RESPAWN, true);
@@ -293,19 +238,6 @@ public final class DungeonManager implements Listener, DungeonApi {
 
     public boolean inRun(Player player) {
         return byPlayer.containsKey(player.getUniqueId());
-    }
-
-    /**
-     * In the practice room's template workshop, building in creative mode ({@link CoreWorkshop}): the hotbar
-     * rules and the dungeon's item handling leave the player alone there.
-     */
-    boolean building(Player player) {
-        return workshop.building(player);
-    }
-
-    /** {@code /던전 템플릿 도구}: the workshop's item again. */
-    public void giveTemplateTool(Player player) {
-        workshop.giveTool(player);
     }
 
     /** Takes everyone still inside back out with their inventory and stops the modules; called when the plugin stops. */
@@ -700,7 +632,7 @@ public final class DungeonManager implements Listener, DungeonApi {
     @Override
     public void refreshIndicator(Player player) {
         PlayerState state = state(player);
-        if (state == null || !state.admitted || building(player)) {
+        if (state == null || !state.admitted) {
             return;
         }
         ItemStack item = null;
@@ -1101,7 +1033,7 @@ public final class DungeonManager implements Listener, DungeonApi {
         items.setItem(DungeonItems.BAG_SLOT, run.practice ? DungeonItems.practiceMenu() : DungeonItems.bag());
         items.setItem(DungeonItems.GIVE_UP_SLOT, DungeonItems.giveUp());
         items.setHeldItemSlot(DungeonItems.WEAPON_SLOT);
-        move(player, run.start().arrival());
+        move(player, run.start().center());
         sidebar.show(player, state);
         if (Services.weapons != null) {
             try {
@@ -1156,8 +1088,11 @@ public final class DungeonManager implements Listener, DungeonApi {
         for (Room room : rooms) {
             handle("plan", room, handler -> handler.plan(run, room));
         }
+        // The boss module has just chosen this floor's boss: the whole floor looks like its home.
+        FloorTheme theme = run.practice || Services.bossRoster == null ? null
+                : rooms.stream().map(Services.bossRoster::theme).filter(Objects::nonNull).findFirst().orElse(null);
+        rooms.forEach(room -> room.theme = theme);
         run.building = rooms;
-        int look = run.floor;
         new BukkitRunnable() {
             int index = 0;
 
@@ -1175,9 +1110,7 @@ public final class DungeonManager implements Listener, DungeonApi {
                 if (index < rooms.size()) {
                     Room room = rooms.get(index++);
                     keepLoaded(run, room);
-                    Template template = run.practice ? null : template(room.type, look);
-                    RoomBuilder.build(room, look, template == null ? null : template.structure(),
-                            template == null ? look : template.look(), random);
+                    RoomBuilder.build(room, random);
                     handle("built", room, handler -> handler.built(run, room));
                     return;
                 }
@@ -1210,7 +1143,7 @@ public final class DungeonManager implements Listener, DungeonApi {
 
     /** The new floor stands: the party goes to its start room, the downed get up, the modules are told. */
     private void floorReady(DungeonRun run) {
-        Location start = run.start().arrival();
+        Location start = run.start().center();
         for (UUID id : List.copyOf(run.members)) {
             Player player = Bukkit.getPlayer(id);
             PlayerState state = run.states.get(id);
@@ -1401,13 +1334,8 @@ public final class DungeonManager implements Listener, DungeonApi {
             if (run.busy) {
                 continue;
             }
-            if (run.practice) {
-                workshop.tick(run);
-            }
             for (Player player : alive(run)) {
-                if (!building(player)) {
-                    keepWeapon(player, run.states.get(player.getUniqueId()));
-                }
+                keepWeapon(player, run.states.get(player.getUniqueId()));
             }
             watch(run);
             sealPaths(run);
@@ -1436,7 +1364,8 @@ public final class DungeonManager implements Listener, DungeonApi {
             for (Player player : players(run)) {
                 PlayerState state = run.states.get(player.getUniqueId());
                 if (state != null && state.admitted && ModLink.has(player)) {
-                    ModLink.state(player, new Wire.Dungeon(true, run.practice, building(player)));
+                    // The last one was the build mode of the template workshop, which is gone; the mod still reads it.
+                    ModLink.state(player, new Wire.Dungeon(true, run.practice, false));
                     each("view", module -> module.view(run, player, state));
                 }
             }
@@ -1513,11 +1442,8 @@ public final class DungeonManager implements Listener, DungeonApi {
         return true;
     }
 
-    /** The player spot the template marked, else two blocks inside the doorway the others came in through, facing in. */
+    /** Two blocks inside the doorway the others came in through, facing in. */
     private static Location entrance(Room room) {
-        if (room.marked(RoomSpot.PLAYER) != null) {
-            return room.arrival();
-        }
         if (room.enteredBy != null) {
             return RoomBuilder.insideDoor(room, room.enteredBy, 2);
         }
@@ -1661,7 +1587,7 @@ public final class DungeonManager implements Listener, DungeonApi {
             return;
         }
         hideBossBar(run);
-        room.spot(RoomSpot.EXIT, room.center()).getBlock().setType(RoomBuilder.EXIT_BLOCK, false);
+        room.center().getBlock().setType(RoomBuilder.EXIT_BLOCK, false);
         Sound cheer = Sound.sound(Key.key("ui.toast.challenge_complete"), Sound.Source.MASTER, 0.7f, 1f);
         if (!lastFloor) {
             run.bossesBeaten++;
@@ -1896,11 +1822,6 @@ public final class DungeonManager implements Listener, DungeonApi {
      * the rest too.
      */
     private @Nullable PlayerState detach(Player player) {
-        DungeonRun current = byPlayer.get(player.getUniqueId());
-        if (current != null && current.practice) {
-            // Out of build mode first: the workshop is saved and the practice inventory is back on.
-            workshop.forget(player, current);
-        }
         DungeonRun run = byPlayer.remove(player.getUniqueId());
         if (run == null) {
             return null;
@@ -2494,7 +2415,7 @@ public final class DungeonManager implements Listener, DungeonApi {
     public void onInteract(PlayerInteractEvent event) {
         Player player = event.getPlayer();
         DungeonRun run = run(player);
-        if (run == null || event.getHand() != EquipmentSlot.HAND || building(player)
+        if (run == null || event.getHand() != EquipmentSlot.HAND
                 || (event.getAction() != Action.RIGHT_CLICK_AIR && event.getAction() != Action.RIGHT_CLICK_BLOCK)) {
             return;
         }
@@ -2560,7 +2481,7 @@ public final class DungeonManager implements Listener, DungeonApi {
      */
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onInteractLast(PlayerInteractEvent event) {
-        if (!inRun(event.getPlayer()) || building(event.getPlayer())) {
+        if (!inRun(event.getPlayer())) {
             return;
         }
         Block block = event.getClickedBlock();
@@ -2572,279 +2493,7 @@ public final class DungeonManager implements Listener, DungeonApi {
         }
     }
 
-    // ---- templates (admins) ------------------------------------------------------------
-
-    private File folder(RoomType type) {
-        return new File(templateFolder, type.folder);
-    }
-
-    private List<Template> templates(RoomType type) {
-        return templates.computeIfAbsent(type, t -> {
-            List<Template> loaded = new ArrayList<>();
-            File[] files = folder(t).listFiles((dir, name) -> name.endsWith(".nbt"));
-            for (File file : files == null ? new File[0] : files) {
-                try {
-                    Structure structure = Bukkit.getStructureManager().loadStructure(file);
-                    int[] floors = structure.getPersistentDataContainer().get(TEMPLATE_FLOORS, PersistentDataType.INTEGER_ARRAY);
-                    boolean ranged = floors != null && floors.length == 2 && floors[0] >= 1 && floors[0] <= floors[1];
-                    String name = file.getName();
-                    Integer look = structure.getPersistentDataContainer().get(TEMPLATE_LOOK, PersistentDataType.INTEGER);
-                    loaded.add(new Template(name.substring(0, name.length() - 4), structure,
-                            ranged ? floors[0] : 0, ranged ? floors[1] : 0,
-                            !structure.getPersistentDataContainer().has(TEMPLATE_OFF),
-                            look != null && look >= 1 ? look : RoomBuilder.guessLook(structure)));
-                } catch (IOException | RuntimeException e) {
-                    plugin.getLogger().log(Level.WARNING, "Could not load dungeon template " + file, e);
-                }
-            }
-            loaded.sort(java.util.Comparator.comparing(Template::name));
-            return loaded;
-        });
-    }
-
-    /**
-     * A template for a room of this type on this floor of a run: one saved for the floor if there is any,
-     * otherwise one saved for every floor, otherwise null (the built-in room). Switched-off templates don't count.
-     */
-    private @Nullable Template template(RoomType type, int floor) {
-        List<Template> all = templates(type).stream().filter(Template::enabled).toList();
-        List<Template> choices = all.stream().filter(t -> t.fits(floor)).toList();
-        if (choices.isEmpty()) {
-            choices = all.stream().filter(Template::anyFloor).toList();
-        }
-        return choices.isEmpty() ? null : choices.get(random.nextInt(choices.size()));
-    }
-
-    /** The saved templates of a room type with the floors they are for: "용암방(3층)". */
-    public List<String> templateLabels(String typeWord) {
-        RoomType type = RoomType.byWord(typeWord);
-        return type == null ? List.of() : templates(type).stream().map(Template::label).toList();
-    }
-
-    /** {first, last} of "3" or "3-4", {0, 0} of "전체", null if it is neither. */
-    private static int @Nullable [] parseFloors(String text) {
-        if (text.equals("전체") || text.equalsIgnoreCase("all")) {
-            return new int[]{0, 0};
-        }
-        java.util.regex.Matcher matcher = java.util.regex.Pattern.compile("(\\d)(?:-(\\d))?").matcher(text);
-        if (!matcher.matches()) {
-            return null;
-        }
-        int from = Integer.parseInt(matcher.group(1));
-        int to = matcher.group(2) == null ? from : Integer.parseInt(matcher.group(2));
-        return from >= 1 && from <= to && to <= TEMPLATE_MAX_FLOOR ? new int[]{from, to} : null;
-    }
-
-    /** Names of the saved templates of a room type. */
-    public List<String> templateNames(String typeWord) {
-        RoomType type = RoomType.byWord(typeWord);
-        String[] names = type == null ? null : folder(type).list((dir, name) -> name.endsWith(".nbt"));
-        return names == null ? List.of() : Arrays.stream(names).map(n -> n.substring(0, n.length() - 4)).sorted().toList();
-    }
-
-    public List<String> roomTypeWords() {
-        return Arrays.stream(RoomType.values()).map(t -> t.word).toList();
-    }
-
-    /** The corner of the template box around an admin standing on the floor in the middle of it. */
-    private static Location templateOrigin(Player player) {
-        Location feet = player.getLocation();
-        return new Location(feet.getWorld(), feet.getBlockX() - 10, feet.getBlockY() - 1, feet.getBlockZ() - 10);
-    }
-
-    /** Remembers the box at {@code origin} before a shell or preview overwrites it. */
-    private void remember(Player player, Location origin) {
-        Structure before = Bukkit.getStructureManager().createStructure();
-        before.fill(origin, new BlockVector(Room.SIZE, Room.HEIGHT, Room.SIZE), false);
-        previews.computeIfAbsent(player.getUniqueId(), id -> new ArrayList<>()).add(new Snapshot(origin, before));
-    }
-
-    /**
-     * Takes away the admin's latest shell or preview by putting back the blocks that were there before it.
-     * Several are undone newest first, which is also right when they overlap.
-     */
-    public void clearPreview(Player player, boolean all) {
-        List<Snapshot> list = previews.get(player.getUniqueId());
-        if (list == null || list.isEmpty()) {
-            error(player, "치울 틀이나 미리보기가 없어요. 서버를 다시 켜면 이전 기록은 사라져요.");
-            return;
-        }
-        int count = 0;
-        do {
-            Snapshot snapshot = list.removeLast();
-            snapshot.before().place(snapshot.origin(), false, StructureRotation.NONE, Mirror.NONE, 0, 1f, random);
-            count++;
-        } while (all && !list.isEmpty());
-        info(player, (count == 1 ? "가장 최근에 지은 방을" : "지은 방 " + count + "개를") + " 치우고 원래 블록으로 되돌렸어요."
-                + (list.isEmpty() ? "" : " 남은 방 " + list.size() + "개 · /던전 템플릿 치우기 전부"));
-    }
-
-    /** Builds a blank room shell around the admin, to decorate and save as a template. */
-    public void buildShell(Player player) {
-        if (inRun(player) || Dungeons.inDungeon(player)) {
-            error(player, "던전 안에서는 틀을 지을 수 없어요.");
-            return;
-        }
-        remember(player, templateOrigin(player));
-        RoomBuilder.shell(templateOrigin(player));
-        info(player, "빈 방 틀(21×9×21)을 만들었어요. 안을 꾸미고, 몹이 나올 자리에 자홍색 양털을 놓은 뒤 "
-                + "방 가운데 바닥에 서서 /던전 템플릿 저장 <종류> <이름>을 입력하세요. 문은 생성할 때 자동으로 뚫려요.");
-    }
-
-    /**
-     * Builds a room of the given type around the admin, to look at and edit: the saved template {@code name},
-     * or with no name the built-in room in the look of {@code floor}. The marks ({@link RoomSpot}) are left in as
-     * wool, so saving the box again (under the same name to replace it) keeps them.
-     */
-    public void previewTemplate(Player player, String typeWord, @Nullable String name, int floor) {
-        RoomType type = RoomType.byWord(typeWord);
-        if (type == null) {
-            error(player, "종류는 " + String.join("·", roomTypeWords()) + " 중 하나예요.");
-            return;
-        }
-        if (inRun(player) || Dungeons.inDungeon(player)) {
-            error(player, "던전 안에서는 미리보기를 지을 수 없어요.");
-            return;
-        }
-        Template template = null;
-        if (name != null) {
-            template = findTemplate(type, name);
-            if (template == null) {
-                error(player, type.word + " 방에 '" + name + "' 템플릿이 없어요. /던전 템플릿 목록 " + type.word);
-                return;
-            }
-            // A saved template is shown in the look it was built in, so saving it again changes nothing.
-            floor = template.look();
-        }
-        remember(player, templateOrigin(player));
-        RoomBuilder.preview(templateOrigin(player), type, floor, template == null ? null : template.structure(),
-                template == null ? floor : template.look(), random);
-        String what = name == null ? type.word + " 방의 기본 모양(" + floor + "층)" : type.word + " 방 템플릿 '" + name + "'";
-        String marks = String.join(", ", RoomSpot.of(type).stream().map(spot -> spot.color + " " + spot.label).toList());
-        info(player, what + "을 지었어요. 위치 표시 양털: " + marks + ". 고친 뒤 방 가운데 바닥에 서서 "
-                + "/던전 템플릿 저장 " + type.word + " " + (name == null ? "<이름>" : name) + "을 입력하면 "
-                + (name == null ? "새 템플릿으로 저장돼요." : "이 템플릿을 덮어써요.") + " 치우려면 /던전 템플릿 치우기");
-    }
-
-    /**
-     * Saves the 21×9×21 box around the admin as a template of the given room type.
-     *
-     * @param floorsText "3" or "3-4" for those floors of a run, "전체" for every floor, or null to keep the
-     *                   floors of the template being overwritten (every floor for a new one)
-     */
-    public void saveTemplate(Player player, String typeWord, String name, @Nullable String floorsText) {
-        RoomType type = RoomType.byWord(typeWord);
-        int[] floors = floorsText == null ? null : parseFloors(floorsText);
-        if (floorsText != null && floors == null) {
-            error(player, "층은 3, 3-4처럼 1~" + TEMPLATE_MAX_FLOOR + " 사이로 쓰거나 전체라고 쓰세요.");
-            return;
-        }
-        if (type == null || !validTemplateName(name)) {
-            error(player, "종류는 " + String.join("·", roomTypeWords()) + " 중 하나, 이름은 글자·숫자·_·-만 쓸 수 있어요.");
-            return;
-        }
-        Template old = findTemplate(type, name);
-        if (floors == null) {
-            floors = old == null ? new int[]{0, 0} : new int[]{old.from(), old.to()};
-        }
-        if (!writeTemplate(type, name, templateOrigin(player), floors, old == null || old.enabled(), 0)) {
-            error(player, "템플릿을 저장하지 못했어요. 서버 로그를 확인하세요.");
-            return;
-        }
-        String where = floors[0] == 0 ? "모든 층" : (floors[0] == floors[1] ? floors[0] + "층" : floors[0] + "~" + floors[1] + "층");
-        info(player, type.word + " 방 템플릿 '" + name + "'을(를) " + where + "용으로 저장했어요."
-                + (old == null || old.enabled() ? " 다음에 짓는 층부터 쓰여요." : " 사용이 꺼져 있어서 던전에는 아직 안 나와요."));
-    }
-
-    public boolean deleteTemplate(String typeWord, String name) {
-        RoomType type = RoomType.byWord(typeWord);
-        return type != null && templateNames(typeWord).contains(name) && deleteTemplate(type, name);
-    }
-
-    // The template workshop of the practice room ({@link CoreWorkshop}) works with these.
-
-    static boolean validTemplateName(String name) {
-        return name.matches("[A-Za-z0-9_가-힣-]{1,32}");
-    }
-
-    /** The saved templates of a room type, by name. */
-    List<Template> templateList(RoomType type) {
-        return templates(type);
-    }
-
-    @Nullable Template findTemplate(RoomType type, String name) {
-        for (Template template : templates(type)) {
-            if (template.name().equals(name)) {
-                return template;
-            }
-        }
-        return null;
-    }
-
-    /**
-     * Saves the 21×9×21 box at {@code origin} as the template {@code name} of the type, replacing one of that
-     * name. {@code floors} is {first, last}, or {0, 0} for every floor. {@code look} is the floor whose look the
-     * box is built in (its blocks are swapped for another floor's when the room is put up there), or 0 to tell
-     * from the blocks.
-     */
-    boolean writeTemplate(RoomType type, String name, Location origin, int[] floors, boolean enabled, int look) {
-        File folder = folder(type);
-        if (!folder.isDirectory() && !folder.mkdirs()) {
-            plugin.getLogger().severe("Could not create the dungeon template folder " + folder);
-            return false;
-        }
-        Structure structure = Bukkit.getStructureManager().createStructure();
-        structure.fill(origin, new BlockVector(Room.SIZE, Room.HEIGHT, Room.SIZE), false);
-        structure.getPersistentDataContainer().set(TEMPLATE_LOOK, PersistentDataType.INTEGER,
-                look > 0 ? look : RoomBuilder.guessLook(structure));
-        if (floors[0] > 0) {
-            structure.getPersistentDataContainer().set(TEMPLATE_FLOORS, PersistentDataType.INTEGER_ARRAY, floors);
-        }
-        if (!enabled) {
-            structure.getPersistentDataContainer().set(TEMPLATE_OFF, PersistentDataType.BOOLEAN, true);
-        }
-        try {
-            Bukkit.getStructureManager().saveStructure(new File(folder, name + ".nbt"), structure);
-        } catch (IOException e) {
-            plugin.getLogger().log(Level.SEVERE, "Could not save dungeon template " + name, e);
-            return false;
-        }
-        templates.remove(type);
-        return true;
-    }
-
-    /** Switches a template on or off for runs; its blocks stay as they are. */
-    boolean setTemplateEnabled(RoomType type, String name, boolean enabled) {
-        Template template = findTemplate(type, name);
-        if (template == null) {
-            return false;
-        }
-        File file = new File(folder(type), name + ".nbt");
-        try {
-            Structure structure = Bukkit.getStructureManager().loadStructure(file);
-            if (enabled) {
-                structure.getPersistentDataContainer().remove(TEMPLATE_OFF);
-            } else {
-                structure.getPersistentDataContainer().set(TEMPLATE_OFF, PersistentDataType.BOOLEAN, true);
-            }
-            Bukkit.getStructureManager().saveStructure(file, structure);
-        } catch (IOException | RuntimeException e) {
-            plugin.getLogger().log(Level.SEVERE, "Could not switch dungeon template " + name, e);
-            return false;
-        }
-        templates.remove(type);
-        return true;
-    }
-
-    boolean deleteTemplate(RoomType type, String name) {
-        templates.remove(type);
-        return new File(folder(type), name + ".nbt").delete();
-    }
-
-    /** Sends the player somewhere inside the dungeon world without the teleport guard stopping it. */
-    void moveTo(Player player, Location to) {
-        move(player, to);
-    }
+    // ---- for admins ---------------------------------------------------------------------
 
     /** One line per run in progress, for admins. */
     public List<String> describeRuns() {
