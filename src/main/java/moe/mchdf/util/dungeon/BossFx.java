@@ -40,6 +40,9 @@ final class BossFx {
     static final Color WHITE = Color.fromRGB(0xF0, 0xF0, 0xF0);
     static final Color SAND = Color.fromRGB(0xD8, 0xC0, 0x80);
 
+    /** The scoreboard team of whatever players can walk through. */
+    private static final String THROUGH_TEAM = "mcutil_boss_through";
+
     /** Plate thickness in blocks. */
     private static final float THIN = 0.05f;
     private static final Display.Brightness FULL_BRIGHT = new Display.Brightness(15, 15);
@@ -147,6 +150,20 @@ final class BossFx {
             }
         }
         entity.setGlowing(color != null);
+    }
+
+    /**
+     * Lets the player walk through the entity. What pushes a player is worked out by their own game, which knows
+     * nothing of {@code setCollidable} and asks the entity's team instead.
+     */
+    static void letThrough(Player viewer, Entity entity) {
+        Scoreboard board = viewer.getScoreboard();
+        Team team = board.getTeam(THROUGH_TEAM);
+        if (team == null) {
+            team = board.registerNewTeam(THROUGH_TEAM);
+            team.setOption(Team.Option.COLLISION_RULE, Team.OptionStatus.NEVER);
+        }
+        team.addEntity(entity);
     }
 
     private static String teamName(NamedTextColor color) {

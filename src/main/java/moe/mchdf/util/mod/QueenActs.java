@@ -198,7 +198,7 @@ public final class QueenActs {
 	public static final double CRUMBLES = 1 / 1.6;
 	/** Struck back, it needs so many seconds to get to her. */
 	public static final double BACK = .48;
-	/** After that, and after it has crumbled, so many seconds pass until it is in her crown again. */
+	/** Once it has hit her it is nowhere for {@code AWAY} seconds. Then, or as soon as one has crumbled, it needs {@code HOMEWARD} to its place in her crown. */
 	public static final double AWAY = 2.2;
 	public static final double HOMEWARD = 1.25;
 

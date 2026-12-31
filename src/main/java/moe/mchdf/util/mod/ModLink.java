@@ -39,6 +39,8 @@ public final class ModLink implements Listener {
     private static final Map<UUID, Map<Class<?>, Object>> PLAYERS = new HashMap<>();
     /** The version of the mod each player greeted with, also of one the plugin cannot talk to. */
     private static final Map<UUID, String> VERSIONS = new HashMap<>();
+    /** What each player's mod can draw all by itself ({@link Wire.Hello#draws}). */
+    private static final Map<UUID, List<String>> DRAWS = new HashMap<>();
     private static final Map<Class<?>, List<BiConsumer<Player, Wire.Message>>> LISTENERS = new HashMap<>();
     private static Plugin plugin;
 
@@ -57,6 +59,14 @@ public final class ModLink implements Listener {
     /** Whether the player's client has the mod in a version this plugin can talk to. */
     public static boolean has(Player player) {
         return PLAYERS.containsKey(player.getUniqueId());
+    }
+
+    /**
+     * Whether the player's mod has said that it draws the thing of this name all by itself. What is left to the mod
+     * like that nobody else may meet: they would be hurt by what they cannot see.
+     */
+    public static boolean draws(Player player, String id) {
+        return has(player) && DRAWS.getOrDefault(player.getUniqueId(), List.of()).contains(id);
     }
 
     /**
@@ -93,13 +103,22 @@ public final class ModLink implements Listener {
 
     /**
      * Sends a state message unless the last one of its type had an equal {@code key}: whatever in it is worth a new
-     * message. Leave out of the key what the mod counts on by itself, such as a time running down.
+     * message. Leave out of the key what the mod counts on by itself, such as a time running down. Returns whether
+     * the message went out.
      */
-    public static void state(Player player, Wire.Message message, Object key) {
+    public static boolean state(Player player, Wire.Message message, Object key) {
         Map<Class<?>, Object> sent = PLAYERS.get(player.getUniqueId());
-        if (sent != null && !key.equals(sent.put(message.getClass(), key))) {
-            send(player, message);
+        if (sent == null || key.equals(sent.put(message.getClass(), key))) {
+            return false;
         }
+        send(player, message);
+        return true;
+    }
+
+    /** Whether the player was sent any state of this type since their mod said hello, or since {@link #forget}. */
+    public static boolean told(Player player, Class<? extends Wire.Message> type) {
+        Map<Class<?>, Object> sent = PLAYERS.get(player.getUniqueId());
+        return sent != null && sent.containsKey(type);
     }
 
     /** Forgets what the player was sent, so the next {@link #state} of every type goes out again. */
@@ -125,6 +144,8 @@ public final class ModLink implements Listener {
             // goes out to any version: a mod of another one tells its player about it.
             if (hello.version() == Wire.VERSION) {
                 PLAYERS.put(player.getUniqueId(), new HashMap<>());
+                // Mods from before that field say nothing about it.
+                DRAWS.put(player.getUniqueId(), Objects.requireNonNullElse(hello.draws(), List.of()));
             }
             player.sendPluginMessage(plugin, Wire.CHANNEL,
                     Wire.write(new Wire.Welcome(Wire.VERSION, plugin.getPluginMeta().getVersion())));
@@ -161,5 +182,6 @@ public final class ModLink implements Listener {
     public void onQuit(PlayerQuitEvent event) {
         PLAYERS.remove(event.getPlayer().getUniqueId());
         VERSIONS.remove(event.getPlayer().getUniqueId());
+        DRAWS.remove(event.getPlayer().getUniqueId());
     }
 }

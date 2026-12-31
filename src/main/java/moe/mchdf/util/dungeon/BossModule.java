@@ -1,5 +1,6 @@
 package moe.mchdf.util.dungeon;
 
+import io.papermc.paper.event.player.PlayerTrackEntityEvent;
 import moe.mchdf.util.mod.ModLink;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.sound.Sound;
@@ -28,6 +29,8 @@ import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.EntityDeathEvent;
 import org.bukkit.event.entity.ProjectileHitEvent;
 import org.bukkit.event.entity.SlimeSplitEvent;
+import org.bukkit.event.player.PlayerAnimationEvent;
+import org.bukkit.event.player.PlayerAnimationType;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.persistence.PersistentDataType;
@@ -66,7 +69,10 @@ final class BossModule implements DungeonModule, Listener {
     /** Chance of a "강한 기운" boss from the next zone, and the first depth it can happen at. */
     static final double STRONG_CHANCE = 0.10;
     static final int STRONG_FROM_DEPTH = 2;
-    /** From this run (회차) on, floor bosses come from the abyss pool and every boss is awakened. */
+    /**
+     * From this run (회차) on, floor bosses come from the abyss pool, every boss is awakened, and 공허의 여왕 waits on
+     * the run's last floor for a party that can see her.
+     */
     static final int AWAKENED_FROM_RUN = 3;
     /** Ticks after a run's first floor starts before the awakened warning title, so the floor title is read first. */
     private static final int AWAKENED_WARNING_DELAY = 70;
@@ -105,7 +111,7 @@ final class BossModule implements DungeonModule, Listener {
             BossFight fight = bodies.get(body.getUniqueId());
             return fight == null || fight.maxHealth <= 0 ? -1 : Math.clamp(fight.health / fight.maxHealth, 0, 1);
         };
-        timer = Bukkit.getScheduler().runTaskTimer(api.plugin(), this::step, BossFight.STEP, BossFight.STEP);
+        timer = Bukkit.getScheduler().runTaskTimer(api.plugin(), this::tick, 1, 1);
     }
 
     // ---- choosing a boss ----------------------------------------------------------------
@@ -117,7 +123,8 @@ final class BossModule implements DungeonModule, Listener {
      * boss of the floor before. The pool is the depth's zone, but the abyss pool belongs to runs from
      * {@link #AWAKENED_FROM_RUN} on, whatever the depth: before that a depth of D9 or more still draws from
      * the deep pool. From that run every boss comes awakened, so the awakened-again step is skipped and
-     * the history counts each boss as met once.
+     * the history counts each boss as met once. A boss that the mod has to draw is in none of these pools: 공허의
+     * 여왕 has a floor of her own ({@link Handler#plan}).
      */
     private BossType.Pick pick(DungeonRun run) {
         History history = histories.computeIfAbsent(run, key -> new History());
@@ -145,7 +152,7 @@ final class BossModule implements DungeonModule, Listener {
             pick = ordinary(random, history, zone);
         }
         if (pick == null) {
-            pick = new BossType.Pick(BossType.values()[random.nextInt(BossType.values().length)], false, false);
+            pick = new BossType.Pick(any(random, BossType.pool(zone)), false, false);
         }
         history.last = pick.type();
         (pick.awakened() ? history.awakened : history.met).add(pick.type());
@@ -155,6 +162,11 @@ final class BossModule implements DungeonModule, Listener {
     /** Whether this run is one where the abyss pool is open and every boss is awakened. */
     static boolean awakenedRun(DungeonRun run) {
         return run.run >= AWAKENED_FROM_RUN;
+    }
+
+    /** Whether everybody in the entry can see this boss, those who are down included: one that the mod has to draw needs it. */
+    private boolean seenByAll(DungeonRun run, BossType type) {
+        return !type.drawn || api.players(run).stream().allMatch(player -> ModLink.draws(player, type.id));
     }
 
     /** The line under the title of an awakened run. */
@@ -263,6 +275,19 @@ final class BossModule implements DungeonModule, Listener {
         }
 
         @Override
+        public boolean oneForm(String id) {
+            BossType type = byId(id);
+            return type != null && type.drawn;
+        }
+
+        @Override
+        public @Nullable String refusal(Player player, String id) {
+            BossType type = byId(id);
+            return type == null || !type.drawn || ModLink.draws(player, id) ? null
+                    : type.name + "은 MCUtil 모드가 그려 주는 보스예요. 이 보스를 아는 버전의 모드로 들어오면 부를 수 있어요.";
+        }
+
+        @Override
         public void prepare(Room room, String id, boolean awakened, boolean strong) {
             BossType type = byId(id);
             if (type != null) {
@@ -308,10 +333,14 @@ final class BossModule implements DungeonModule, Listener {
 
     private final class Handler implements RoomHandler {
 
-        /** Chosen before the floor is built, because the whole floor looks like its boss's home ({@link FloorTheme}). */
+        /**
+         * Chosen before the floor is built, because the whole floor looks like its boss's home ({@link FloorTheme}).
+         * The last floor of an awakened run belongs to 공허의 여왕, if everybody can see her.
+         */
         @Override
         public void plan(DungeonRun run, Room room) {
-            room.data.put(PICK, pick(run));
+            boolean queen = awakenedRun(run) && run.floor >= run.floorsInRun && seenByAll(run, BossType.VOID_QUEEN);
+            room.data.put(PICK, queen ? new BossType.Pick(BossType.VOID_QUEEN, true, false) : pick(run));
         }
 
         @Override
@@ -321,10 +350,10 @@ final class BossModule implements DungeonModule, Listener {
                 old.cleanup();
             }
             BossType.Pick pick;
-            if (room.data.get(PICK) instanceof BossType.Pick chosen) {
+            if (room.data.get(PICK) instanceof BossType.Pick chosen && seenByAll(run, chosen.type())) {
                 pick = chosen;
             } else {
-                // Only if choosing failed when the floor was planned.
+                // Somebody's mod can no longer show them the chosen one, or choosing failed when the floor was planned.
                 pick = pick(run);
                 room.data.put(PICK, pick);
             }
@@ -356,14 +385,14 @@ final class BossModule implements DungeonModule, Listener {
         }
     }
 
-    /** The fights' own timer: every fight advances one step. */
-    private void step() {
+    /** The fights' own timer. */
+    private void tick() {
         if (fights.isEmpty()) {
             return;
         }
         for (BossFight fight : new ArrayList<>(fights.values())) {
             try {
-                fight.step();
+                fight.tick();
             } catch (RuntimeException e) {
                 api.plugin().getLogger().log(Level.WARNING, "Boss fight step failed: " + fight.type.id, e);
             }
@@ -537,6 +566,29 @@ final class BossModule implements DungeonModule, Listener {
         if (open) {
             // No grace period: dungeon creatures take every hit, and the core holds back spammed melee clicks.
             fight.hurtFeedback(victim);
+        }
+    }
+
+    /** A {@link BossFight#ghost} is there for whatever the server flies. A hidden entity would not be: arrows pass it. */
+    @EventHandler
+    public void onTrack(PlayerTrackEntityEvent event) {
+        if (event.getEntity().getPersistentDataContainer().has(DungeonKeys.GHOST)) {
+            event.setCancelled(true);
+        }
+    }
+
+    /** A swing at something no client knows as an entity: the fight finds out itself what it meets. */
+    @EventHandler(ignoreCancelled = true)
+    public void onSwing(PlayerAnimationEvent event) {
+        Player player = event.getPlayer();
+        if (event.getAnimationType() != PlayerAnimationType.ARM_SWING
+                || WeaponSpec.of(player.getInventory().getItemInMainHand()) == null) {
+            return;
+        }
+        for (BossFight fight : new ArrayList<>(fights.values())) {
+            if (fight.valid(player)) {
+                fight.onSwing(player);
+            }
         }
     }
 

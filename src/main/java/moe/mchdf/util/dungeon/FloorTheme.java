@@ -107,6 +107,7 @@ abstract class FloorTheme {
             case BLACK_KNIGHT -> Themes.BLACK_KNIGHT;
             case PALE_TREE -> Themes.PALE_TREE;
             case DEEP_WARDEN -> Themes.DEEP_WARDEN;
+            case VOID_QUEEN -> Themes.VOID_QUEEN;
         };
     }
 
@@ -124,5 +125,6 @@ abstract class FloorTheme {
         static final FloorTheme BLACK_KNIGHT = new ThemeBlackKnight();
         static final FloorTheme PALE_TREE = new ThemePaleTree();
         static final FloorTheme DEEP_WARDEN = new ThemeDeepWarden();
+        static final FloorTheme VOID_QUEEN = new ThemeVoidQueen();
     }
 }

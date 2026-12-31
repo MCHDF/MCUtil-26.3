@@ -426,14 +426,14 @@ final class WeaponResonance {
                 ? ECHO_DELAY_TICKS : 0;
     }
 
-    /** This entry's mobs the line passes through, nearest first. */
+    /** This entry's mobs the line passes through, and what only the mod shows as something to hit, nearest first. */
     private List<LivingEntity> targets(DungeonRun run, Line line) {
         Vector end = line.start().clone().add(line.direction().clone().multiply(line.length()));
         BoundingBox area = BoundingBox.of(line.start(), end).expand(2);
         List<LivingEntity> found = new ArrayList<>();
         for (Entity entity : line.world().getNearbyEntities(area)) {
             if (!(entity instanceof LivingEntity living) || entity instanceof Player || !living.isValid() || living.isDead()
-                    || !api.isDungeonMob(living) || living.getPersistentDataContainer().has(DungeonKeys.ALLY)) {
+                    || !api.isDungeonMob(living) && !living.getPersistentDataContainer().has(DungeonKeys.GHOST)) {
                 continue;
             }
             Integer owner = living.getPersistentDataContainer().get(DungeonKeys.RUN, PersistentDataType.INTEGER);

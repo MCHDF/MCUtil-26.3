@@ -30,6 +30,11 @@ final class DungeonKeys {
      * for the shot, "echo" for its echo. A string.
      */
     static final NamespacedKey RESONANCE = new NamespacedKey("mcutil", "dungeon_resonance");
+    /**
+     * On a body that stands for something only the MCUtil mod draws ({@link BossFight#ghost}): no mob to anything in
+     * the dungeon and unknown to every client, but players' projectiles and the resonance cannon hit it. A boolean.
+     */
+    static final NamespacedKey GHOST = new NamespacedKey("mcutil", "dungeon_ghost");
 
     private DungeonKeys() {
     }

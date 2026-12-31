@@ -60,6 +60,12 @@ final class Services {
         /** The depth zone the boss belongs to, as shown ("얕은 곳", ...). */
         String zone(String id);
 
+        /** Whether the boss always comes in the same form, whatever {@link #prepare} asks for. */
+        boolean oneForm(String id);
+
+        /** Why this player cannot meet the boss, to be told to them, or null if they can. */
+        @Nullable String refusal(Player player, String id);
+
         /** The next fight started in this boss room is this boss, in this form. */
         void prepare(Room room, String id, boolean awakened, boolean strong);
 
