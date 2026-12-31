@@ -76,9 +76,12 @@ public final class ModLink implements Listener {
         }
     }
 
-    /** Sends the message, or does nothing if the player does not have the mod. */
+    /**
+     * Sends the message, or does nothing if the player does not have the mod. Nor while the plugin shuts down, when it
+     * may send nothing any more: whoever puts things in order then need not care.
+     */
     public static void send(Player player, Wire.Message message) {
-        if (has(player)) {
+        if (has(player) && plugin.isEnabled()) {
             player.sendPluginMessage(plugin, Wire.CHANNEL, Wire.write(message));
         }
     }
