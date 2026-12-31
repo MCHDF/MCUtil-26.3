@@ -41,12 +41,17 @@ final class Room {
     /** Doors on this room's side that look like wall until someone hits them (they lead to the secret room). */
     final EnumSet<Dir> hidden = EnumSet.noneOf(Dir.class);
 
+    /** The side whose doorway leads to the boss room, or null. */
+    @Nullable Dir bossDoor;
+
     /** Minimum corner of the room's box. */
     Location origin;
+    /** The look of the floor, by its boss; null in the practice room. */
+    @Nullable FloorTheme theme;
+    /** Quarters clockwise the room was turned by when it was put into the world, so its decoration suits its doors. */
+    int turn;
     /** Mob spawn points: block centers one above the floor. */
     final List<Location> markers = new ArrayList<>();
-    /** Places the template marked ({@link RoomSpot}), west to east: block centres at the marker's height. */
-    final java.util.Map<RoomSpot, List<Location>> spots = new java.util.EnumMap<>(RoomSpot.class);
     State state = State.IDLE;
     int wave;
     int waves = 1;
@@ -76,8 +81,6 @@ final class Room {
     final EnumSet<Dir> sealed = EnumSet.noneOf(Dir.class);
     /** A secret room someone found with 탐지의 종: the minimap shows it before its wall is broken. */
     boolean revealed;
-    /** The practice room's template workshop ({@link CoreWorkshop}): building in creative mode, nothing else. */
-    boolean workshop;
     /** The glowing copies of a revealed cracked wall, by side; they go when the wall opens. */
     final java.util.Map<Dir, List<org.bukkit.entity.Entity>> revealMarkers = new java.util.EnumMap<>(Dir.class);
 
@@ -90,22 +93,27 @@ final class Room {
         return origin.clone().add(SIZE / 2 + 0.5, 1, SIZE / 2 + 0.5);
     }
 
-    /** The place the template marked for this, or null when it marked none. */
-    @Nullable Location marked(RoomSpot spot) {
-        List<Location> marked = spots.get(spot);
-        return marked == null ? null : marked.getFirst().clone();
+    /** The middle of a block's foot, in the coordinates the room was drawn in ({@link ThemeRoom}). */
+    Location at(int x, int y, int z) {
+        int last = SIZE - 1;
+        int wx = switch (turn) {
+            case 1 -> last - z;
+            case 2 -> last - x;
+            case 3 -> z;
+            default -> x;
+        };
+        int wz = switch (turn) {
+            case 1 -> x;
+            case 2 -> last - z;
+            case 3 -> last - x;
+            default -> z;
+        };
+        return origin.clone().add(wx + 0.5, y, wz + 0.5);
     }
 
-    /** The place the template marked for this, or {@code fallback} (the built-in place) when it marked none. */
-    Location spot(RoomSpot spot, Location fallback) {
-        Location marked = marked(spot);
-        return marked == null ? fallback : marked;
-    }
-
-    /** Where the party arrives in this room: the marked player spot facing the middle, or the middle. */
-    Location arrival() {
-        Location marked = marked(RoomSpot.PLAYER);
-        return marked == null ? center() : facingMiddle(marked);
+    /** The side of the world the room's own north is on. */
+    Dir north() {
+        return Dir.values()[turn % 4];
     }
 
     /** The side whose open doorway is nearest to the location, or null if the room has none. */
@@ -122,17 +130,6 @@ final class Room {
             }
         }
         return nearest;
-    }
-
-    /** Turns the location to look at the middle of the room (level). */
-    Location facingMiddle(Location at) {
-        double dx = origin.getX() + SIZE / 2.0 - at.getX();
-        double dz = origin.getZ() + SIZE / 2.0 - at.getZ();
-        if (dx * dx + dz * dz > 1.0e-4) {
-            at.setYaw((float) Math.toDegrees(Math.atan2(-dx, dz)));
-        }
-        at.setPitch(0);
-        return at;
     }
 
     /** Whether the location is inside the walls (doorways don't count). */

@@ -12,7 +12,6 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
-import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.EntityDeathEvent;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
@@ -366,15 +365,6 @@ final class SecretModule implements DungeonModule, RoomHandler, Listener {
         if (event.getInventory().getHolder(false) instanceof SecretMenu menu && event.getPlayer() instanceof Player player
                 && !menu.room.gone) {
             menu.room.menuClosed(player);
-        }
-    }
-
-    /** The shelter's campfire warms, it does not burn. */
-    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
-    public void onCampfireBurn(EntityDamageEvent event) {
-        if (event.getCause() == EntityDamageEvent.DamageCause.CAMPFIRE && event.getEntity() instanceof Player player
-                && api.run(player) != null) {
-            event.setCancelled(true);
         }
     }
 

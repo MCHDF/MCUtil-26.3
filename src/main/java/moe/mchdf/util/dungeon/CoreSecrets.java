@@ -78,7 +78,7 @@ final class CoreSecrets implements Listener {
         }
         Player player = event.getPlayer();
         DungeonRun run = manager.run(player);
-        if (run == null || manager.isDown(player) || block.getType() != RoomBuilder.hiddenDoor(run.floor)) {
+        if (run == null || manager.isDown(player)) {
             return;
         }
         Room room = run.roomAt(block.getLocation());
@@ -115,7 +115,7 @@ final class CoreSecrets implements Listener {
             return;
         }
         DungeonRun run = manager.run(player);
-        if (run == null || block.getType() != RoomBuilder.hiddenDoor(run.floor)) {
+        if (run == null) {
             return;
         }
         Room room = run.roomAt(block.getLocation());
@@ -178,7 +178,7 @@ final class CoreSecrets implements Listener {
         }
         List<Entity> markers = new ArrayList<>();
         for (Block block : RoomBuilder.doorBlocks(room, dir)) {
-            if (block.getType() != RoomBuilder.hiddenDoor(run.floor)) {
+            if (block.getType() != RoomBuilder.hiddenDoor(room)) {
                 continue;
             }
             BlockDisplay glow = block.getWorld().spawn(block.getLocation(), BlockDisplay.class, display -> {
@@ -217,7 +217,7 @@ final class CoreSecrets implements Listener {
         }
         unmark(room, dir);
         room.secretHits.remove(dir);
-        Material wall = RoomBuilder.hiddenDoor(run.floor);
+        Material wall = RoomBuilder.hiddenDoor(room);
         RoomBuilder.fillDoor(room, dir, Material.AIR);
         Location at = RoomBuilder.doorCenter(room, dir);
         World world = at.getWorld();

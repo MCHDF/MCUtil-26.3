@@ -12,7 +12,7 @@ import org.bukkit.Material;
 import org.bukkit.Particle;
 import org.bukkit.Sound;
 import org.bukkit.World;
-import org.bukkit.block.Block;
+import org.bukkit.block.data.BlockData;
 import org.bukkit.entity.Display;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Interaction;
@@ -70,10 +70,12 @@ final class TreasureRooms implements RoomHandler {
     static final double FOCUS_RANGE = 7;
 
     private static final String STATE = "treasure:state";
-    /** Row of the pedestals inside a room (room coordinates). */
-    static final int ROW_Z = 10;
-    /** Where the silver drops, in front of the row. */
-    static final int SILVER_Z = 13;
+    /** Row of the pedestals inside a room, in the coordinates it was drawn in ({@link Room#at}). */
+    private static final int ROW_Z = 10;
+    /** Where the silver drops, beside the row. */
+    private static final int SILVER_Z = 13;
+    /** The pedestals are whole blocks of the floor's theme. */
+    private static final double STAND_HEIGHT = 1;
 
     enum OfferType {
         /** Opens the power-up window; needs no confirmation and stays until the pick is made. */
@@ -199,41 +201,18 @@ final class TreasureRooms implements RoomHandler {
     public void built(DungeonRun run, Room room) {
         TreasureKind kind = TreasureKind.byId(room.kind);
         room.kind = kind.id;
-        // Where the template marked the kind's pedestals, it has made the room for them itself.
-        boolean marked = marked(room, kind) != null;
-        World world = room.origin.getWorld();
-        int ox = room.origin.getBlockX();
-        int oy = room.origin.getBlockY();
-        int oz = room.origin.getBlockZ();
-        if (!marked && world.getBlockAt(ox + 10, oy + 1, oz + ROW_Z).getType() == Material.CHEST) {
-            // The pedestals stand in for the plain chest of an unfurnished room.
-            world.getBlockAt(ox + 10, oy + 1, oz + ROW_Z).setType(Material.AIR, false);
-        }
-        Material slab = kind == TreasureKind.CURSED ? Material.RED_NETHER_BRICK_SLAB : Material.SMOOTH_STONE_SLAB;
+        BlockData stand = kind == TreasureKind.CURSED ? Material.RED_NETHER_BRICKS.createBlockData()
+                : RoomBuilder.pedestal(room);
         for (Location at : places(room, kind)) {
-            Block base = at.getBlock();
-            base.setType(slab, false);
-            for (int up = 1; up <= 3 && !marked; up++) {
-                base.getRelative(0, up, 0).setType(Material.AIR, false);
-            }
+            at.getBlock().setBlockData(stand, false);
         }
     }
 
-    /** The places the template marked for this kind's pedestals, or null unless it marked all of them. */
-    private static @Nullable List<Location> marked(Room room, TreasureKind kind) {
-        List<Location> marked = room.spots.get(RoomSpot.of(kind));
-        return marked == null || marked.size() < kind.pedestals ? null : marked;
-    }
-
-    /** Where the room's pedestals stand, west to east (the middle of each one's foot). */
+    /** Where the room's pedestals stand (the middle of each one's foot): a row across the room. */
     private static List<Location> places(Room room, TreasureKind kind) {
-        List<Location> marked = marked(room, kind);
-        if (marked != null) {
-            return marked;
-        }
         List<Location> places = new ArrayList<>();
         for (int x : slots(kind.pedestals)) {
-            places.add(room.origin.clone().add(x + 0.5, 1, ROW_Z + 0.5));
+            places.add(room.at(x, 1, ROW_Z));
         }
         return places;
     }
@@ -293,8 +272,7 @@ final class TreasureRooms implements RoomHandler {
         if (!state.pile && !inside.isEmpty()) {
             // Dropped when the first player walks in, so it does not time out in an empty room.
             state.pile = true;
-            api.dropSilver(run, room, room.spot(RoomSpot.TREASURE_SILVER,
-                            room.origin.clone().add(10.5, 1, SILVER_Z + 0.5)).add(0, 0.1, 0),
+            api.dropSilver(run, room, room.at(Room.SIZE / 2, 1, SILVER_Z).add(0, 0.1, 0),
                     Depth.silver(PILE_SILVER, run.depth), DungeonApi.SilverSource.TREASURE);
         }
         for (Player player : inside) {
@@ -552,9 +530,9 @@ final class TreasureRooms implements RoomHandler {
 
     private void spawn(Room room, View view, Player player, Location place, Offer offer) {
         World world = room.origin.getWorld();
-        Location top = place.clone().add(0, 0.5, 0);
+        Location top = place.clone().add(0, STAND_HEIGHT, 0);
         Pedestal pedestal = new Pedestal(view, offer);
-        pedestal.item = world.spawn(top.clone().add(0, 0.75, 0), ItemDisplay.class, entity -> {
+        pedestal.item = world.spawn(top.clone().add(0, 0.6, 0), ItemDisplay.class, entity -> {
             entity.setVisibleByDefault(false);
             entity.setPersistent(false);
             entity.setItemStack(offer.icon);
@@ -562,18 +540,18 @@ final class TreasureRooms implements RoomHandler {
             entity.setTransformation(transformation(0));
             entity.setGlowColorOverride(Color.YELLOW);
         });
-        pedestal.text = world.spawn(top.clone().add(0, 1.5, 0), TextDisplay.class, entity -> {
+        pedestal.text = world.spawn(top.clone().add(0, 1.35, 0), TextDisplay.class, entity -> {
             entity.setVisibleByDefault(false);
             entity.setPersistent(false);
             entity.setBillboard(Display.Billboard.CENTER);
             entity.setLineWidth(220);
             entity.text(text(player, pedestal));
         });
-        pedestal.hit = world.spawn(top.clone().add(0, -0.5, 0), Interaction.class, entity -> {
+        pedestal.hit = world.spawn(place, Interaction.class, entity -> {
             entity.setVisibleByDefault(false);
             entity.setPersistent(false);
             entity.setInteractionWidth(1.2f);
-            entity.setInteractionHeight(2.2f);
+            entity.setInteractionHeight((float) STAND_HEIGHT + 1.7f);
             entity.setResponsive(true);
         });
         for (Entity entity : List.of(pedestal.item, pedestal.text, pedestal.hit)) {

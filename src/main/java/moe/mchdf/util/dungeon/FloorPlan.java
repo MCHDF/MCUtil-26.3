@@ -48,21 +48,12 @@ final class FloorPlan {
         return best;
     }
 
-    /**
-     * The practice floor: a start room in the middle of the grid (first, so it is the run's start room) and,
-     * through its east door, the template workshop ({@link CoreWorkshop}).
-     */
+    /** The practice floor: one room without doors in the middle of the grid. */
     static List<Room> practice() {
         Room room = new Room(GRID / 2, GRID / 2);
         room.type = RoomType.START;
         room.distance = 0;
-        room.doors.add(Dir.EAST);
-        Room workshop = new Room(GRID / 2 + 1, GRID / 2);
-        workshop.type = RoomType.START;
-        workshop.distance = 1;
-        workshop.workshop = true;
-        workshop.doors.add(Dir.WEST);
-        return new ArrayList<>(List.of(room, workshop));
+        return new ArrayList<>(List.of(room));
     }
 
     /** The first room of the list is the start room. */
@@ -119,6 +110,12 @@ final class FloorPlan {
         Room boss = deadEnds.stream().max(Comparator.comparingInt(r -> r.distance))
                 .orElse(rooms.stream().max(Comparator.comparingInt(r -> r.distance)).orElseThrow());
         boss.type = RoomType.BOSS;
+        for (Dir dir : boss.doors) {
+            Room before = at(rooms, boss.gx + dir.dx, boss.gz + dir.dz);
+            if (before != null) {
+                before.bossDoor = dir.opposite();
+            }
+        }
         deadEnds.remove(boss);
         Collections.shuffle(deadEnds, random);
 
@@ -182,7 +179,7 @@ final class FloorPlan {
                     if (at(rooms, gx, gz) != null) {
                         continue;
                     }
-                    List<Room> neighbours = neighbours(floor, gx, gz);
+                    List<Room> neighbours = besides(floor, gx, gz);
                     if (neighbours.isEmpty()
                             || neighbours.stream().anyMatch(r -> r.type == RoomType.START || r.type == RoomType.BOSS)) {
                         continue;
@@ -195,7 +192,7 @@ final class FloorPlan {
                 return;
             }
             int[] cell = cells.get(random.nextInt(cells.size()));
-            List<Room> neighbours = neighbours(floor, cell[0], cell[1]);
+            List<Room> neighbours = besides(floor, cell[0], cell[1]);
             Room neighbour = neighbours.get(random.nextInt(neighbours.size()));
             Room secret = new Room(cell[0], cell[1]);
             secret.type = RoomType.SECRET;
@@ -209,6 +206,16 @@ final class FloorPlan {
             }
             rooms.add(secret);
         }
+    }
+
+    /**
+     * The rooms a secret room in that cell could open to: those on its four sides, less a shop that has a doorway
+     * on every other side already (the merchant's stall needs a wall).
+     */
+    private static List<Room> besides(List<Room> rooms, int gx, int gz) {
+        List<Room> found = neighbours(rooms, gx, gz);
+        found.removeIf(room -> room.type == RoomType.SHOP && room.doors.size() >= 3);
+        return found;
     }
 
     /** The rooms of {@code rooms} on the four sides of a cell. */

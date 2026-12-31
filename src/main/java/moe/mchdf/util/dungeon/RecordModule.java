@@ -212,7 +212,6 @@ final class RecordModule implements DungeonModule, Services.Records {
         if (entry == null || room.type != RoomType.BOSS || Services.bossRoster == null) {
             return;
         }
-        // The boss module chose the boss in its fightStart, which runs before this hook.
         Services.BossInRoom boss = Services.bossRoster.inRoom(room);
         if (boss != null) {
             // A fight started again in the same room replaces the one in memory (same depth, same row).

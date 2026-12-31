@@ -114,10 +114,6 @@ final class CorePractice implements Listener {
         if (run == null || !run.practice) {
             return;
         }
-        if (manager.building(player)) {
-            manager.error(player, "작업 방(건축 모드)에서는 연습 메뉴를 쓸 수 없어요. 연습방으로 돌아가서 써 주세요.");
-            return;
-        }
         Holder holder = new Holder(page);
         holder.inventory = org.bukkit.Bukkit.createInventory(holder, 54, Component.text(title(page)));
         fill(holder.inventory, player, run, page);
@@ -549,6 +545,9 @@ final class CorePractice implements Listener {
         room.type = RoomType.BOSS;
         room.state = Room.State.IDLE;
         roster.prepare(room, id, awakened, strong);
+        // The room looks like that boss's own, so its entrance can be seen as in a run.
+        room.theme = roster.theme(room);
+        RoomBuilder.build(room, manager.random());
         player.closeInventory();
         // The boss rises in the middle: the player waits by the south wall, facing it, as from a doorway.
         Location wait = room.center().add(0, 0, BOSS_DISTANCE);
@@ -648,7 +647,10 @@ final class CorePractice implements Listener {
         room.type = RoomType.START;
         room.state = Room.State.IDLE;
         room.enteredTick = -1;
-        RoomBuilder.setLocked(room, false);
+        if (room.theme != null) {
+            room.theme = null;
+            RoomBuilder.build(room, manager.random());
+        }
     }
 
     /** The practice boss is down; the room stays as it is (the reward altar can be tried) but fights no more. */
