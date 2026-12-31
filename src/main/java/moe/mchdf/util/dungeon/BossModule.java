@@ -276,6 +276,11 @@ final class BossModule implements DungeonModule, Listener {
                     ? new Services.BossInRoom(pick.type().id, pick.awakened(), pick.strong()) : null;
         }
 
+        @Override
+        public @Nullable FloorTheme theme(Room room) {
+            return room.data.get(PICK) instanceof BossType.Pick pick ? FloorTheme.of(pick.type()) : null;
+        }
+
         private static @Nullable BossType byId(String id) {
             for (BossType type : BossType.values()) {
                 if (type.id.equals(id)) {
@@ -303,17 +308,23 @@ final class BossModule implements DungeonModule, Listener {
 
     private final class Handler implements RoomHandler {
 
+        /** Chosen before the floor is built, because the whole floor looks like its boss's home ({@link FloorTheme}). */
+        @Override
+        public void plan(DungeonRun run, Room room) {
+            room.data.put(PICK, pick(run));
+        }
+
         @Override
         public void fightStart(DungeonRun run, Room room, List<Player> players) {
             BossFight old = fights.remove(room);
             if (old != null) {
                 old.cleanup();
             }
-            // Chosen here and not when the floor is planned: the depth must be the floor's own by now.
             BossType.Pick pick;
             if (room.data.get(PICK) instanceof BossType.Pick chosen) {
                 pick = chosen;
             } else {
+                // Only if choosing failed when the floor was planned.
                 pick = pick(run);
                 room.data.put(PICK, pick);
             }

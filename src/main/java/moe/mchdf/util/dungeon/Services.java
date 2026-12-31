@@ -63,8 +63,11 @@ final class Services {
         /** The next fight started in this boss room is this boss, in this form. */
         void prepare(Room room, String id, boolean awakened, boolean strong);
 
-        /** The boss this room's fight is with, once the fight has started; null before or in other rooms. */
+        /** The boss waiting in this room or fighting there; null in other rooms. */
         @Nullable BossInRoom inRoom(Room room);
+
+        /** The look of the floor on which this room's boss waits, or null when the room has none. */
+        @Nullable FloorTheme theme(Room room);
     }
 
     /** A boss room's boss: its id and form. */

@@ -55,7 +55,7 @@ final class RelicTornMap extends RelicSkill {
     }
 
     private boolean open(@Nullable Room room) {
-        return room != null && room.visited && room.origin != null && !room.retired && !room.workshop;
+        return room != null && room.visited && room.origin != null && !room.retired;
     }
 
     private void go(@Nullable Room room) {
@@ -101,6 +101,6 @@ final class RelicTornMap extends RelicSkill {
                 return RoomBuilder.insideDoor(room, dir, INSIDE);
             }
         }
-        return room.arrival();
+        return room.center();
     }
 }

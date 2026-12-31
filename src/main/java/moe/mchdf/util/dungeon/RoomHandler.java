@@ -8,7 +8,7 @@ import java.util.List;
  * What stands and happens in the rooms of one {@link RoomType}. One handler per type, set in
  * {@link Services#handlers}: combat rooms belong to the mob module, the boss room to the boss module,
  * treasure, shop and secret rooms to theirs. The core builds the room's blocks (walls, floor, doors, the
- * admin's template) and drives the calls below.
+ * decoration of the floor's theme) and drives the calls below.
  *
  * Entities a handler spawns for a room go through {@link DungeonApi#track}, so the core removes them when
  * the floor is cleared. A handler may place blocks strictly inside the room's walls; the core wipes the
