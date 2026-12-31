@@ -18,9 +18,10 @@ import java.util.UUID;
 /**
  * 회오리 술사 (middle zone): a breeze that jumps about and shoots as breezes do, but never rises more than
  * four blocks above the floor. It fires three wind charges in a row and sends slow whirlwind pillars after
- * the players that throw them into the air. From 66%: three pillars and two small breezes. From 33%: it
- * pulls everyone toward the middle of the room and blows the middle up, so the players must run outward.
- * Awakened: the blast sends wind charges in eight directions.
+ * the players that push them away. From 66%: three pillars and two small breezes. From 33%: it pulls
+ * everyone toward the middle of the room and blows the middle up, so the players must run outward.
+ * Awakened: the blast sends wind charges in eight directions. None of its wind throws a player higher than a
+ * small hop ({@link #LIFT}; for the wind charges see {@link DungeonManager#onGust}).
  */
 final class BossGaleCaster extends BossFight {
 
@@ -33,16 +34,20 @@ final class BossGaleCaster extends BossFight {
     private static final double PILLAR_SPEED = 0.2;
     private static final double PILLAR_RADIUS = 1.2;
     private static final double PILLAR_DAMAGE = 0.5;
-    private static final double PILLAR_LIFT = 0.95;
+    private static final double PILLAR_PUSH = 0.6;
     private static final int VORTEX_TICKS = 24;
     private static final double VORTEX_RADIUS = 4.5;
     private static final double VORTEX_DAMAGE = 1.5;
+    private static final double VORTEX_PUSH = 1.0;
+    /** How far up the wind throws a player: a small hop. Any higher and they spend the fight in the air. */
+    private static final double LIFT = 0.3;
     /** The pull is a nudge every few ticks: a velocity sent every step would pin the players in place. */
     private static final double VORTEX_PULL = 0.12;
     private static final int VORTEX_PULL_EVERY = 8;
 
     private int pillars;
-    private final Map<UUID, Integer> lifted = new HashMap<>();
+    /** Per player: the fight's age from which a pillar may push them again. */
+    private final Map<UUID, Integer> pushed = new HashMap<>();
 
     BossGaleCaster(Spec spec) {
         super(spec);
@@ -90,7 +95,7 @@ final class BossGaleCaster extends BossFight {
                 .glow(BossPattern.BIG).sound(Sound.ENTITY_BREEZE_INHALE, 0.6f)
                 .onStart(() -> {
                     Location middle = center();
-                    strike(middle, VORTEX_RADIUS, telegraphLength(), VORTEX_DAMAGE, player -> knock(player, middle, 1.0, 0.5),
+                    strike(middle, VORTEX_RADIUS, telegraphLength(), VORTEX_DAMAGE, player -> knock(player, middle, VORTEX_PUSH, LIFT),
                             () -> explode(middle));
                 })
                 .onTelegraph(elapsed -> pull(center(), elapsed % VORTEX_PULL_EVERY == 0));
@@ -118,7 +123,7 @@ final class BossGaleCaster extends BossFight {
         world.playSound(body.getLocation(), Sound.ENTITY_BREEZE_SHOOT, 1.2f, 1f);
     }
 
-    /** A whirlwind that drifts after the nearest player and throws up whoever it touches. */
+    /** A whirlwind that drifts after the nearest player and pushes away whoever it touches. */
     private void pillar(Location start) {
         pillars++;
         Location at = start.clone();
@@ -146,10 +151,10 @@ final class BossGaleCaster extends BossFight {
             for (Player player : targets()) {
                 Location feet = player.getLocation();
                 if (flatDistance(feet, at) <= PILLAR_RADIUS && feet.getY() - at.getY() < 3
-                        && age >= lifted.getOrDefault(player.getUniqueId(), 0)) {
-                    lifted.put(player.getUniqueId(), age + 30);
+                        && age >= pushed.getOrDefault(player.getUniqueId(), 0)) {
+                    pushed.put(player.getUniqueId(), age + 30);
                     hurt(player, PILLAR_DAMAGE);
-                    player.setVelocity(player.getVelocity().setY(PILLAR_LIFT));
+                    knock(player, at, PILLAR_PUSH, LIFT);
                     world.playSound(feet, Sound.ENTITY_BREEZE_WIND_BURST, 1f, 1.2f);
                 }
             }

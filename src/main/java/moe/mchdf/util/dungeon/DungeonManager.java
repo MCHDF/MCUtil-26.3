@@ -3,6 +3,7 @@ package moe.mchdf.util.dungeon;
 import moe.mchdf.util.Maintenance;
 import com.destroystokyo.paper.event.player.PlayerStartSpectatingEntityEvent;
 import com.destroystokyo.paper.event.player.PlayerStopSpectatingEntityEvent;
+import io.papermc.paper.event.entity.EntityKnockbackEvent;
 import moe.mchdf.util.custom.CustomItem;
 import moe.mchdf.util.custom.Keys;
 import moe.mchdf.util.mod.ModLink;
@@ -283,6 +284,8 @@ public final class DungeonManager implements Listener, DungeonApi {
         world.setGameRule(GameRules.KEEP_INVENTORY, true);
         world.setGameRule(GameRules.IMMEDIATE_RESPAWN, true);
         world.setGameRule(GameRules.SPAWN_PHANTOMS, false);
+        // Players only; mobs still take it. Attacks that throw a player should hurt by themselves, not by the landing.
+        world.setGameRule(GameRules.FALL_DAMAGE, false);
         world.setTime(18000);
         world.setStorm(false);
         return world;
@@ -2228,6 +2231,19 @@ public final class DungeonManager implements Listener, DungeonApi {
                 event.getDamage() * state.stats.takenFactor());
         each("onHurt", module -> module.onHurt(hurt));
         event.setDamage(Math.max(0, hurt.damage));
+    }
+
+    /**
+     * A wind charge bursts at the feet and vanilla pushes from there towards the eyes, so that even a miss threw
+     * players up to the ceiling, again and again. Inside, a burst only shoves them along the floor. Wind charges
+     * are the only real explosions here: every other blast is the plugin's own.
+     */
+    @EventHandler(ignoreCancelled = true)
+    public void onGust(EntityKnockbackEvent event) {
+        if (event.getCause() == EntityKnockbackEvent.Cause.EXPLOSION && event.getEntity() instanceof Player player
+                && inRun(player)) {
+            event.setKnockback(event.getKnockback().setY(0));
+        }
     }
 
     /**
