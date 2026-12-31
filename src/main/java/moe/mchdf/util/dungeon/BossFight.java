@@ -1367,8 +1367,9 @@ abstract class BossFight {
     /**
      * Something of the fight that players break (a heart on a pillar, a ward): an unseen mob that never
      * moves, about {@code size / 2} blocks wide, standing in for whatever display the class puts there. It
-     * can't be hurt; every hit on it comes to {@link #onSummonDamaged}, where the class counts them. It is
-     * no summon (no cap), and goes with {@link #dismiss} or with the fight.
+     * can't be hurt; every hit on it comes to {@link #onSummonDamaged}, where the class counts them. It stays
+     * collidable, because arrows and tridents fly through whatever is not. It is no summon (no cap), and goes with
+     * {@link #dismiss} or with the fight.
      */
     final LivingEntity fixture(Location at, int size, String name) {
         Slime box = spawn(Slime.class, at, slime -> {
@@ -1377,7 +1378,6 @@ abstract class BossFight {
             slime.setGravity(false);
             slime.setSilent(true);
             slime.setInvisible(true);
-            slime.setCollidable(false);
             tag(slime, "boss_fixture:" + type.id, 0);
             slime.getPersistentDataContainer().set(DungeonKeys.NO_REWARD, PersistentDataType.BOOLEAN, true);
             slime.customName(Component.text(name, NamedTextColor.RED));
