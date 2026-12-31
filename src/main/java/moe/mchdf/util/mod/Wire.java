@@ -36,8 +36,11 @@ public final class Wire {
 
 	// ---- both ways: getting to know each other ------------------------------------------------------------
 
-	/** Mod → plugin: this player has the mod. */
-	public record Hello(int version, String mod) implements Message {
+	/**
+	 * Mod → plugin: this player has the mod. {@code draws} are the ids of the bosses it can draw the whole fight of, null from
+	 * a mod that is older than the first of them: such a boss is not to be met unless everybody's mod can draw it.
+	 */
+	public record Hello(int version, String mod, List<String> draws) implements Message {
 	}
 
 	/** Plugin → mod: the plugin speaks this too. With another version neither side uses the rest. */
@@ -142,6 +145,23 @@ public final class Wire {
 	 */
 	public record Entrance(String id, boolean awakened, List<Integer> bodies, double age, double seconds, double x, double y, double z,
 			int towardX, int towardZ, int roomX, int roomY, int roomZ, int size, int height) implements Message {
+	}
+
+	/**
+	 * State: what a boss is doing whose whole fight the mod draws ({@link Hello}); {@code id} is null when there is none.
+	 * {@code act} is the name of it, {@code count} another number every time one begins, and {@code age} seconds of it have
+	 * already passed; the same {@code count} once more only sets the mod's clock right. {@code n} are its numbers, as
+	 * docs/queen.md in the mod's repository describes them.
+	 */
+	public record BossAct(String id, String act, int count, double age, List<Double> n) implements Message {
+	}
+
+	/**
+	 * Plugin → mod: something single that happens in such a fight. {@code act} is what, {@code n} its numbers and
+	 * {@code who} the entity id of the player it is about, or -1, all as docs/queen.md describes them. It happened
+	 * {@code age} seconds ago: whoever comes in later is told what still goes on.
+	 */
+	public record BossFx(String id, String act, double age, List<Double> n, int who) implements Message {
 	}
 
 	// ---- equipment window ---------------------------------------------------------------------------------
