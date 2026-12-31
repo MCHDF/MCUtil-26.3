@@ -555,6 +555,7 @@ final class CorePractice implements Listener {
         wait.setYaw(180);
         wait.setPitch(0);
         player.teleport(wait);
+        room.enteredBy = Dir.SOUTH;
         manager.info(player, "연습: " + roster.name(id) + (strong && awakened ? "(강한 각성)" : awakened ? "(각성)" : strong ? "(강한 기운)" : "")
                 + "을(를) 불러요. D" + run.depth + " · " + run.run + "회차 · " + run.partySize + "명 기준이에요.");
     }

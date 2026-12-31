@@ -10,19 +10,19 @@ import java.util.function.Function;
  * from the rows' zones.
  */
 enum BossType {
-    BOG_ARCHER("bog_archer", "늪의 사수", Depth.Zone.SHALLOW, 170, BossBogArcher::new),
-    SAND_KING("sand_king", "모래 무덤 왕", Depth.Zone.SHALLOW, 200, BossSandKing::new),
-    SLIME_LORD("slime_lord", "끈적 군주", Depth.Zone.SHALLOW, 210, BossSlimeLord::new),
-    GALE_CASTER("gale_caster", "회오리 술사", Depth.Zone.MIDDLE, 280, BossGaleCaster::new),
-    SWAMP_WITCH("swamp_witch", "늪지 마녀", Depth.Zone.MIDDLE, 260, BossSwampWitch::new),
-    FROST_HUNTER("frost_hunter", "서리 사냥꾼", Depth.Zone.MIDDLE, 300, BossFrostHunter::new),
-    RAID_CHIEF("raid_chief", "약탈단 두목", Depth.Zone.DEEP, 480, BossRaidChief::new),
-    FANG_PRIEST("fang_priest", "송곳니 대사제", Depth.Zone.DEEP, 420, BossFangPriest::new),
-    BASTION_CHAMPION("bastion_champion", "성채 투사", Depth.Zone.DEEP, 480, BossBastionChampion::new),
-    FLAME_WATCHER("flame_watcher", "화염 감시자", Depth.Zone.DEEP, 400, BossFlameWatcher::new),
-    BLACK_KNIGHT("black_knight", "검은 성의 기사", Depth.Zone.ABYSS, 650, BossBlackKnight::new),
-    PALE_TREE("pale_tree", "창백한 고목", Depth.Zone.ABYSS, 600, BossPaleTree::new),
-    DEEP_WARDEN("deep_warden", "심연의 파수꾼", Depth.Zone.ABYSS, 800, BossDeepWarden::new);
+    BOG_ARCHER("bog_archer", "늪의 사수", Depth.Zone.SHALLOW, 170, 6.8, BossBogArcher::new),
+    SAND_KING("sand_king", "모래 무덤 왕", Depth.Zone.SHALLOW, 200, 7.3, BossSandKing::new),
+    SLIME_LORD("slime_lord", "끈적 군주", Depth.Zone.SHALLOW, 210, 6.5, BossSlimeLord::new),
+    GALE_CASTER("gale_caster", "회오리 술사", Depth.Zone.MIDDLE, 280, 6.5, BossGaleCaster::new),
+    SWAMP_WITCH("swamp_witch", "늪지 마녀", Depth.Zone.MIDDLE, 260, 7.2, BossSwampWitch::new),
+    FROST_HUNTER("frost_hunter", "서리 사냥꾼", Depth.Zone.MIDDLE, 300, 7.3, BossFrostHunter::new),
+    RAID_CHIEF("raid_chief", "약탈단 두목", Depth.Zone.DEEP, 480, 7.1, BossRaidChief::new),
+    FANG_PRIEST("fang_priest", "송곳니 대사제", Depth.Zone.DEEP, 420, 7.2, BossFangPriest::new),
+    BASTION_CHAMPION("bastion_champion", "성채 투사", Depth.Zone.DEEP, 480, 6.9, BossBastionChampion::new),
+    FLAME_WATCHER("flame_watcher", "화염 감시자", Depth.Zone.DEEP, 400, 6.8, BossFlameWatcher::new),
+    BLACK_KNIGHT("black_knight", "검은 성의 기사", Depth.Zone.ABYSS, 650, 7.4, BossBlackKnight::new),
+    PALE_TREE("pale_tree", "창백한 고목", Depth.Zone.ABYSS, 600, 6.8, BossPaleTree::new),
+    DEEP_WARDEN("deep_warden", "심연의 파수꾼", Depth.Zone.ABYSS, 800, 8, BossDeepWarden::new);
 
     /** Which boss a boss room got, and in which form. */
     record Pick(BossType type, boolean awakened, boolean strong) {
@@ -34,13 +34,16 @@ enum BossType {
     final Depth.Zone zone;
     /** Health in its home zone, before floor, depth, run and party factors. */
     final double health;
+    /** How many seconds its appearance takes in the MCUtil mod (docs/entrances.md there). */
+    final double entrance;
     final Function<BossFight.Spec, BossFight> factory;
 
-    BossType(String id, String name, Depth.Zone zone, double health, Function<BossFight.Spec, BossFight> factory) {
+    BossType(String id, String name, Depth.Zone zone, double health, double entrance, Function<BossFight.Spec, BossFight> factory) {
         this.id = id;
         this.name = name;
         this.zone = zone;
         this.health = health;
+        this.entrance = entrance;
         this.factory = factory;
     }
 

@@ -16,6 +16,8 @@ final class ModBoss {
     private static final Wire.Boss NONE = new Wire.Boss(null, null, null, 0, 0, 0, 0, List.of(), false, false, false,
             -1, -1, 0, List.of(), false);
 
+    private static final Wire.Entrance GONE = new Wire.Entrance(null, false, List.of(), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+
     private ModBoss() {
     }
 
@@ -23,6 +25,10 @@ final class ModBoss {
     static void show(Player player, @Nullable BossFight fight) {
         if (!ModLink.has(player)) {
             return;
+        }
+        // Before the bar, which waits for the end of the entrance. That time passes is no news.
+        if (BossFight.seesEntrances(player)) {
+            ModLink.state(player, fight == null ? GONE : fight.entrance(true), fight == null ? GONE : fight.entrance(false));
         }
         Wire.Boss boss = fight == null ? NONE : fight.wire();
         ModLink.state(player, boss, boss.stunned() > 0 ? withoutTime(boss) : boss);

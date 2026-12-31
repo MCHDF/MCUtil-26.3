@@ -61,6 +61,8 @@ final class Room {
     int lastSecretHitTick;
     /** Boss room: server tick at which the first player walked in, or -1 while nobody is inside. */
     int enteredTick = -1;
+    /** The side the party came in through last, or null as long as nobody has. */
+    @Nullable Dir enteredBy;
     /** Server tick at which the room's fight was won. */
     int clearedTick;
     /** The room's handler has been told it is going away and its entities are gone. */
@@ -104,6 +106,22 @@ final class Room {
     Location arrival() {
         Location marked = marked(RoomSpot.PLAYER);
         return marked == null ? center() : facingMiddle(marked);
+    }
+
+    /** The side whose open doorway is nearest to the location, or null if the room has none. */
+    @Nullable Dir nearestDoor(Location at) {
+        Dir nearest = null;
+        double least = Double.MAX_VALUE;
+        for (Dir dir : doors) {
+            if (!hidden.contains(dir)) {
+                double far = RoomBuilder.doorCenter(this, dir).distanceSquared(at);
+                if (far < least) {
+                    least = far;
+                    nearest = dir;
+                }
+            }
+        }
+        return nearest;
     }
 
     /** Turns the location to look at the middle of the room (level). */
