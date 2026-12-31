@@ -1743,6 +1743,8 @@ abstract class BossFight {
                 if (age >= introTicks) {
                     state = State.IDLE;
                     bodies.forEach(mob -> mob.setCollidable(true));
+                    // It stood still on purpose: only from now on does that mean it is stuck.
+                    anchorAge = age;
                     nextPatternAt = age + 30;
                     freeze(false);
                     startPhaseTraits();
