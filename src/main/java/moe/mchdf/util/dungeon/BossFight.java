@@ -93,6 +93,12 @@ import java.util.function.IntPredicate;
  * moves itself because its vanilla AI must stay off: {@link #puppet} and {@link #walk}. Something players
  * break (a heart, a ward): {@link #fixture}, hit through {@link #onSummonDamaged}; a weak point that ends the
  * phase when it breaks: {@link #breakPhase}. Evoker fangs that only show the bite: {@link #fangs}.
+ *
+ * <h2>A fight without patterns</h2>
+ * A boss whose fight the MCUtil mod draws ({@link BossType#drawn}, {@link BossVoidQueen}) goes by a clock of its
+ * own: it overrides {@link #tick}, {@link #damage}, {@link #invulnerable}, {@link #hurtFeedback} and {@link #watch},
+ * says more than the bar does with {@link #tell}, and ends the fight with {@link #finish}. What only the mod shows
+ * is struck through {@link #onSwing} and through a {@link #ghost}.
  */
 abstract class BossFight {
 
@@ -212,11 +218,13 @@ abstract class BossFight {
     /** How long the boss stands there and cannot be hurt before the fight: as long as its entrance if somebody sees one. */
     private int introTicks = INTRO_TICKS;
     /** The side the party came in through; the boss faces it. */
-    private Dir toward = Dir.SOUTH;
+    Dir toward = Dir.SOUTH;
     /** Where the boss stands during the intro. */
     private Location stage;
     /** Ticks since the fight began. */
     int age;
+    /** How often {@link #tick} was called. */
+    private int ticks;
     private int stateStart;
     private int stateEnd;
     private BossPattern current;
@@ -245,7 +253,8 @@ abstract class BossFight {
     private int anchorAge;
     private boolean finished;
     private boolean cleaned;
-    private @Nullable Player killer;
+    /** Who struck the last blow. */
+    @Nullable Player killer;
 
     /**
      * The body's vanilla AI stays off for the whole fight (a warden, whose own mind would dig it away): the
@@ -295,7 +304,8 @@ abstract class BossFight {
                 * Math.pow(BossZone.HEALTH_PER_FLOOR, healthFloor - 1)
                 * BossZone.depthHealth(depth) * BossZone.runHealth(run.run) * BossZone.partyHealth(run.partySize);
         this.health = maxHealth;
-        this.baseAttack = BossZone.attack(here) * Math.pow(BossZone.ATTACK_PER_FLOOR, Depth.floorInZone(depth) - 1)
+        this.baseAttack = BossZone.attack(here) * type.attack / BossZone.attack(type.zone)
+                * Math.pow(BossZone.ATTACK_PER_FLOOR, Depth.floorInZone(depth) - 1)
                 * BossZone.runAttack(run.run) * BossZone.partyAttack(run.partySize);
         this.scaledParty = run.partySize;
         this.telegraph = BossZone.telegraph(here);
@@ -311,7 +321,7 @@ abstract class BossFight {
         }
         this.bounds = home;
         this.phases = home.length + 1;
-        this.traits = BossTrait.roll(random, run.run);
+        this.traits = type.drawn ? Set.of() : BossTrait.roll(random, run.run);
     }
 
     // ---- what a boss implements ---------------------------------------------------------
@@ -352,6 +362,17 @@ abstract class BossFight {
      * null. Cancel or change the event (for a fixture it is cancelled afterwards whatever happens here).
      */
     void onSummonDamaged(LivingEntity summon, @Nullable Player attacker, EntityDamageEvent event) {
+    }
+
+    /** A fighter swung a weapon at whatever is before them: for what {@link #damage} never hears of. */
+    void onSwing(Player player) {
+    }
+
+    /**
+     * Tells the player's mod more about the fight than its bar and its entrance, each time after those two were
+     * looked at. {@code fresh} means that the mod has only just learned of the fight and knows nothing of it yet.
+     */
+    void tell(Player player, boolean fresh) {
     }
 
     /**
@@ -1371,22 +1392,47 @@ abstract class BossFight {
      * no summon (no cap), and goes with {@link #dismiss} or with the fight.
      */
     final LivingEntity fixture(Location at, int size, String name) {
-        Slime box = spawn(Slime.class, at, slime -> {
-            slime.setSize(size);
-            slime.setAI(false);
-            slime.setGravity(false);
-            slime.setSilent(true);
-            slime.setInvisible(true);
-            slime.setCollidable(false);
+        return fixture(at, size, slime -> {
             tag(slime, "boss_fixture:" + type.id, 0);
             slime.getPersistentDataContainer().set(DungeonKeys.NO_REWARD, PersistentDataType.BOOLEAN, true);
             slime.customName(Component.text(name, NamedTextColor.RED));
             slime.setCustomNameVisible(false);
         });
+    }
+
+    /**
+     * A {@link #fixture} no client is ever told of ({@link BossModule#onTrack}), for something that only the mod draws.
+     * Arrows, tridents and the cannon find it, because the server flies them. A swing does not and has to be looked at in
+     * {@link #onSwing}, and to relics, power-ups and allies it is not there at all.
+     */
+    final LivingEntity ghost(Location at, int size) {
+        return fixture(at, size, slime -> {
+            slime.getPersistentDataContainer().set(DungeonKeys.GHOST, PersistentDataType.BOOLEAN, true);
+            slime.getPersistentDataContainer().set(BossModule.DAMAGE, PersistentDataType.DOUBLE, 0.0);
+        });
+    }
+
+    private LivingEntity fixture(Location at, int size, Consumer<Slime> setup) {
+        Slime box = spawn(Slime.class, at, slime -> {
+            shapeless(slime, size);
+            setup.accept(slime);
+        });
         fixtures.add(box);
         module.owned.put(box.getUniqueId(), this);
         api.track(room, box);
         return box;
+    }
+
+    /**
+     * Makes the slime something that is only there to be hit: unseen, unheard, and it never moves by itself. It stays
+     * collidable, because arrows and tridents fly through whatever is not.
+     */
+    static void shapeless(Slime slime, int size) {
+        slime.setSize(size);
+        slime.setAI(false);
+        slime.setGravity(false);
+        slime.setSilent(true);
+        slime.setInvisible(true);
     }
 
     final boolean isFixture(LivingEntity mob) {
@@ -1398,6 +1444,11 @@ abstract class BossFight {
         if (summon.isValid()) {
             world.spawnParticle(Particle.POOF, summon.getLocation().add(0, 0.6, 0), 12, 0.3, 0.4, 0.3, 0.02);
         }
+        withdraw(summon);
+    }
+
+    /** Removes a summon or a fixture as if it had never been there. */
+    final void withdraw(LivingEntity summon) {
         if (summon.isGlowing()) {
             BossFx.glow(api.players(run), summon, null);
         }
@@ -1465,6 +1516,14 @@ abstract class BossFight {
         block.setType(material, false);
     }
 
+    /** Puts a block of {@link #tempBlock} back before its time. */
+    final void restore(Block block) {
+        TempBlock changed = tempBlocks.remove(block);
+        if (changed != null) {
+            block.setBlockData(changed.original, false);
+        }
+    }
+
     /** Heals the pool, never above max health. */
     final void heal(double amount) {
         if (state != State.DYING && state != State.DONE) {
@@ -1475,7 +1534,7 @@ abstract class BossFight {
 
     // ---- taking damage ------------------------------------------------------------------
 
-    final boolean invulnerable() {
+    boolean invulnerable() {
         return state == State.INTRO || state == State.PHASE_CHANGE;
     }
 
@@ -1485,7 +1544,7 @@ abstract class BossFight {
      *
      * @return true when this hit kills the boss (the caller lets the event through so the body dies of it)
      */
-    final boolean damage(Player attacker, LivingEntity hit, double amount, boolean melee) {
+    boolean damage(Player attacker, LivingEntity hit, double amount, boolean melee) {
         if (state == State.DYING || state == State.DONE) {
             return false;
         }
@@ -1591,7 +1650,7 @@ abstract class BossFight {
     }
 
     /** The feel of a hit that was taken out of the event: the hurt flash and the mob's own hurt sound. */
-    final void hurtFeedback(LivingEntity hit) {
+    void hurtFeedback(LivingEntity hit) {
         hit.playHurtAnimation(0);
         if (age - lastHurtSound >= 4) {
             lastHurtSound = age;
@@ -1705,8 +1764,15 @@ abstract class BossFight {
 
     // ---- the state machine --------------------------------------------------------------
 
-    /** One step of the fight's own timer, every {@link #STEP} ticks. */
-    final void step() {
+    /** Called by the module in every tick. */
+    void tick() {
+        if (++ticks % STEP == 0) {
+            step();
+        }
+    }
+
+    /** One step of a fight of patterns, every {@link #STEP} ticks. */
+    private void step() {
         if (state == State.DONE) {
             return;
         }
@@ -1975,9 +2041,14 @@ abstract class BossFight {
             room.entities.remove(prop);
             return true;
         });
-        if (state == State.INTRO || state == State.DYING || body == null || !body.isValid()) {
-            return false;
+        if (state != State.INTRO && state != State.DYING && body != null && body.isValid()) {
+            watch();
         }
+        return false;
+    }
+
+    /** Every 10 ticks while the boss fights: the enrage, and the rules for a body that is stuck or out of the room. */
+    void watch() {
         if (!enraged && age >= enrageAt) {
             enraged = true;
             actionBar("보스가 광폭해졌어요!", NamedTextColor.RED);
@@ -1991,7 +2062,7 @@ abstract class BossFight {
         if (!room.contains(at)) {
             cancelMotion();
             teleportBody(center());
-            return false;
+            return;
         }
         if (holdsStill() || anchor == null || anchor.getWorld() != world
                 || anchor.distanceSquared(at) > STUCK_DISTANCE * STUCK_DISTANCE) {
@@ -2005,7 +2076,6 @@ abstract class BossFight {
                 teleportBody(to);
             }
         }
-        return false;
     }
 
     private void cancelMotion() {
@@ -2080,7 +2150,8 @@ abstract class BossFight {
         return name;
     }
 
-    private void updateBar() {
+    /** Shows everybody how the fight stands now; a player with the mod is only sent what has changed. */
+    final void updateBar() {
         if (bar == null) {
             return;
         }
@@ -2093,6 +2164,16 @@ abstract class BossFight {
         for (Player player : viewers) {
             ModBoss.show(player, this);
         }
+    }
+
+    /** How far the 그로기 gauge is full, 0 to 1. The awakened phase has no 그로기, and its bar no gauge. */
+    double gauge() {
+        return staggerNeed > 0 ? Math.clamp(stagger / staggerNeed, 0, 1) : 0;
+    }
+
+    /** For how many more seconds the boss is in 그로기, 0 when it is not. */
+    double helpless() {
+        return groggy ? Math.max(0, stateEnd - age) / 20.0 : 0;
     }
 
     /** Whether the player is shown this fight's bar. */
@@ -2108,11 +2189,9 @@ abstract class BossFight {
             case DYING, DONE -> "DYING";
             default -> "FIGHT";
         };
-        // The awakened phase has no 그로기, so no gauge either.
-        double gauge = awakened && lastPhase() ? -1 : staggerNeed > 0 ? Math.clamp(stagger / staggerNeed, 0, 1) : 0;
         return new Wire.Boss(type.id, type.name, now, health, maxHealth, phase, phases,
                 Arrays.stream(bounds).boxed().toList(), strong, awakened, enraged,
-                has(BossTrait.SHIELD) ? shield / maxHealth : -1, gauge, groggy ? Math.max(0, stateEnd - age) / 20.0 : 0,
+                has(BossTrait.SHIELD) ? shield / maxHealth : -1, awakened && lastPhase() ? -1 : gauge(), helpless(),
                 traits.stream().map(trait -> trait.label).toList(), bar.hasFlag(BossBar.Flag.DARKEN_SCREEN));
     }
 
@@ -2124,7 +2203,7 @@ abstract class BossFight {
     }
 
     /** The boss is dead: summons vanish, silver bursts out, the party is healed and the reward altar appears. */
-    private void finish(Location at) {
+    final void finish(Location at) {
         if (finished) {
             return;
         }

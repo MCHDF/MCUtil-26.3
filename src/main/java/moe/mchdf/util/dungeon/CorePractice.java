@@ -266,7 +266,9 @@ final class CorePractice implements Listener {
         for (int i = 0; i < Math.min(45, ids.size()); i++) {
             String id = ids.get(i);
             String zone = roster.zone(id);
-            inventory.setItem(i, icon(bossIcon(zone), roster.name(id), NamedTextColor.RED, zone + " 보스",
+            inventory.setItem(i, roster.oneForm(id)
+                    ? icon(bossIcon(zone), roster.name(id), NamedTextColor.RED, zone + " 보스", "클릭: 부르기", "언제나 각성한 모습으로 나타나요")
+                    : icon(bossIcon(zone), roster.name(id), NamedTextColor.RED, zone + " 보스",
                     "좌클릭: 기본 · 우클릭: 각성", "Shift+좌클릭: 강한 기운(다음 구간 체력)",
                     "Shift+우클릭: 강한 기운 + 각성"));
         }
@@ -539,8 +541,13 @@ final class CorePractice implements Listener {
             return;
         }
         String id = roster.ids().get(slot);
-        boolean strong = click.isShiftClick();
-        boolean awakened = click.isRightClick();
+        String refusal = roster.refusal(player, id);
+        if (refusal != null) {
+            manager.error(player, refusal);
+            return;
+        }
+        boolean strong = !roster.oneForm(id) && click.isShiftClick();
+        boolean awakened = roster.oneForm(id) || click.isRightClick();
         clear(run, room);
         room.type = RoomType.BOSS;
         room.state = Room.State.IDLE;
