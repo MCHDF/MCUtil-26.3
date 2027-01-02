@@ -31,8 +31,13 @@ final class DungeonKeys {
      */
     static final NamespacedKey RESONANCE = new NamespacedKey("mcutil", "dungeon_resonance");
     /**
+     * On the unseen arrow a dagger hits through (see {@link WeaponDaggers}): "throw" when it was thrown, "back" when it
+     * is the first to hit the mob on the way back, "again" for what hits it after that. A string.
+     */
+    static final NamespacedKey DAGGER = new NamespacedKey("mcutil", "dungeon_dagger");
+    /**
      * On a body that stands for something only the MCUtil mod draws ({@link BossFight#ghost}): no mob to anything in
-     * the dungeon and unknown to every client, but players' projectiles and the resonance cannon hit it. A boolean.
+     * the dungeon and unknown to every client, but tridents, daggers and the resonance cannon hit it. A boolean.
      */
     static final NamespacedKey GHOST = new NamespacedKey("mcutil", "dungeon_ghost");
 

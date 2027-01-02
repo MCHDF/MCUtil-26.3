@@ -9,6 +9,7 @@ import org.bukkit.NamespacedKey;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeModifier;
 import org.bukkit.enchantments.Enchantment;
+import org.bukkit.entity.Player;
 import org.bukkit.inventory.EquipmentSlotGroup;
 import org.bukkit.inventory.ItemFlag;
 import org.bukkit.inventory.ItemStack;
@@ -49,6 +50,7 @@ final class WeaponSpec implements Services.WeaponOffer {
     static final int MAX_TIER = 6;
     /** What the bonus of every melee weapon is called. */
     static final String STANCE = "근접 태세";
+    private static final String ONCE_BACK = "연쇄 번개와 넉백은 비도가 돌아올 때 적마다 한 번만 일어나요";
 
     /**
      * Chance in percent of tier 2, 3, 4, "tier 4 with two traits", 5 and 6. The first run goes by depth zone and
@@ -197,7 +199,7 @@ final class WeaponSpec implements Services.WeaponOffer {
         return base == 0 ? 0 : Depth.price(base, depth);
     }
 
-    /** "명장의 도끼 · 출혈", "전승의 활 · 관통 II". */
+    /** "명장의 도끼 · 출혈", "전승의 비도 · 관통 II". */
     @Override
     public String name() {
         StringBuilder name = new StringBuilder(title());
@@ -228,11 +230,17 @@ final class WeaponSpec implements Services.WeaponOffer {
             lore.add(line("우클릭으로 모았다가 떼면 일직선 음파를 쏴요. 경로의 적을 모두 뚫어요.", NamedTextColor.GRAY));
             lore.add(line("잔향: " + echo(), NamedTextColor.LIGHT_PURPLE));
         }
+        if (family == WeaponFamily.DAGGER) {
+            lore.add(line("우클릭을 누르고 있으면 여섯 자루를 한 자루씩 던져요.", NamedTextColor.GRAY));
+            lore.add(line("귀환: " + comeBack(), NamedTextColor.LIGHT_PURPLE));
+        }
         for (WeaponTrait trait : traits) {
             lore.add(line(trait.describe(strength()), NamedTextColor.AQUA));
         }
-        lore.add(line(family.usesArrows() ? "내구도가 닳지 않고 화살이 줄지 않아요." : "내구도가 닳지 않아요.",
-                NamedTextColor.DARK_GRAY));
+        if (family == WeaponFamily.DAGGER && traits.stream().anyMatch(WeaponDaggers::onlyComingBack)) {
+            lore.add(line(ONCE_BACK, NamedTextColor.GRAY));
+        }
+        lore.add(line("내구도가 닳지 않아요.", NamedTextColor.DARK_GRAY));
         return lore;
     }
 
@@ -241,7 +249,9 @@ final class WeaponSpec implements Services.WeaponOffer {
             case SWORD, AXE -> "피해 " + number(power()) + " · 공격 속도 " + number(family.attackSpeed);
             case TRIDENT -> "근접 " + number(power()) + " · 던지기 ×" + number(rangedFactor()) + " · 공격 속도 "
                     + number(family.attackSpeed) + " · 충성 III";
-            case BOW -> "화살 피해 ×" + number(rangedFactor()) + " (약 " + number(power()) + ")";
+            case DAGGER -> "한 자루 피해 " + PowerType.number(power() * WeaponDaggers.THROWN) + " · 돌아올 때 "
+                    + PowerType.number(power() * WeaponDaggers.BACK) + " · " + number(WeaponDaggers.THROW_TICKS / 20.0)
+                    + "초마다 · 사거리 " + number(WeaponDaggers.RANGE);
             case RESONANCE -> "음파 피해 " + number(power()) + " · 충전 " + number(family.chargeTicks(tier) / 20.0)
                     + "초 · 사거리 " + number(WeaponResonance.BASE_RANGE);
         };
@@ -258,9 +268,15 @@ final class WeaponSpec implements Services.WeaponOffer {
                 + Math.round(WeaponResonance.ECHO_FRACTION * 100) + "% 음파가 한 번 더";
     }
 
+    private static String comeBack() {
+        return "좌클릭하면 모두 돌아오며 박힌 적과 길에 있는 적을 한 번 더 베어요";
+    }
+
     /** This weapon in the equipment window: the traits first, then what the family brings along. */
-    Wire.GearPiece gear() {
-        String line = "피해 " + number(power());
+    Wire.GearPiece gear(Player player) {
+        // One dagger's whole way, there and back.
+        String line = "피해 " + (family == WeaponFamily.DAGGER
+                ? PowerType.number(power() * (WeaponDaggers.THROWN + WeaponDaggers.BACK)) : number(power()));
         if (!traits.isEmpty()) {
             line += " · " + String.join("·", traits.stream().map(trait -> trait.label).toList()) + " " + WeaponTrait.roman(strength());
         }
@@ -275,13 +291,20 @@ final class WeaponSpec implements Services.WeaponOffer {
         if (family == WeaponFamily.RESONANCE) {
             notes.add(GearSheet.note("VIOLET", "잔향", echo()));
         }
+        if (family == WeaponFamily.DAGGER) {
+            notes.add(GearSheet.note("VIOLET", "귀환", comeBack()));
+            if (traits.stream().anyMatch(WeaponDaggers::onlyComingBack)) {
+                notes.add(GearSheet.note(ONCE_BACK));
+            }
+        }
         if (family.ranged()) {
             notes.add(GearSheet.note(numbers()));
         }
         if (tier < TRAIT_TIER) {
             notes.add(GearSheet.note("SOFT", "특성", TRAIT_TIER + "단계 무기부터 붙어요"));
         }
-        return new Wire.GearPiece("WEAPON", family.material(tier).getKey().getKey(), title(), null, tier, MAX_TIER,
+        String icon = family == WeaponFamily.DAGGER ? WeaponDaggers.icon(player) : family.material(tier).getKey().getKey();
+        return new Wire.GearPiece("WEAPON", icon, title(), null, tier, MAX_TIER,
                 line, notes);
     }
 
@@ -310,6 +333,8 @@ final class WeaponSpec implements Services.WeaponOffer {
         });
         if (family == WeaponFamily.RESONANCE) {
             WeaponResonance.makeChargeable(item);
+        } else if (family == WeaponFamily.DAGGER) {
+            WeaponDaggers.sharpen(item);
         }
         return item;
     }

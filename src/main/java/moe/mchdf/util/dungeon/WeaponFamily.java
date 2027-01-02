@@ -1,5 +1,6 @@
 package moe.mchdf.util.dungeon;
 
+import moe.mchdf.util.mod.Wire;
 import org.bukkit.Material;
 import org.jetbrains.annotations.Nullable;
 
@@ -7,9 +8,9 @@ import java.util.List;
 
 /**
  * The five weapon families and their numbers per tier (index 0 is tier 1 낡은, 5 is tier 6 태초의). Damage is in
- * half hearts. Melee families get their damage and attack speed as attribute modifiers on the item; bows
- * multiply what their arrow deals, a thrown trident multiplies the vanilla 8, and the resonance cannon's
- * sound wave deals the table's number to everything on its line ({@link WeaponResonance}).
+ * half hearts. Melee families get their damage and attack speed as attribute modifiers on the item; a thrown
+ * trident multiplies the vanilla 8, the resonance cannon's sound wave deals the table's number to everything on
+ * its line ({@link WeaponResonance}), and each of the six daggers deals a share of it ({@link WeaponDaggers}).
  */
 enum WeaponFamily {
     SWORD("sword", "검",
@@ -24,9 +25,10 @@ enum WeaponFamily {
             new Material[]{Material.TRIDENT, Material.TRIDENT, Material.TRIDENT, Material.TRIDENT, Material.TRIDENT,
                     Material.TRIDENT},
             new double[]{9, 11, 13, 16.5, 20, 24}, 1.1, new double[]{1.1, 1.4, 1.65, 2.05, 2.4, 3.0}),
-    BOW("bow", "활",
-            new Material[]{Material.BOW, Material.BOW, Material.BOW, Material.BOW, Material.BOW, Material.BOW},
-            new double[]{6.5, 9, 11, 13, 16, 19}, 0, new double[]{1.1, 1.45, 1.75, 2.2, 2.65, 3.2}),
+    DAGGER(Wire.DAGGER, "비도",
+            new Material[]{Material.FLINT, Material.FLINT, Material.FLINT, Material.FLINT, Material.FLINT,
+                    Material.FLINT},
+            new double[]{6.5, 9, 11, 13, 16, 19}, 0, new double[]{1.0, 1.0, 1.0, 1.0, 1.0, 1.0}),
     RESONANCE("resonance", "공명포",
             new Material[]{Material.ECHO_SHARD, Material.ECHO_SHARD, Material.ECHO_SHARD, Material.ECHO_SHARD,
                     Material.ECHO_SHARD, Material.ECHO_SHARD},
@@ -42,7 +44,7 @@ enum WeaponFamily {
     final String id;
     final String label;
     private final Material[] materials;
-    /** Damage of one hit: the melee attribute, or about what a full shot deals. */
+    /** Damage of one hit: the melee attribute, or what the shares of a ranged weapon's hits are counted from. */
     private final double[] power;
     /** Attacks per second of a melee family; 0 for the ranged ones, which keep the vanilla value. */
     final double attackSpeed;
@@ -77,14 +79,9 @@ enum WeaponFamily {
         return attackSpeed > 0;
     }
 
-    /** Bows, tridents and the resonance cannon hit from afar. */
+    /** Daggers, tridents and the resonance cannon hit from afar. */
     boolean ranged() {
         return rangedFactor != null;
-    }
-
-    /** Bows need the one arrow in the locked slot. */
-    boolean usesArrows() {
-        return this == BOW;
     }
 
     /** The resonance cannon goes through everything on its line, so a piercing trait means nothing to it. */
@@ -107,6 +104,6 @@ enum WeaponFamily {
     }
 
     static List<String> ids() {
-        return List.of(SWORD.id, AXE.id, BOW.id, RESONANCE.id, TRIDENT.id);
+        return List.of(SWORD.id, AXE.id, DAGGER.id, RESONANCE.id, TRIDENT.id);
     }
 }

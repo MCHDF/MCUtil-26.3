@@ -196,6 +196,12 @@ final class Services {
 
         /** Takes every power-up from the player and undoes what they changed. */
         void clear(Player player);
+
+        /**
+         * So many daggers a player has called back are all there again: 칼바람 may make them circle the player.
+         * Returns for how many ticks they do, 0 when they just go to their places.
+         */
+        int daggersBack(Player player, int count);
     }
 
     // ---- consumables --------------------------------------------------------------------
@@ -287,7 +293,7 @@ final class Services {
         /** The weapon as it will sit in hotbar slot 1 (name, lore, attributes). */
         ItemStack item();
 
-        /** "sword", "axe", "bow", "resonance" or "trident". */
+        /** "sword", "axe", "dagger", "resonance" or "trident". */
         String family();
 
         /** 1 낡은, 2 벼린, 3 명장의, 4 전승의. */
@@ -300,7 +306,7 @@ final class Services {
     }
 
     interface Weapons {
-        /** Entry: a random family at tier 1 into hotbar slot 1 (with the arrow a bow needs to fire). */
+        /** Entry: a random family at tier 1 into hotbar slot 1. */
         void giveStarting(Player player);
 
         /** Puts the player's current weapon back into slot 1 if it is missing (a trident that never returned). */

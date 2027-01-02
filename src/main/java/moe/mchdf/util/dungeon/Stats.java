@@ -52,6 +52,10 @@ final class Stats {
         OVERCHARGE(false),
         /** Blocks added to the resonance cannon's range; see {@link WeaponResonance#range(double)} for the cap. */
         RESONANCE_RANGE(false),
+        /** Chance that a thrown dagger takes another one along (0.25 = 25%). */
+        MULTI_SHOT(false),
+        /** Added damage of daggers called back, for each one that sticks in the mob (0.03 = +3%). */
+        DEEP_STAB(false),
         /** Raises the cap on {@link #DAMAGE} (0.3 = +30 percentage points over {@link #DAMAGE_CAP}). */
         DAMAGE_CAP_BONUS(false);
 

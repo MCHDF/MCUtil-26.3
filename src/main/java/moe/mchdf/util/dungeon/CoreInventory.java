@@ -12,7 +12,6 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityPickupItemEvent;
-import org.bukkit.event.entity.EntityShootBowEvent;
 import org.bukkit.event.inventory.ClickType;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
@@ -271,18 +270,6 @@ final class CoreInventory implements Listener {
         event.setCancelled(true);
         if (event.getArrow() instanceof Trident) {
             event.getArrow().remove();
-        }
-    }
-
-    /** What a bow shoots can't be collected. The weapon module puts the bow's one arrow back after each shot. */
-    @EventHandler(ignoreCancelled = true)
-    public void onShoot(EntityShootBowEvent event) {
-        if (event.getEntity() instanceof Player player && manager.inRun(player)) {
-            event.setConsumeItem(false);
-            if (event.getProjectile() instanceof AbstractArrow arrow) {
-                arrow.setPickupStatus(AbstractArrow.PickupStatus.DISALLOWED);
-            }
-            Bukkit.getScheduler().runTask(manager.plugin(), player::updateInventory);
         }
     }
 

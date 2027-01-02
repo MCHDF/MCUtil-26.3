@@ -32,7 +32,7 @@ import java.util.logging.Level;
 public final class ModLink implements Listener {
 
     /** The first version of the mod that has everything the plugin uses. */
-    private static final String NEEDED = "1.3.0";
+    private static final String NEEDED = "1.4.0";
     private static final String DOWNLOAD_URL = "https://github.com/MCHDF/MCUtil-mod/releases/latest";
 
     /** The last state message of each type a player was sent, for {@link #state}. An entry means: has the mod. */
@@ -170,7 +170,7 @@ public final class ModLink implements Listener {
 
     private static void askToUpdate(Player player, String version) {
         player.sendMessage(Component.text("[MCUtil 모드] ", NamedTextColor.GOLD)
-                .append(Component.text("지금 모드(" + version + ")는 구버전이라 공허의 여왕을 만날 수 없고, 일부 유물이나 보스 등장 장면도 나오지 않을 수 있어요. " + NEEDED
+                .append(Component.text("지금 모드(" + version + ")는 구버전이라 비도가 간단한 모습으로만 보이고, 공허의 여왕이나 일부 유물, 보스 등장 장면도 나오지 않을 수 있어요. " + NEEDED
                         + " 이상으로 업데이트해 주세요. ", NamedTextColor.YELLOW))
                 .append(Component.text("[새 버전 받기]", NamedTextColor.AQUA)
                         .clickEvent(ClickEvent.openUrl(DOWNLOAD_URL))

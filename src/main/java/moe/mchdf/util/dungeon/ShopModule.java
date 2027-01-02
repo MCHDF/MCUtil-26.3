@@ -1,15 +1,15 @@
 package moe.mchdf.util.dungeon;
 
+import io.papermc.paper.event.entity.EntityKnockbackEvent;
+import io.papermc.paper.event.player.PlayerArmSwingEvent;
 import io.papermc.paper.event.player.PlayerStopUsingItemEvent;
 import moe.mchdf.util.mod.ModLink;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
-import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.NamespacedKey;
 import org.bukkit.entity.AbstractArrow;
 import org.bukkit.entity.Display;
-import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.TextDisplay;
 import org.bukkit.entity.Trident;
@@ -18,17 +18,16 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDamageEvent;
-import org.bukkit.event.entity.EntityShootBowEvent;
 import org.bukkit.event.entity.ProjectileHitEvent;
 import org.bukkit.event.entity.ProjectileLaunchEvent;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.event.inventory.InventoryOpenEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
+import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.persistence.PersistentDataType;
-import org.bukkit.util.Vector;
 
 import java.util.UUID;
 
@@ -54,6 +53,7 @@ final class ShopModule implements DungeonModule, Listener {
     private final ShopMenu menu;
     private final ModShop window;
     private final WeaponResonance resonance;
+    private final WeaponDaggers daggers;
 
     ShopModule(DungeonApi api) {
         this.api = api;
@@ -63,6 +63,7 @@ final class ShopModule implements DungeonModule, Listener {
         this.menu = new ShopMenu(api, arsenal, armor, deals);
         this.window = new ModShop(api, arsenal, armor, deals);
         this.resonance = new WeaponResonance(api);
+        this.daggers = new WeaponDaggers(api, arsenal);
         Services.weapons = arsenal;
         Services.handlers.put(RoomType.SHOP, new RoomHandler() {
             @Override
@@ -192,7 +193,7 @@ final class ShopModule implements DungeonModule, Listener {
         }
     }
 
-    // ---- bows, tridents and the resonance cannon ---------------------------------------
+    // ---- daggers, tridents and the resonance cannon ------------------------------------
 
     /** Letting go of a charging resonance cannon fires it. */
     @EventHandler
@@ -200,31 +201,23 @@ final class ShopModule implements DungeonModule, Listener {
         resonance.release(event);
     }
 
-    /**
-     * Bows never use up the one arrow, and what they shoot carries the weapon's tier and traits.
-     * A bow has taken its arrow before this event and the server never reads {@code setConsumeItem} for it,
-     * so the arrow is put back here; a cancelled shot has taken it as well.
-     */
-    @EventHandler
-    public void onShoot(EntityShootBowEvent event) {
-        if (event.getEntity() instanceof Player player && api.run(player) != null) {
-            arsenal.refillArrow(player);
-            if (event.isCancelled()) {
-                return;
-            }
-            event.setConsumeItem(false);
-            arsenal.shot(player, event.getBow(), event.getProjectile());
-            resend(player);
+    /** A right click throws a dagger, unless a module wanted the click for something in the room. Air clicks arrive cancelled. */
+    @EventHandler(priority = EventPriority.HIGH)
+    public void onInteract(PlayerInteractEvent event) {
+        daggers.click(event);
+    }
+
+    /** A left click calls the daggers back, whatever it strikes. */
+    @EventHandler(ignoreCancelled = true)
+    public void onSwing(PlayerArmSwingEvent event) {
+        if (event.getHand() == EquipmentSlot.HAND) {
+            daggers.recall(event.getPlayer());
         }
     }
 
-    /** The client has already taken the arrow away on its side; show it the real inventory again. */
-    private void resend(Player player) {
-        Bukkit.getScheduler().runTask(api.plugin(), () -> {
-            if (player.isOnline()) {
-                player.updateInventory();
-            }
-        });
+    @EventHandler(ignoreCancelled = true)
+    public void onKnockback(EntityKnockbackEvent event) {
+        daggers.onKnockback(event);
     }
 
     @EventHandler(ignoreCancelled = true)
@@ -236,7 +229,7 @@ final class ShopModule implements DungeonModule, Listener {
     }
 
     /**
-     * A player's arrow or thrown trident flies through the party and the players' allies (wolves and the like)
+     * A player's thrown trident flies through the party and the players' allies (wolves and the like)
      * instead of stopping on them: friendly hits do no damage anyway, and a shot lost on a member's back in a
      * crowded room only punished ranged weapons. First, so nothing else treats it as a hit.
      */
@@ -257,26 +250,6 @@ final class ShopModule implements DungeonModule, Listener {
         if (event.getEntity() instanceof Trident trident) {
             arsenal.tridentHit(event, trident);
         }
-    }
-
-    /**
-     * Vanilla sends an arrow back off a target that took no damage from it: a boss (whose hit goes into its
-     * health pool and is cancelled) or a mob in its half second of grace. A player's arrow that is flying
-     * backwards the tick after hitting something is removed instead of bouncing about.
-     */
-    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
-    public void onArrowLanded(ProjectileHitEvent event) {
-        if (!(event.getEntity() instanceof AbstractArrow arrow) || arrow instanceof Trident
-                || !(event.getHitEntity() instanceof LivingEntity) || event.getHitEntity() instanceof Player
-                || !(arrow.getShooter() instanceof Player player) || api.run(player) == null) {
-            return;
-        }
-        Vector before = arrow.getVelocity();
-        Bukkit.getScheduler().runTask(api.plugin(), () -> {
-            if (arrow.isValid() && !arrow.isInBlock() && arrow.getVelocity().dot(before) < 0) {
-                arrow.remove();
-            }
-        });
     }
 
     // ---- hooks --------------------------------------------------------------------------
@@ -311,7 +284,7 @@ final class ShopModule implements DungeonModule, Listener {
     @Override
     public void gear(DungeonRun run, Player player, PlayerState state, GearSheet sheet) {
         sheet.spec = arsenal.current(player);
-        sheet.weapon = sheet.spec.gear();
+        sheet.weapon = sheet.spec.gear(player);
         sheet.armor = armor.gear(player, run.depth);
     }
 
@@ -331,6 +304,7 @@ final class ShopModule implements DungeonModule, Listener {
         closeWindow(player);
         deals.forget(player.getUniqueId());
         resonance.cancel(player);
+        daggers.forget(player);
         arsenal.forget(player);
         armor.forget(player);
     }
@@ -346,6 +320,7 @@ final class ShopModule implements DungeonModule, Listener {
         deals.clear();
         arsenal.shutdown();
         resonance.shutdown();
+        daggers.shutdown();
         armor.clear();
     }
 }

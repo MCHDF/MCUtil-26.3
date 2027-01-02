@@ -171,12 +171,19 @@ final class ModShop {
     }
 
     private static Wire.Weapon weapon(WeaponSpec spec) {
-        double speed = spec.family == WeaponFamily.RESONANCE ? spec.family.chargeTicks(spec.tier) / 20.0 : spec.family.attackSpeed;
+        double speed = switch (spec.family) {
+            case RESONANCE -> spec.family.chargeTicks(spec.tier) / 20.0;
+            case DAGGER -> WeaponDaggers.THROW_TICKS / 20.0;
+            default -> spec.family.attackSpeed;
+        };
+        // One dagger's whole way, there and back.
+        double damage = spec.family == WeaponFamily.DAGGER
+                ? Math.round(spec.power() * (WeaponDaggers.THROWN + WeaponDaggers.BACK) * 10) / 10.0 : spec.power();
         List<Wire.Trait> traits = new ArrayList<>();
         for (WeaponTrait trait : spec.traits) {
             traits.add(new Wire.Trait(trait.id, trait.label, spec.strength(), trait.effect(spec.strength())));
         }
-        return new Wire.Weapon(spec.family.id, spec.tier, spec.title(), spec.power(), speed, traits);
+        return new Wire.Weapon(spec.family.id, spec.tier, spec.title(), damage, speed, traits);
     }
 
     private static Wire.Armor armor(ShopArmor.Tier tier) {

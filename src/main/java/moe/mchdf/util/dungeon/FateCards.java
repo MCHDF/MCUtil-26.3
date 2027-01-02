@@ -142,7 +142,7 @@ final class FateCards {
         return hand == null ? null : hand.cards.get(card);
     }
 
-    /** 빠른 손: arrows and bolts hit harder. Tridents are thrown weapons, not arrows. */
+    /** 빠른 손: daggers and the resonance cannon, which hit through an unseen arrow, hit harder. Thrown tridents do not. */
     void onHit(DungeonModule.Hit hit) {
         if (hit.projectile instanceof AbstractArrow && !(hit.projectile instanceof Trident)) {
             Double scale = scaleOf(hit.attacker, FateCard.QUICK_HANDS);

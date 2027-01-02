@@ -26,6 +26,8 @@ import java.util.Map;
 public final class Wire {
 	public static final String CHANNEL = "mcutil:dungeon";
 	public static final int VERSION = 1;
+	/** What a mod that can draw the weapon 비도 says in {@link Hello#draws}, and the weapon's family everywhere else. */
+	public static final String DAGGER = "dagger";
 
 	/** Anything that can be sent. */
 	public interface Message {
@@ -38,7 +40,8 @@ public final class Wire {
 
 	/**
 	 * Mod → plugin: this player has the mod. {@code draws} are the ids of the bosses it can draw the whole fight of, null from
-	 * a mod that is older than the first of them: such a boss is not to be met unless everybody's mod can draw it.
+	 * a mod that is older than the first of them: such a boss is not to be met unless everybody's mod can draw it. With
+	 * {@link #DAGGER} among them it draws that weapon; to a player whose mod does not say so it is shown with vanilla parts.
 	 */
 	public record Hello(int version, String mod, List<String> draws) implements Message {
 	}
@@ -186,7 +189,8 @@ public final class Wire {
 
 	/**
 	 * Something worn. {@code kind}: WEAPON ARMOR RELIC BOON. {@code icon} is a vanilla item for the first two, a
-	 * relic's id, or a boon's id or {@code "curse"}; null for an empty place. {@code tier} of {@code tiers}, both 0
+	 * relic's id, or a boon's id or {@code "curse"}; null for an empty place. A picture of the mod's own stands as
+	 * {@code "mcutil:item/dagger"}: its place under textures/, without the ending. {@code tier} of {@code tiers}, both 0
 	 * where there are none; a weapon takes its colour from the tier, everything else from {@code tone}.
 	 * {@code notes} are shown while it is picked.
 	 */
@@ -207,7 +211,7 @@ public final class Wire {
 
 	/**
 	 * A weapon with its {@code name} without the traits. {@code speed} is attacks per second, for the resonance cannon
-	 * the seconds it charges, and 0 for a bow.
+	 * the seconds it charges, and for 비도 those from one throw to the next.
 	 */
 	public record Weapon(String family, int tier, String name, double damage, double speed, List<Trait> traits) {
 	}
@@ -255,7 +259,8 @@ public final class Wire {
 	}
 
 	/**
-	 * A consumable or a power-up. {@code icon} is the consumable's id or the vanilla item that stands for the power-up,
+	 * A consumable or a power-up. {@code icon} is the consumable's id or the vanilla item that stands for the power-up, or
+	 * a picture of the mod's own as in {@link GearPiece};
 	 * {@code rarity} counts from 0 and {@code tag} is its word. {@code text} has a paragraph on every line. The player
 	 * has {@code have} of at most {@code max}. One more of a power-up changes {@code value} from {@code now}, null
 	 * without any, to {@code next}; {@code value} is null where no number grows.

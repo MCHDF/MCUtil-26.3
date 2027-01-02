@@ -16,8 +16,6 @@ import java.util.TreeMap;
 final class GearStats {
 
     private static final String NOTHING_YET = "아직 오른 것이 없어요";
-    /** What it takes in vanilla to draw a bow all the way. */
-    private static final int BOW_DRAW_TICKS = 20;
 
     private final DungeonApi api;
     private final Player player;
@@ -90,12 +88,26 @@ final class GearStats {
     }
 
     private Wire.GearRow hit() {
+        if (sheet.spec != null && sheet.spec.family == WeaponFamily.DAGGER) {
+            return dagger(api.weaponPower(player));
+        }
         List<Wire.GearNote> parts = new ArrayList<>();
         parts.add(GearSheet.part(sheet.weapon.name(), number(sheet.spec == null ? 1 : sheet.spec.power())));
         if (stats.damageFactor() != 1) {
             parts.add(GearSheet.part("주는 피해", times(stats.damageFactor())));
         }
         return new Wire.GearRow("한 방 피해", number(api.weaponPower(player)), null, parts);
+    }
+
+    /** Six small hits instead of one; what power-ups deal is counted from the weapon's whole damage. */
+    private Wire.GearRow dagger(double power) {
+        List<Wire.GearNote> parts = new ArrayList<>(List.of(GearSheet.part("던질 때", number(power * WeaponDaggers.THROWN)),
+                GearSheet.part("돌아올 때", number(power * WeaponDaggers.BACK))));
+        if (stats.damageFactor() != 1) {
+            parts.add(GearSheet.part("주는 피해", times(stats.damageFactor())));
+        }
+        parts.add(GearSheet.part("파워업이 세는 무기 피해", number(power)));
+        return new Wire.GearRow("한 자루 피해", number(power * (WeaponDaggers.THROWN + WeaponDaggers.BACK)), null, parts);
     }
 
     private Wire.GearRow taken() {
@@ -124,7 +136,7 @@ final class GearStats {
             return new Wire.GearRow("충전 시간", seconds(WeaponResonance.chargeTicks(stats, weapon)), null, parts);
         }
         if (!weapon.family.melee()) {
-            return new Wire.GearRow("당기는 시간", seconds(BOW_DRAW_TICKS), null, List.of(GearSheet.note("공격 속도가 올라도 그대로예요")));
+            return new Wire.GearRow("던지는 간격", seconds(WeaponDaggers.THROW_TICKS), null, List.of(GearSheet.note("공격 속도가 올라도 그대로예요")));
         }
         parts.addAll(percents(Stat.MELEE_ATTACK_SPEED));
         parts.addFirst(GearSheet.part(weapon.family.label + ", 1초에 휘두르는 횟수", number(weapon.family.attackSpeed)));
@@ -169,10 +181,21 @@ final class GearStats {
                 rows.add(new Wire.GearRow("과충전 최대", signedPercent(stats.raw(Stat.OVERCHARGE)), null, more));
             }
         }
+        if (sheet.spec != null && sheet.spec.family == WeaponFamily.DAGGER) {
+            power(rows, "한 자루 더 던질 확률", Stat.MULTI_SHOT);
+            power(rows, "박힌 비도마다 돌아올 때", Stat.DEEP_STAB);
+        }
         List<Wire.GearNote> heal = new ArrayList<>();
         shares(Stat.HEAL).forEach((source, value) -> heal.add(GearSheet.part(name(source), times(value))));
         if (!heal.isEmpty()) {
             rows.add(new Wire.GearRow("받는 회복", times(stats.raw(Stat.HEAL)), null, heal));
+        }
+    }
+
+    private void power(List<Wire.GearRow> rows, String name, Stat stat) {
+        List<Wire.GearNote> parts = percents(stat);
+        if (!parts.isEmpty()) {
+            rows.add(new Wire.GearRow(name, signedPercent(stats.raw(stat)), null, parts));
         }
     }
 

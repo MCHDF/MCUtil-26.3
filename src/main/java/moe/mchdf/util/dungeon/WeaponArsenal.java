@@ -1,21 +1,16 @@
 package moe.mchdf.util.dungeon;
 
-import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
-import org.bukkit.Material;
-import org.bukkit.NamespacedKey;
 import org.bukkit.Sound;
 import org.bukkit.damage.DamageSource;
 import org.bukkit.damage.DamageType;
-import org.bukkit.entity.AbstractArrow;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Trident;
 import org.bukkit.event.entity.ProjectileHitEvent;
 import org.bukkit.inventory.ItemStack;
-import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
@@ -40,11 +35,6 @@ import java.util.UUID;
 final class WeaponArsenal implements Services.Weapons {
 
     private static final int WEAPON_SLOT = 0;
-    /** A locked upper inventory slot holding the one arrow a bow needs to fire. */
-    private static final int ARROW_SLOT = 9;
-    private static final String ARROW_KIND = "arrow";
-    /** On an arrow: how many mobs it has hit. */
-    private static final NamespacedKey PIERCED = new NamespacedKey("mcutil", "dungeon_pierced");
 
     /** Share of the paid price a weapon gives back when it is replaced, rounded down to {@link #PRICE_STEP}. */
     static final double TRADE_IN = 0.25;
@@ -136,7 +126,6 @@ final class WeaponArsenal implements Services.Weapons {
             return;
         }
         if (holdsWeapon(player)) {
-            placeArrow(player, record.spec);
             return;
         }
         recall(record);
@@ -284,30 +273,6 @@ final class WeaponArsenal implements Services.Weapons {
 
     private void place(Player player, WeaponSpec spec) {
         player.getInventory().setItem(WEAPON_SLOT, spec.item());
-        placeArrow(player, spec);
-    }
-
-    /** Puts the one arrow back if the current weapon needs it and a shot has taken it. */
-    void refillArrow(Player player) {
-        placeArrow(player, spec(player));
-    }
-
-    private void placeArrow(Player player, WeaponSpec spec) {
-        PlayerInventory inventory = player.getInventory();
-        ItemStack inSlot = inventory.getItem(ARROW_SLOT);
-        boolean arrow = inSlot != null && !inSlot.isEmpty()
-                && ARROW_KIND.equals(inSlot.getPersistentDataContainer().get(DungeonItems.TAG, PersistentDataType.STRING));
-        if (spec.family.usesArrows() && !arrow) {
-            ItemStack item = new ItemStack(Material.ARROW);
-            item.editMeta(meta -> {
-                meta.displayName(WeaponSpec.line("끝없는 화살", NamedTextColor.GRAY));
-                meta.lore(List.of(WeaponSpec.line("쏴도 줄지 않아요.", NamedTextColor.GRAY)));
-                meta.getPersistentDataContainer().set(DungeonItems.TAG, PersistentDataType.STRING, ARROW_KIND);
-            });
-            inventory.setItem(ARROW_SLOT, item);
-        } else if (!spec.family.usesArrows() && arrow) {
-            inventory.setItem(ARROW_SLOT, null);
-        }
     }
 
     /** Takes the player's trident out of the air, so a replaced or re-issued weapon never comes back twice. */
@@ -340,23 +305,6 @@ final class WeaponArsenal implements Services.Weapons {
     }
 
     // ---- projectiles --------------------------------------------------------------------
-
-    /** An arrow or bolt leaves a dungeon player's bow: it can't be collected and carries the weapon with it. */
-    void shot(Player player, @Nullable ItemStack bow, Entity projectile) {
-        if (!(projectile instanceof AbstractArrow arrow)) {
-            return;
-        }
-        arrow.setPickupStatus(AbstractArrow.PickupStatus.DISALLOWED);
-        WeaponSpec spec = WeaponSpec.of(bow);
-        if (spec == null) {
-            return;
-        }
-        arrow.getPersistentDataContainer().set(WeaponSpec.KEY, PersistentDataType.STRING, spec.encode());
-        if (spec.has(WeaponTrait.PIERCE)) {
-            arrow.setPierceLevel(Math.max(arrow.getPierceLevel(), WeaponTrait.PIERCE_EXTRA[spec.strength() - 1]));
-        }
-        WeaponFx.shot(player, arrow, spec);
-    }
 
     /** A dungeon player throws their trident. */
     void thrown(Player player, Trident trident) {
@@ -422,7 +370,7 @@ final class WeaponArsenal implements Services.Weapons {
 
     /**
      * The weapon behind a hit: the one the projectile carries, or the one in the attacker's hand for a full
-     * enough melee swing. Null when no dungeon weapon is behind it (a punch with a bow, a potion in hand).
+     * enough melee swing. Null when no dungeon weapon is behind it (a punch with a dagger, a potion in hand).
      */
     private @Nullable WeaponSpec weaponOf(DungeonModule.Hit hit) {
         if (hit.projectile != null) {
@@ -497,26 +445,27 @@ final class WeaponArsenal implements Services.Weapons {
             victim.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, ticks, amplifier));
             WeaponFx.frost(hit.attacker, victim, spec, ticks);
         }
-        if (spec.has(WeaponTrait.KNOCKBACK)) {
+        boolean once = WeaponDaggers.takesChances(hit.projectile);
+        if (once && spec.has(WeaponTrait.KNOCKBACK)) {
             knockBack(hit, spec, (level + 1) * WeaponTrait.KNOCKBACK_PER_LEVEL * (boss ? BOSS_FACTOR : 1));
         }
         if (spec.has(WeaponTrait.BLEED)) {
             bleed(hit.attacker, victim, spec);
             WeaponFx.bleed(hit.attacker, victim, spec, WeaponTrait.BLEED_TICKS);
         }
-        if (spec.has(WeaponTrait.CHAIN) && api.random().nextDouble() < WeaponTrait.CHAIN_CHANCE[level]) {
+        if (once && spec.has(WeaponTrait.CHAIN) && api.random().nextDouble() < WeaponTrait.CHAIN_CHANCE[level]) {
             chain(hit.attacker, victim, spec);
         }
     }
 
     /**
      * The look of a weapon hit. A melee one is drawn only for a swing at about full gauge (judged by the time
-     * since the last one drawn), so a spammed weapon does not pile effects up; the resonance cannon draws its
-     * own waves. {@code spec} is null for a hit too weak to count as the weapon's, as a sweep's are.
+     * since the last one drawn), so a spammed weapon does not pile effects up; the resonance cannon and the
+     * daggers draw their own. {@code spec} is null for a hit too weak to count as the weapon's, as a sweep's are.
      */
     private void hitFx(DungeonModule.Hit hit, @Nullable WeaponSpec spec) {
         if (hit.projectile != null) {
-            if (spec != null && !hit.projectile.getPersistentDataContainer().has(DungeonKeys.RESONANCE)) {
+            if (spec != null && hit.projectile instanceof Trident) {
                 WeaponFx.ranged(hit.attacker, hit.victim, hit.projectile, fliesOn(hit), spec);
             }
             return;
@@ -543,15 +492,10 @@ final class WeaponArsenal implements Services.Weapons {
         WeaponFx.melee(hit.attacker, hit.victim, spec);
     }
 
-    /** Whether the arrow or trident goes through this mob and on. Called once for every mob it hits. */
+    /** Whether the trident goes through this mob and on. */
     private boolean fliesOn(DungeonModule.Hit hit) {
-        if (hit.projectile instanceof Trident) {
-            Owned record = owned.get(hit.attacker.getUniqueId());
-            return record != null && record.pierced.contains(hit.victim.getUniqueId());
-        }
-        int hits = hit.projectile.getPersistentDataContainer().getOrDefault(PIERCED, PersistentDataType.INTEGER, 0) + 1;
-        hit.projectile.getPersistentDataContainer().set(PIERCED, PersistentDataType.INTEGER, hits);
-        return hit.projectile instanceof AbstractArrow arrow && hits <= arrow.getPierceLevel();
+        Owned record = owned.get(hit.attacker.getUniqueId());
+        return record != null && record.pierced.contains(hit.victim.getUniqueId());
     }
 
     /** 근접 태세's healing, at most {@link #MELEE_HEAL_PER_SECOND} a second. */
@@ -591,7 +535,8 @@ final class WeaponArsenal implements Services.Weapons {
     private void knockBack(DungeonModule.Hit hit, WeaponSpec spec, double strength) {
         LivingEntity victim = hit.victim;
         Vector from;
-        if (hit.projectile != null) {
+        // A dagger that comes back flies towards the player, but still throws the mob away from them.
+        if (hit.projectile != null && !WeaponDaggers.isDagger(hit.projectile)) {
             from = hit.projectile.getVelocity().multiply(-1);
         } else {
             from = hit.attacker.getLocation().toVector().subtract(victim.getLocation().toVector());
