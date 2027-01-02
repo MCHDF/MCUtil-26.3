@@ -244,6 +244,12 @@ final class WeaponDaggers {
         return projectile != null && projectile.getPersistentDataContainer().has(DungeonKeys.DAGGER);
     }
 
+    /** Whether this is a dagger on its way out, not one that comes back. */
+    static boolean isThrown(@Nullable Projectile projectile) {
+        return projectile != null && "throw".equals(
+                projectile.getPersistentDataContainer().get(DungeonKeys.DAGGER, PersistentDataType.STRING));
+    }
+
     /** Whether effects that come by chance, or that throw a mob about, may come from this hit: with daggers once a recall. */
     static boolean takesChances(@Nullable Projectile projectile) {
         String kind = projectile == null ? null
