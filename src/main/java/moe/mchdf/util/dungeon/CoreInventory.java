@@ -34,7 +34,8 @@ import java.util.Objects;
  * stay where they were put: they can't be moved, dropped or swapped, the off hand (a relic) included.
  * Consumables live in hotbar slots 2-6 (2-5 with the MCUtil mod), stack up to the item's own limit and vanish
  * when dropped. Nothing is picked up from the floor but consumables (and silver, see {@link CoreSilver}), and
- * only the dungeon's own windows open.
+ * only the dungeon's own windows open. In creative mode in the practice room the player's own inventory is free of
+ * these rules ({@link CoreCreative}).
  */
 final class CoreInventory implements Listener {
 
@@ -48,7 +49,7 @@ final class CoreInventory implements Listener {
 
     // ---- the consumable slots -----------------------------------------------------------
 
-    private static boolean consumableSlot(int slot) {
+    static boolean consumableSlot(int slot) {
         return slot >= DungeonItems.FIRST_CONSUMABLE && slot <= DungeonItems.LAST_CONSUMABLE;
     }
 
@@ -117,7 +118,7 @@ final class CoreInventory implements Listener {
 
     /** Puts consumables that ended up outside their slots (a cursor item when a window closed) back in. */
     private void tidy(Player player) {
-        if (!manager.inRun(player) || !player.isOnline()) {
+        if (!manager.inRun(player) || !player.isOnline() || manager.ownsInventory(player)) {
             return;
         }
         PlayerInventory inventory = player.getInventory();
@@ -175,6 +176,9 @@ final class CoreInventory implements Listener {
             // A module's window: the click is its to judge.
             return;
         }
+        if (event.getClick() == ClickType.CREATIVE && manager.ownsInventory(player)) {
+            return;
+        }
         // The player's own inventory: only the five consumable slots can be rearranged, one plain click at a
         // time, and not while a window is open that an item could be left in.
         boolean plain = event.getClick() == ClickType.LEFT || event.getClick() == ClickType.RIGHT;
@@ -202,13 +206,16 @@ final class CoreInventory implements Listener {
 
     // ---- dropping, swapping, picking up -------------------------------------------------
 
-    /** A consumable thrown away is gone, to free its slot; everything else stays in hand. */
+    /**
+     * A consumable thrown away is gone, to free its slot; everything else stays in hand. In creative mode in the
+     * practice room anything can be thrown away like that.
+     */
     @EventHandler(ignoreCancelled = true)
     public void onDrop(PlayerDropItemEvent event) {
         if (!manager.inRun(event.getPlayer())) {
             return;
         }
-        if (DungeonItems.isConsumable(event.getItemDrop().getItemStack())) {
+        if (DungeonItems.isConsumable(event.getItemDrop().getItemStack()) || manager.ownsInventory(event.getPlayer())) {
             event.getItemDrop().remove();
         } else {
             event.setCancelled(true);
