@@ -439,8 +439,8 @@ public final class DungeonManager implements Listener, DungeonApi {
         }
         AttributeInstance health = player.getAttribute(Attribute.MAX_HEALTH);
         if (health != null) {
-            double change = Math.max(state.stats.raw(Stats.Stat.MAX_HEALTH), Stats.MIN_MAX_HEALTH - health.getBaseValue());
-            modify(health, HEALTH_MODIFIER, change, AttributeModifier.Operation.ADD_NUMBER);
+            double max = Math.max(Stats.BASE_MAX_HEALTH + state.stats.raw(Stats.Stat.MAX_HEALTH), Stats.MIN_MAX_HEALTH);
+            modify(health, HEALTH_MODIFIER, max - health.getBaseValue(), AttributeModifier.Operation.ADD_NUMBER);
         }
         // Slows are not capped by Stats; a floor keeps the player able to move and swing at all.
         modify(player.getAttribute(Attribute.MOVEMENT_SPEED), SPEED_MODIFIER, Math.max(-0.9, state.stats.speed()),

@@ -32,7 +32,7 @@ final class Stats {
         MELEE_ATTACK_SPEED(false),
         /** Blocks added to the reach of melee attacks (vanilla 3). The sum is capped at {@link #REACH_CAP}. */
         REACH(false),
-        /** Flat max health (2 = one heart). The player's max health never goes below 10. */
+        /** Flat max health (2 = one heart), on top of {@link #BASE_MAX_HEALTH}. The player's max health never goes below 10. */
         MAX_HEALTH(false),
         /** Silver gained from every source, as an added fraction (0.4 = +40%, negative loses). */
         SILVER(false),
@@ -71,6 +71,8 @@ final class Stats {
     static final double REDUCTION_CAP = 0.4;
     static final double SPEED_CAP = 0.3;
     static final double REACH_CAP = 2;
+    /** Every player's max health in the dungeon before any {@link Stat#MAX_HEALTH}, whatever it is outside (vanilla 20). */
+    static final double BASE_MAX_HEALTH = 30;
     static final double MIN_MAX_HEALTH = 10;
 
     private final Map<String, Map<Stat, Double>> sources = new HashMap<>();

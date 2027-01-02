@@ -42,7 +42,7 @@ final class GearStats {
 
     private Wire.GearRow health() {
         List<Wire.GearNote> parts = new ArrayList<>();
-        // What the player would have without the dungeon.
+        // Stats.BASE_MAX_HEALTH, and whatever else of the player's own counts.
         parts.add(GearSheet.part("기본", number(api.maxHealth(player) - stats.raw(Stat.MAX_HEALTH))));
         shares(Stat.MAX_HEALTH).forEach((source, value) -> {
             if (source.equals(PowerModule.SOURCE_MAX_HEALTH)) {
