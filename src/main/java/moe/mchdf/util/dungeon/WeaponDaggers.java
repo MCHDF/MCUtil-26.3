@@ -1,5 +1,7 @@
 package moe.mchdf.util.dungeon;
 
+import io.papermc.paper.datacomponent.DataComponentTypes;
+import io.papermc.paper.datacomponent.item.Tool;
 import io.papermc.paper.event.entity.EntityKnockbackEvent;
 import moe.mchdf.util.mod.ModLink;
 import moe.mchdf.util.mod.Wire;
@@ -106,6 +108,24 @@ final class WeaponDaggers {
 
     private enum State { HOME, FLYING, FALLING, STUCK, BACK }
 
+    /** One left click that called daggers back. The next may come while some of this one are still under way. */
+    private static final class Recall {
+        final int tick;
+        final int called;
+        /** How many of them are not back yet. */
+        int left;
+        /** The mobs it has hurt already. */
+        final Set<UUID> cut = new HashSet<>();
+        /** What 깊이 박기 adds on each mob. */
+        final Map<UUID, Double> deep = new HashMap<>();
+
+        Recall(int tick, int called) {
+            this.tick = tick;
+            this.called = called;
+            this.left = called;
+        }
+    }
+
     private static final class Dagger {
         final int id;
         State state = State.HOME;
@@ -119,6 +139,8 @@ final class WeaponDaggers {
         final Set<UUID> struck = new HashSet<>();
         /** The tick it was thrown, lies still after its fall, or comes loose. */
         int since;
+        /** What called it back last. */
+        @Nullable Recall recall;
         /** The mob it sticks in, where in it, and how that mob stood then. */
         @Nullable LivingEntity in;
         Vector off = new Vector();
@@ -152,12 +174,6 @@ final class WeaponDaggers {
         int clicked = -1000;
         int ready;
         int hinted = -1000;
-        /** Tick of the last recall, how many daggers it called, and the mobs it has hurt already. */
-        int recalled;
-        int called;
-        final Set<UUID> cut = new HashSet<>();
-        /** What 깊이 박기 adds on each mob until the daggers are back. */
-        final Map<UUID, Double> deep = new HashMap<>();
         int whirlUntil;
         /** The daggers' number that players without the mod were told last. */
         int told = COUNT;
@@ -208,6 +224,8 @@ final class WeaponDaggers {
             meta.setItemModel(PLAIN_MODEL);
             meta.setMaxStackSize(1);
         });
+        // Like a sword it breaks nothing in creative mode, where a left click would otherwise.
+        item.setData(DataComponentTypes.TOOL, Tool.tool().canDestroyBlocksInCreative(false).build());
     }
 
     /** A dagger to look at only. It carries the weapon's mark, by which the mod knows what to draw. */
@@ -340,11 +358,8 @@ final class WeaponDaggers {
             return;
         }
         int now = now();
-        belt.recalled = now;
-        belt.called = out.size();
+        Recall recall = new Recall(now, out.size());
         belt.ready = Math.max(belt.ready, now + REST_TICKS);
-        belt.cut.clear();
-        belt.deep.clear();
         WeaponFx.tell(player, belt.spec, "recall", List.of(), out.stream().mapToDouble(dagger -> dagger.id).toArray());
         player.getWorld().playSound(player.getLocation(), Sound.ITEM_TRIDENT_RETURN, 0.9f, 1.3f);
         Map<LivingEntity, List<Dagger>> stuck = new LinkedHashMap<>();
@@ -356,12 +371,13 @@ final class WeaponDaggers {
                 dagger.struck.add(dagger.in.getUniqueId());
             }
             dagger.state = State.BACK;
+            dagger.recall = recall;
             dagger.since = now + (int) Math.round((LOOSE_FIRST + LOOSE_NEXT * i) * 20);
         }
         PlayerState state = api.state(player);
         double deep = state == null ? 0 : state.stats.raw(Stats.Stat.DEEP_STAB);
-        stuck.forEach((mob, daggers) -> belt.deep.put(mob.getUniqueId(), deep * Math.min(DEEPEST, daggers.size())));
-        stuck.forEach((mob, daggers) -> cut(belt, mob, daggers.size(), towards(daggers.getFirst(), player)));
+        stuck.forEach((mob, daggers) -> recall.deep.put(mob.getUniqueId(), deep * Math.min(DEEPEST, daggers.size())));
+        stuck.forEach((mob, daggers) -> cut(belt, recall, mob, daggers.size(), towards(daggers.getFirst(), player)));
     }
 
     // ---- every tick ---------------------------------------------------------------------
@@ -393,7 +409,8 @@ final class WeaponDaggers {
         if (now >= belt.ready && now - belt.clicked <= HELD_TICKS && inHand && able(player)) {
             throwNext(belt);
         }
-        Map<LivingEntity, List<Dagger>> crossed = new LinkedHashMap<>();
+        Map<Recall, Map<LivingEntity, List<Dagger>>> crossed = new LinkedHashMap<>();
+        List<Recall> done = new ArrayList<>();
         boolean back = false;
         for (Dagger dagger : List.copyOf(belt.daggers)) {
             switch (dagger.state) {
@@ -412,18 +429,22 @@ final class WeaponDaggers {
                 case BACK -> {
                     if (now < dagger.since) {
                         follow(dagger);
-                    } else {
-                        back |= comeBack(belt, dagger, crossed);
+                    } else if (comeBack(belt, dagger, crossed.computeIfAbsent(dagger.recall, recall -> new LinkedHashMap<>()))) {
+                        back = true;
+                        if (--dagger.recall.left == 0) {
+                            done.add(dagger.recall);
+                        }
                     }
                 }
                 case HOME -> {
                 }
             }
         }
-        crossed.forEach((mob, daggers) -> cut(belt, mob, daggers.size(), daggers.getFirst().way));
-        if (back && belt.daggers.stream().noneMatch(dagger -> dagger.state == State.BACK)) {
+        crossed.forEach((recall, mobs) -> mobs.forEach((mob, daggers) ->
+                cut(belt, recall, mob, daggers.size(), daggers.getFirst().way)));
+        for (Recall recall : done) {
             player.getWorld().playSound(player.getLocation(), Sound.ITEM_ARMOR_EQUIP_CHAIN, 0.8f, 1.5f);
-            int whirl = Services.powerUps == null ? 0 : Services.powerUps.daggersBack(player, belt.called);
+            int whirl = Services.powerUps == null ? 0 : Services.powerUps.daggersBack(player, recall.called);
             if (whirl > 0) {
                 belt.whirlUntil = now + whirl;
             }
@@ -555,14 +576,14 @@ final class WeaponDaggers {
     // ---- hits ---------------------------------------------------------------------------
 
     /** So many daggers are torn out of the mob, or cut through it on their way back, at once. */
-    private void cut(Belt belt, LivingEntity mob, int count, Vector way) {
-        double deep = belt.deep.getOrDefault(mob.getUniqueId(), 0.0);
+    private void cut(Belt belt, Recall recall, LivingEntity mob, int count, Vector way) {
+        double deep = recall.deep.getOrDefault(mob.getUniqueId(), 0.0);
         WeaponFx.tell(belt.player, belt.spec, "cut", List.of(mob), way.getX(), way.getY(), way.getZ(), count, deep * 100);
         mob.getWorld().playSound(mob.getLocation(), Sound.ENTITY_PLAYER_ATTACK_SWEEP, 0.6f, 1.5f);
         Location chest = WeaponFx.chest(mob);
         plainly(belt, () -> DisplayFx.burst(chest, Material.REDSTONE, 2 + Math.min(DEEPEST, count), 0.7, 0.22f));
-        strike(belt, mob, belt.spec.power() * BACK * count * (1 + deep), way, belt.cut.add(mob.getUniqueId()) ? "back" : "again",
-                now() - belt.recalled);
+        strike(belt, mob, belt.spec.power() * BACK * count * (1 + deep), way, recall.cut.add(mob.getUniqueId()) ? "back" : "again",
+                now() - recall.tick);
     }
 
     /** {@code age} is how many ticks ago the player did what hits now, for whoever wants to know when that was. */
@@ -578,7 +599,10 @@ final class WeaponDaggers {
             arrow.setShooter(belt.player);
             arrow.setPickupStatus(AbstractArrow.PickupStatus.DISALLOWED);
             arrow.setVelocity(way.clone());
-            arrow.setTicksLived(Math.max(1, age));
+            if (age > 0) {
+                // It has lived for 0 by itself, which cannot be set.
+                arrow.setTicksLived(age);
+            }
             arrow.getPersistentDataContainer().set(WeaponSpec.KEY, PersistentDataType.STRING, belt.spec.encode());
             arrow.getPersistentDataContainer().set(DungeonKeys.DAGGER, PersistentDataType.STRING, kind);
         });

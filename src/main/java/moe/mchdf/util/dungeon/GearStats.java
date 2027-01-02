@@ -101,8 +101,8 @@ final class GearStats {
 
     /** Six small hits instead of one; what power-ups deal is counted from the weapon's whole damage. */
     private Wire.GearRow dagger(double power) {
-        List<Wire.GearNote> parts = new ArrayList<>(List.of(GearSheet.part("던질 때", number(power * WeaponDaggers.THROWN)),
-                GearSheet.part("돌아올 때", number(power * WeaponDaggers.BACK))));
+        List<Wire.GearNote> parts = new ArrayList<>(List.of(GearSheet.part("던질 때", number(sheet.spec.power() * WeaponDaggers.THROWN)),
+                GearSheet.part("돌아올 때", number(sheet.spec.power() * WeaponDaggers.BACK))));
         if (stats.damageFactor() != 1) {
             parts.add(GearSheet.part("주는 피해", times(stats.damageFactor())));
         }
