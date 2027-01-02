@@ -75,6 +75,8 @@ final class PowerState {
     int lastSwing = -1000;
     /** Poison clouds of this player still in the air. */
     int clouds;
+    /** Which whirl of daggers (칼바람) is the last one. */
+    int whirl;
     /** Whether the shield generator's absorption modifier is on the player. */
     boolean shielded;
 

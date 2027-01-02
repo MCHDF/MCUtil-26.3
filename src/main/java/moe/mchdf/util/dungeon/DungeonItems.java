@@ -19,8 +19,7 @@ import java.util.List;
 /**
  * The items of the dungeon's own inventory. Hotbar: slot 1 the weapon, 2-6 consumables (2-5 for a player with
  * the MCUtil mod), 7 the power-up indicator, 8 the reward bag, 9 give up; the off hand holds a relic. Every item
- * carries a {@code mcutil:dungeon_item} tag saying what kind it is ("weapon", "consumable", "relic", "arrow",
- * ...); anything but a consumable is fixed in its slot. The weapon, the consumables, the relic and the indicator
+ * carries a {@code mcutil:dungeon_item} tag saying what kind it is ("weapon", "consumable", "relic", ...); anything but a consumable is fixed in its slot. The weapon, the consumables, the relic and the indicator
  * are made by their modules; the bag and the give-up item are made here.
  */
 final class DungeonItems {
@@ -37,8 +36,6 @@ final class DungeonItems {
     static final int INDICATOR_SLOT = 6;
     static final int BAG_SLOT = 7;
     static final int GIVE_UP_SLOT = 8;
-    /** A locked upper slot holding the one arrow a bow needs. */
-    static final int ARROW_SLOT = 9;
 
     private DungeonItems() {
     }
@@ -66,10 +63,6 @@ final class DungeonItems {
     static @Nullable String id(@Nullable ItemStack item) {
         return item == null || item.isEmpty() ? null
                 : item.getPersistentDataContainer().get(DungeonKeys.ITEM_ID, PersistentDataType.STRING);
-    }
-
-    static ItemStack arrow() {
-        return named(new ItemStack(Material.ARROW), "arrow", "끝없는 화살", NamedTextColor.GRAY, "쏴도 줄지 않아요.");
     }
 
     /** What sits in the indicator slot while no power-up module is there to make the real one. */

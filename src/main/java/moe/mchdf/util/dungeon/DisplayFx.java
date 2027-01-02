@@ -1,5 +1,6 @@
 package moe.mchdf.util.dungeon;
 
+import moe.mchdf.util.mod.ModLink;
 import org.bukkit.Bukkit;
 import org.bukkit.Color;
 import org.bukkit.Location;
@@ -10,6 +11,7 @@ import org.bukkit.entity.BlockDisplay;
 import org.bukkit.entity.Display;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.ItemDisplay;
+import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -24,6 +26,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.Predicate;
 
 /**
  * Attack effects drawn with display entities instead of particles: a shockwave ring, flying debris, the
@@ -43,8 +46,8 @@ final class DisplayFx {
     private static final int LEAD = 2;
     private static final Display.Brightness FULL_BRIGHT = new Display.Brightness(15, 15);
     private static final Set<Entity> LIVE = new HashSet<>();
-    /** Whether what is drawn right now is hidden from players with the mod, see {@link #plainly}. */
-    private static boolean concealed;
+    /** From whom what is drawn right now is hidden, see {@link #plainly}; null for nobody. */
+    private static @Nullable Predicate<Player> concealed;
 
     private DisplayFx() {
     }
@@ -56,13 +59,18 @@ final class DisplayFx {
      * holds for whatever it draws later as well. With nobody like that in the world nothing is drawn at all.
      */
     static void plainly(World world, Runnable drawing) {
-        if (!Onlookers.withoutMod(world).isEmpty()) {
-            draw(true, drawing);
+        plainly(world, ModLink::has, drawing);
+    }
+
+    /** The same for something only newer mods draw: {@code drawnByMod} says whose does. */
+    static void plainly(World world, Predicate<Player> drawnByMod, Runnable drawing) {
+        if (!world.getPlayers().stream().allMatch(drawnByMod)) {
+            draw(drawnByMod, drawing);
         }
     }
 
-    private static void draw(boolean conceal, Runnable drawing) {
-        boolean before = concealed;
+    private static void draw(@Nullable Predicate<Player> conceal, Runnable drawing) {
+        Predicate<Player> before = concealed;
         concealed = conceal;
         try {
             drawing.run();
@@ -73,8 +81,8 @@ final class DisplayFx {
 
     /** Called for every display before it appears. */
     private static void conceal(Display display) {
-        if (concealed) {
-            Onlookers.withMod(display.getWorld()).forEach(viewer -> viewer.hideEntity(plugin(), display));
+        if (concealed != null) {
+            display.getWorld().getPlayers().stream().filter(concealed).forEach(viewer -> viewer.hideEntity(plugin(), display));
         }
     }
 
@@ -87,7 +95,7 @@ final class DisplayFx {
     private static void later(int ticks, Runnable action) {
         Plugin plugin = plugin();
         if (plugin.isEnabled()) {
-            boolean conceal = concealed;
+            Predicate<Player> conceal = concealed;
             Bukkit.getScheduler().runTaskLater(plugin, () -> draw(conceal, action), Math.max(1, ticks));
         }
     }
@@ -346,7 +354,7 @@ final class DisplayFx {
             return;
         }
         ItemStack stack = new ItemStack(item);
-        boolean conceal = concealed;
+        Predicate<Player> conceal = concealed;
         new org.bukkit.scheduler.BukkitRunnable() {
             int age;
 
@@ -456,6 +464,45 @@ final class DisplayFx {
         }
         morph(display, sprite(new Vector3f(), 0.01f), ticks);
         later(ticks + 1, () -> remove(display));
+    }
+
+    /** An item whose picture shows a blade from the lower left to the upper right, lying so that the blade points to +Z. */
+    private static Transformation blade(float size) {
+        // An item display shows its item from behind, so the blade starts out to the upper left.
+        // The last part rolls it upright: one that points up shows its flat side ahead and behind.
+        Quaternionf turn = new Quaternionf().rotateZ((float) Math.PI / 4)
+                .mul(new Quaternionf().rotationTo(new Vector3f(-1, 1, 0).normalize(), new Vector3f(0, 0, 1)));
+        return new Transformation(new Vector3f(), turn, new Vector3f(size, size, size), new Quaternionf());
+    }
+
+    /**
+     * A sword or dagger that points along {@code way}, for the caller to move with {@link #point} and to end with
+     * {@link #remove}.
+     */
+    static ItemDisplay blade(Location at, Vector way, ItemStack stack, float size) {
+        return at.getWorld().spawn(plain(at).setDirection(way), ItemDisplay.class, display -> {
+            conceal(display);
+            display.setPersistent(false);
+            display.setItemStack(stack);
+            display.setBrightness(FULL_BRIGHT);
+            display.setShadowRadius(0);
+            display.setTransformation(blade(size));
+            LIVE.add(display);
+        });
+    }
+
+    /** Moves a {@link #blade} to the spot and turns it, smoothed over so many ticks. */
+    static void point(ItemDisplay display, Location at, Vector way, int smoothing) {
+        if (display.getTeleportDuration() != smoothing) {
+            display.setTeleportDuration(smoothing);
+        }
+        display.teleport(plain(at).setDirection(way));
+    }
+
+    static void resize(ItemDisplay display, float size) {
+        if (display.getTransformation().getScale().x() != size) {
+            display.setTransformation(blade(size));
+        }
     }
 
     private static ItemDisplay itemSprite(Location at, ItemStack stack, float size, @Nullable Color glow) {

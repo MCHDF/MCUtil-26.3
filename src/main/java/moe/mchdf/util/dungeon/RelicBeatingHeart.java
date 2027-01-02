@@ -8,12 +8,17 @@ import org.bukkit.entity.Player;
 import org.bukkit.util.Vector;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * 뛰는 심장: a weapon hit struck on the heartbeat hurts more and fills the heart by one cell, one beside the beat
  * empties a cell. Five cells full, it can be burst. The beat runs on the player's own computer, so that no delay
  * of the connection spoils it; the server makes sure that nobody has more beats than there are.
+ *
+ * <p>비도 throws three times a second, far more often than the heart beats: a dagger thrown beside the beat empties
+ * nothing. Calling them back is one attack like any other.
  */
 final class RelicBeatingHeart extends RelicSkill {
 
@@ -23,8 +28,11 @@ final class RelicBeatingHeart extends RelicSkill {
     static final double BONUS = 0.4;
     /** An attack belongs to a beat the client announced within this many ticks of it. */
     private static final int ANNOUNCED = 3;
-    /** Two beats can come this much closer together than a period: early on one, late on the other, and the network. */
-    private static final int LEAST_GAP = 13;
+    /**
+     * The client takes an attack up to 0.2 s beside a beat as one on it. So two attacks on the same beat are at most 8
+     * ticks apart, and attacks on two beats at least 13; the network may shift either a little.
+     */
+    private static final int LEAST_GAP = 10;
     /** An arrow may be under way this long and still belong to the beat it was shot on. */
     private static final int REMEMBERED = 80;
 
@@ -37,12 +45,19 @@ final class RelicBeatingHeart extends RelicSkill {
     private static final double THROW_LIFT = 0.4;
     private static final int DAZE_TICKS = 20;
 
+    /** A beat, from the first attack the client announced on it to the last. */
     private static final class Beat {
-        final int tick;
+        final int first;
+        int last;
         boolean counted;
 
         Beat(int tick) {
-            this.tick = tick;
+            this.first = tick;
+            this.last = tick;
+        }
+
+        boolean has(int attack) {
+            return attack >= first - ANNOUNCED && attack <= last + ANNOUNCED;
         }
     }
 
@@ -51,7 +66,8 @@ final class RelicBeatingHeart extends RelicSkill {
     private double allowed = 2;
     private int allowedAt = RelicCast.now();
     private int cells;
-    private int lastAttack = -1000;
+    /** Ticks of the attacks beside the beat that have emptied a cell already: one attack may hit many times. */
+    private final Set<Integer> missed = new HashSet<>();
 
     RelicBeatingHeart(RelicSkills skills, Player player, DungeonRun run) {
         super(skills, player, run, RelicType.BEATING_HEART);
@@ -80,8 +96,13 @@ final class RelicBeatingHeart extends RelicSkill {
     private void beat(int now) {
         allowed = Math.min(2, allowed + (double) (now - allowedAt) / PERIOD);
         allowedAt = now;
-        beats.removeIf(beat -> now - beat.tick > REMEMBERED);
-        if (allowed < 1 || !beats.isEmpty() && now - beats.getLast().tick < LEAST_GAP) {
+        beats.removeIf(beat -> now - beat.last > REMEMBERED);
+        if (!beats.isEmpty() && now - beats.getLast().first < LEAST_GAP) {
+            // One more attack on the same beat.
+            beats.getLast().last = now;
+            return;
+        }
+        if (allowed < 1) {
             return;
         }
         allowed--;
@@ -94,7 +115,7 @@ final class RelicBeatingHeart extends RelicSkill {
         int attack = hit.projectile == null ? now : now - hit.projectile.getTicksLived() - WeaponResonance.echoDelay(hit.projectile);
         Beat struck = null;
         for (Beat beat : beats) {
-            if (Math.abs(attack - beat.tick) <= ANNOUNCED) {
+            if (beat.has(attack)) {
                 struck = beat;
             }
         }
@@ -108,11 +129,13 @@ final class RelicBeatingHeart extends RelicSkill {
                 cast.sound(player.getLocation(), Sound.ENTITY_WARDEN_HEARTBEAT, 0.8, 1.2 + 0.1 * cells);
                 cast.plain(Particle.DAMAGE_INDICATOR, RelicCast.chest(hit.victim), 4, 0.2, 0.1);
             }
-        } else if (attack != lastAttack && cells > 0) {
-            cells--;
-            cast().fx("miss", cells, CELLS);
+        } else if (!WeaponDaggers.isThrown(hit.projectile)) {
+            missed.removeIf(tick -> now - tick > REMEMBERED);
+            if (missed.add(attack) && cells > 0) {
+                cells--;
+                cast().fx("miss", cells, CELLS);
+            }
         }
-        lastAttack = attack;
     }
 
     private void burst() {

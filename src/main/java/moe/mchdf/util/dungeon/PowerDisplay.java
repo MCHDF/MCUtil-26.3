@@ -190,6 +190,12 @@ final class PowerDisplay {
             parts.add("공명포 사거리 " + PowerType.number(WeaponResonance.range(
                     PowerType.SONIC_REACH_BLOCKS * ps.count(PowerType.SONIC_REACH))));
         }
+        if (ps.has(PowerType.MULTI_SHOT)) {
+            parts.add("멀티 샷 " + PowerType.percent(PowerType.MULTI_SHOT_CHANCE * ps.count(PowerType.MULTI_SHOT)));
+        }
+        if (ps.has(PowerType.DEEP_STAB)) {
+            parts.add("박힌 비도마다 +" + PowerType.percent(PowerType.DEEP_STAB_DAMAGE * ps.count(PowerType.DEEP_STAB)));
+        }
         if (ps.has(PowerType.LIFESTEAL)) {
             parts.add("흡혈 " + PowerType.percent(PowerEffects.lifestealFraction(ps, false)));
         }
@@ -318,7 +324,7 @@ final class PowerDisplay {
         if (clickHint != null) {
             lore.add(line(clickHint, NamedTextColor.YELLOW));
         }
-        ItemStack item = new ItemStack(type.icon());
+        ItemStack item = type.picture();
         item.editMeta(meta -> {
             meta.displayName(line(type.label, type.rarity.color));
             meta.lore(lore);
@@ -345,7 +351,7 @@ final class PowerDisplay {
             }
         }
         String value = type.valueLabel();
-        return new Wire.Supply(type.icon().getKey().getKey(), type.rarity.ordinal(), type.rarity.label, String.join("\n", texts), count, type.max,
+        return new Wire.Supply(type.icon(player), type.rarity.ordinal(), type.rarity.label, String.join("\n", texts), count, type.max,
                 value, value == null || count == 0 ? null : type.valueAmount(count), value == null ? null : type.valueAmount(count + 1));
     }
 

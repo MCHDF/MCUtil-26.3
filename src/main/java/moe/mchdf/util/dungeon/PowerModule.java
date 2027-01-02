@@ -13,7 +13,6 @@ import org.bukkit.entity.Trident;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
-import org.bukkit.event.entity.EntityShootBowEvent;
 import org.bukkit.event.entity.ProjectileHitEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
@@ -145,6 +144,10 @@ final class PowerModule implements DungeonModule, Listener, Services.PowerUps {
                 PowerType.OVERCHARGE_DAMAGE * ps.count(PowerType.OVERCHARGE));
         stats.set(PowerType.SONIC_REACH.source(), Stat.RESONANCE_RANGE,
                 PowerType.SONIC_REACH_BLOCKS * ps.count(PowerType.SONIC_REACH));
+        stats.set(PowerType.MULTI_SHOT.source(), Stat.MULTI_SHOT,
+                PowerType.MULTI_SHOT_CHANCE * ps.count(PowerType.MULTI_SHOT));
+        stats.set(PowerType.DEEP_STAB.source(), Stat.DEEP_STAB,
+                PowerType.DEEP_STAB_DAMAGE * ps.count(PowerType.DEEP_STAB));
         stats.set(PowerType.BLOOD_PACT.source(), Stat.DAMAGE, ps.has(PowerType.BLOOD_PACT) ? PowerType.PACT_DAMAGE : 0);
         stats.set(PowerType.GLASS_CANNON.source(), Stat.DAMAGE, ps.has(PowerType.GLASS_CANNON) ? PowerType.GLASS_DAMAGE : 0);
         stats.set(PowerType.GLASS_CANNON.source(), Stat.TAKEN_MULT, ps.has(PowerType.GLASS_CANNON) ? PowerType.GLASS_TAKEN : 1);
@@ -496,7 +499,7 @@ final class PowerModule implements DungeonModule, Listener, Services.PowerUps {
             if (type == null) {
                 continue;
             }
-            ItemStack icon = new ItemStack(type.icon());
+            ItemStack icon = type.picture();
             if (type.rarity == PowerType.Rarity.MYSTIC) {
                 icon.editMeta(meta -> meta.setEnchantmentGlintOverride(true));
             }
@@ -636,8 +639,8 @@ final class PowerModule implements DungeonModule, Listener, Services.PowerUps {
     }
 
     /**
-     * While a pick is staged every right click of the player is the stage's, and nothing else happens: no bow
-     * is drawn, no potion drunk, nothing in the room is used. Air clicks arrive cancelled, so this does not
+     * While a pick is staged every right click of the player is the stage's, and nothing else happens: no dagger
+     * is thrown, no potion drunk, nothing in the room is used. Air clicks arrive cancelled, so this does not
      * ignore cancelled events.
      */
     @EventHandler(priority = EventPriority.LOWEST)
@@ -894,17 +897,11 @@ final class PowerModule implements DungeonModule, Listener, Services.PowerUps {
         }
     }
 
-    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
-    public void onShoot(EntityShootBowEvent event) {
-        if (!(event.getEntity() instanceof Player player) || !(event.getProjectile() instanceof AbstractArrow arrow)
-                || arrow instanceof Trident) {
-            return;
-        }
+    @Override
+    public int daggersBack(Player player, int count) {
         PowerState ps = fighter(player);
         DungeonRun run = api.run(player);
-        if (ps != null && run != null) {
-            effects.shoot(player, run, ps, arrow);
-        }
+        return ps == null || run == null ? 0 : effects.daggersBack(player, run, ps, count);
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)

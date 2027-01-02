@@ -2,6 +2,8 @@ package moe.mchdf.util.dungeon;
 
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Material;
+import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemStack;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -25,11 +27,11 @@ enum PowerType {
     ECHO("echo", "메아리", Category.ATTACK, Rarity.MYSTIC, 2, null,
             "적중 시 20% 확률로 0.4초 뒤 같은 피해의 60%가 한 번 더 들어가요"),
     QUICK_HANDS("quick_hands", "날랜 손", Category.ATTACK, Rarity.COMMON, 4, null,
-            "근접 무기 공격 속도 +10%. 활·공명포에는 효과가 없어요"),
+            "근접 무기 공격 속도 +10%. 비도·공명포에는 효과가 없어요"),
     LONG_REACH("long_reach", "긴 팔", Category.ATTACK, Rarity.COMMON, 3, null,
-            "근접 공격 사거리 +0.5블록. 활·공명포에는 효과가 없어요"),
+            "근접 공격 사거리 +0.5블록. 비도·공명포에는 효과가 없어요"),
     ARCANE_SHOT("arcane_shot", "마력 사격", Category.ATTACK, Rarity.RARE, 2, null,
-            "활·던진 삼지창·공명포가 맞히면 25% 확률로 폭발·빙결·번개·출혈·약점 표식 중 하나가 터져요"),
+            "던진 삼지창·공명포·돌아오는 비도가 맞히면 25% 확률로 폭발·빙결·번개·출혈·약점 표식 중 하나가 터져요"),
 
     // ---- defence and healing --------------------------------------------------------------
     THICK_SKIN("thick_skin", "단단한 피부", Category.DEFENSE, Rarity.COMMON, 5, null,
@@ -66,8 +68,12 @@ enum PowerType {
             "공격 게이지가 다 찬 채로 휘두르면 검기가 7블록 날아가 무기 피해 60%. 쿨다운 1.5초"),
     AXE_SLAM("axe_slam", "내려찍기", Category.WEAPON, Rarity.RARE, 1, "axe",
             "떨어지는 중에 공격하면 반경 3 충격파, 무기 피해 80%에 살짝 띄워요. 쿨다운 5초"),
-    SPLIT_ARROW("split_arrow", "분열 화살", Category.WEAPON, Rarity.RARE, 2, "bow",
-            "다 당긴 화살이 3갈래로 나가요(2개면 5갈래). 양옆 화살은 피해 50%"),
+    MULTI_SHOT("multi_shot", "멀티 샷", Category.WEAPON, Rarity.RARE, 2, "dagger",
+            "비도를 던지면 25% 확률로 한 자루가 더 나가요. 덤으로 나간 비도도 돌아오며 한 번 더 베고 사라져요"),
+    DEEP_STAB("deep_stab", "깊이 박기", Category.WEAPON, Rarity.COMMON, 4, "dagger",
+            "비도를 불러들이면 적에게 박혀 있던 한 자루마다 그 적이 받는 피해 +3%(여섯 자루까지)"),
+    WHIRL("whirl", "칼바람", Category.WEAPON, Rarity.RARE, 1, "dagger",
+            "비도를 네 자루 이상 불러들이면 2초 동안 내 둘레를 돌며 2.5블록 안의 적을 0.5초마다 베어요. 한 번에 무기 피해 20%"),
     RESONANT_BURST("resonant_burst", "공명 폭발", Category.WEAPON, Rarity.RARE, 2, "resonance",
             "잔향이 적에게 닿으면 그 자리에서 공명이 터져 반경 2.5 안 다른 적에게 무기 피해 35%(2개면 55%)"),
     OVERCHARGE("overcharge", "과충전", Category.WEAPON, Rarity.COMMON, 4, "resonance",
@@ -145,6 +151,8 @@ enum PowerType {
     static final double REACH_BLOCKS = 0.5;
     static final double SONIC_REACH_BLOCKS = 3;
     static final double OVERCHARGE_DAMAGE = 0.25;
+    static final double MULTI_SHOT_CHANCE = 0.25;
+    static final double DEEP_STAB_DAMAGE = 0.03;
     static final double ARCANE_CHANCE = 0.25;
     static final double ECHO_CHANCE = 0.20;
     static final double ECHO_FRACTION = 0.60;
@@ -202,16 +210,15 @@ enum PowerType {
 
     /**
      * Whether this power-up does anything for someone holding a weapon of the family; one that does not is
-     * never offered to them. 날랜 손 speeds melee swings and the resonance cannon's charge but not a bow, 긴 팔
-     * is melee only, 마력 사격 works only on hits from afar.
+     * never offered to them. 날랜 손 and 긴 팔 are melee only, 마력 사격 works only on hits from afar.
      */
     boolean fitsFamily(String family) {
-        boolean bow = family.equals("bow");
+        boolean dagger = family.equals("dagger");
         boolean resonance = family.equals("resonance");
         return switch (this) {
-            case QUICK_HANDS -> !bow && !resonance;
-            case LONG_REACH -> !bow && !resonance;
-            case ARCANE_SHOT -> bow || resonance || family.equals("trident");
+            case QUICK_HANDS -> !dagger && !resonance;
+            case LONG_REACH -> !dagger && !resonance;
+            case ARCANE_SHOT -> dagger || resonance || family.equals("trident");
             default -> true;
         };
     }
@@ -248,7 +255,9 @@ enum PowerType {
             case CHAIN_LIGHTNING -> percent(PowerEffects.LIGHTNING_CHANCE * n) + " 확률로 연쇄 번개";
             case SWORD_WAVE -> "휘두르면 검기";
             case AXE_SLAM -> "떨어지며 치면 충격파";
-            case SPLIT_ARROW -> "화살이 " + (1 + 2 * n) + "갈래";
+            case MULTI_SHOT -> percent(MULTI_SHOT_CHANCE * n) + " 확률로 비도 한 자루 더";
+            case DEEP_STAB -> "불러들일 때 박힌 한 자루마다 피해 +" + percent(DEEP_STAB_DAMAGE * n);
+            case WHIRL -> "네 자루 이상 불러들이면 칼바람";
             case RESONANT_BURST -> "잔향이 닿은 자리에서 공명 폭발(무기 피해 " + percent(PowerEffects.burstFraction(n)) + ")";
             case SONIC_REACH -> "공명포 사거리 " + number(WeaponResonance.range(SONIC_REACH_BLOCKS * n)) + "블록";
             case OVERCHARGE -> "다 찬 뒤 더 모으면 피해 최대 +" + percent(OVERCHARGE_DAMAGE * n);
@@ -272,8 +281,8 @@ enum PowerType {
             case EXECUTIONER -> "체력 25% 이하인 적에게 더 아파요. 보스에게는 절반";
             case BERSERK -> "내 체력이 절반 이하면 피해 +25%, 공격 속도 +15%";
             case ECHO -> "적중하면 0.4초 뒤 같은 피해의 60%가 한 번 더 들어가요";
-            case QUICK_HANDS -> "근접 무기를 더 빨리 휘둘러요. 활·공명포에는 효과가 없어요";
-            case LONG_REACH -> "근접 공격이 더 멀리 닿아요. 활·공명포에는 효과가 없어요";
+            case QUICK_HANDS -> "근접 무기를 더 빨리 휘둘러요. 비도·공명포에는 효과가 없어요";
+            case LONG_REACH -> "근접 공격이 더 멀리 닿아요. 비도·공명포에는 효과가 없어요";
             case ARCANE_SHOT -> "원거리 무기가 맞히면 폭발·빙결·번개·출혈·약점 표식 중 하나가 터져요";
             case THICK_SKIN -> "고르는 순간 늘어난 만큼 회복해요";
             case IRON_CLAD -> "받는 피해가 줄어요";
@@ -289,7 +298,9 @@ enum PowerType {
             case CHAIN_LIGHTNING -> "처치하면 가까운 적 3마리에게 번개가 튀어요";
             case SWORD_WAVE -> "게이지가 다 찬 채 휘두르면 검기가 7블록 날아가요";
             case AXE_SLAM -> "떨어지며 공격하면 반경 3 충격파가 터져요";
-            case SPLIT_ARROW -> "다 당긴 화살이 여러 갈래로 나가요";
+            case MULTI_SHOT -> "비도를 던질 때 가끔 두 자루가 함께 나가요";
+            case DEEP_STAB -> "비도를 많이 박아 둘수록 불러들일 때 더 아파요. 여섯 자루까지";
+            case WHIRL -> "비도를 네 자루 이상 불러들이면 2초 동안 내 둘레를 돌며 적을 베어요";
             case RESONANT_BURST -> "잔향이 적에게 닿으면 그 자리에서 공명이 터져 주변 적을 때려요";
             case SONIC_REACH -> "공명포의 음파가 더 멀리 닿아요";
             case OVERCHARGE -> "공명포를 다 모은 뒤 조금 더 버티면 한 방이 세져요";
@@ -319,7 +330,8 @@ enum PowerType {
             case SOUL_HARVEST -> "처치 회복";
             case KILL_EXPLOSION -> "무기 피해";
             case POISON_CLOUD -> "독 구름";
-            case SPLIT_ARROW -> "화살";
+            case MULTI_SHOT -> "한 자루 더";
+            case DEEP_STAB -> "한 자루마다";
             case RESONANT_BURST -> "공명 폭발";
             case SONIC_REACH -> "공명포 사거리";
             case OVERCHARGE -> "과충전";
@@ -351,7 +363,8 @@ enum PowerType {
             case SOUL_HARVEST -> "체력 " + number(SOUL_HEAL * n);
             case KILL_EXPLOSION -> percent(PowerEffects.explosionFraction(n));
             case POISON_CLOUD -> PowerEffects.cloudSeconds(n) + "초";
-            case SPLIT_ARROW -> (1 + 2 * n) + "갈래";
+            case MULTI_SHOT -> percent(MULTI_SHOT_CHANCE * n);
+            case DEEP_STAB -> "+" + percent(DEEP_STAB_DAMAGE * n);
             case RESONANT_BURST -> percent(PowerEffects.burstFraction(n));
             case SONIC_REACH -> number(WeaponResonance.range(SONIC_REACH_BLOCKS * n)) + "블록";
             case OVERCHARGE -> "최대 +" + percent(OVERCHARGE_DAMAGE * n);
@@ -377,7 +390,7 @@ enum PowerType {
         return switch (family) {
             case "sword" -> "검";
             case "axe" -> "도끼";
-            case "bow" -> "활";
+            case "dagger" -> "비도";
             case "resonance" -> "공명포";
             case "trident" -> "삼지창";
             default -> "";
@@ -391,10 +404,21 @@ enum PowerType {
         }
         return switch (family) {
             case "axe" -> Material.IRON_AXE;
-            case "bow" -> Material.BOW;
+            case "dagger" -> Material.GOLDEN_SWORD;
             case "resonance" -> Material.ECHO_SHARD;
             case "trident" -> Material.TRIDENT;
             default -> Material.IRON_SWORD;
         };
+    }
+
+    /** The {@link #icon} as an item to show; a dagger for what belongs to the daggers, which the mod gives its own look. */
+    ItemStack picture() {
+        return WeaponFamily.DAGGER.id.equals(family) ? WeaponDaggers.blade(1) : new ItemStack(icon());
+    }
+
+    /** What the mod's windows show for it, see {@link moe.mchdf.util.mod.Wire.Supply}. */
+    String icon(Player player) {
+        return WeaponFamily.DAGGER.id.equals(family) && WeaponDaggers.drawnByMod(player)
+                ? "mcutil:icon/power/" + id : icon().getKey().getKey();
     }
 }

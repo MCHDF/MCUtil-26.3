@@ -46,7 +46,7 @@ enum WeaponTrait {
 
     final String id;
     final String label;
-    /** Only for families that hit from afar (bow, thrown trident, resonance cannon). */
+    /** Only for families that hit from afar (daggers, thrown trident, resonance cannon). */
     final boolean rangedOnly;
 
     WeaponTrait(String id, String label, boolean rangedOnly) {

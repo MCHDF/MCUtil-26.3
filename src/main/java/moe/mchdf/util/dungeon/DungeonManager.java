@@ -844,7 +844,8 @@ public final class DungeonManager implements Listener, DungeonApi {
             Services.WeaponOffer weapon = Services.weapons.current(player);
             double base = Services.weapons.power(player);
             player.sendMessage(statLine("무기", Component.text(weapon.name(), NamedTextColor.WHITE)
-                    .append(Component.text(" · 한 방 약 " + PowerType.number(weaponPower(player))
+                    .append(Component.text((Wire.DAGGER.equals(weapon.family()) ? " · 무기 피해 " : " · 한 방 약 ")
+                            + PowerType.number(weaponPower(player))
                             + " (기본 " + PowerType.number(base) + ")", NamedTextColor.GRAY))));
         }
         double sum = stats.raw(Stats.Stat.DAMAGE);
@@ -876,6 +877,14 @@ public final class DungeonManager implements Listener, DungeonApi {
         double sonic = stats.raw(Stats.Stat.RESONANCE_RANGE);
         if (sonic > 0) {
             more.add("공명포 사거리 " + PowerType.number(WeaponResonance.range(sonic)) + "블록");
+        }
+        double multi = stats.raw(Stats.Stat.MULTI_SHOT);
+        if (multi > 0) {
+            more.add("비도 한 자루 더 " + PowerType.percent(multi));
+        }
+        double deep = stats.raw(Stats.Stat.DEEP_STAB);
+        if (deep > 0) {
+            more.add("박힌 비도마다 피해 +" + PowerType.percent(deep));
         }
         if (stats.reach() > 0) {
             more.add("근접 사거리 +" + PowerType.number(stats.reach()) + "블록");

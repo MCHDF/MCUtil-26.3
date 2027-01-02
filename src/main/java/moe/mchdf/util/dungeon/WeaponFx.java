@@ -6,7 +6,6 @@ import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.Particle;
 import org.bukkit.Sound;
-import org.bukkit.entity.AbstractArrow;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
@@ -21,8 +20,8 @@ import java.util.List;
  * How the players' weapons look when they hit, for show only. Players with the mod are told what happened
  * ({@link Wire.WeaponFx}) and see the mod's effects. For everyone else it is drawn with {@link DisplayFx}, and the
  * look grows with the tier: tiers 1-2 leave a few chips, 3-4 add the weapon's own trail, 5-6 make it glow in the
- * tier's colour and tier 6 adds a ring. The traits each get a touch of their own. The resonance cannon draws
- * itself ({@link WeaponResonance}).
+ * tier's colour and tier 6 adds a ring. The traits each get a touch of their own. The resonance cannon and
+ * the daggers draw themselves ({@link WeaponResonance}, {@link WeaponDaggers}).
  */
 final class WeaponFx {
 
@@ -32,8 +31,8 @@ final class WeaponFx {
             Material.MAGENTA_STAINED_GLASS};
     private static final @Nullable Color[] GLOW = {null, null, null, null, Color.fromRGB(0xFF4040),
             Color.fromRGB(0xFF66E0)};
-    /** Item of a projectile's trail and of the chips where a hit lands, by tier. */
-    private static final Material[] MOTE = {Material.FLINT, Material.LAPIS_LAZULI, Material.GOLD_NUGGET,
+    /** Item of a dagger's trail and of the chips where a hit lands, by tier. */
+    static final Material[] MOTE = {Material.FLINT, Material.LAPIS_LAZULI, Material.GOLD_NUGGET,
             Material.BLAZE_POWDER, Material.REDSTONE, Material.AMETHYST_SHARD};
 
     private WeaponFx() {
@@ -44,7 +43,7 @@ final class WeaponFx {
         return tier <= 2 ? 0 : tier <= 4 ? 1 : 2;
     }
 
-    private static Location chest(LivingEntity entity) {
+    static Location chest(LivingEntity entity) {
         return entity.getLocation().add(0, entity.getHeight() * 0.6, 0);
     }
 
@@ -114,7 +113,7 @@ final class WeaponFx {
         }
     }
 
-    /** An arrow or a thrown trident of the player landed on a mob; {@code through} if it flies on behind it. */
+    /** A thrown trident of the player landed on a mob; {@code through} if it flies on behind it. */
     static void ranged(Player attacker, LivingEntity victim, Entity projectile, boolean through, WeaponSpec spec) {
         Location at = projectile.getLocation();
         Vector direction = projectile.getVelocity();
@@ -126,20 +125,11 @@ final class WeaponFx {
         DisplayFx.plainly(victim.getWorld(), () -> {
             int tier = spec.tier;
             int grade = grade(tier);
-            Material chip = spec.family == WeaponFamily.TRIDENT ? Material.PRISMARINE_SHARD : MOTE[tier - 1];
-            DisplayFx.burst(chest(victim), chip, 2 + grade * 2, 0.6, 0.22f);
+            DisplayFx.burst(chest(victim), Material.PRISMARINE_SHARD, 2 + grade * 2, 0.6, 0.22f);
             if (tier >= 6) {
                 DisplayFx.pulse(victim.getLocation(), 1.6, BLADE[tier - 1], GLOW[tier - 1]);
             }
         });
-    }
-
-    /** An arrow has left the bow. One from a bow drawn all the way leaves a trail. */
-    static void shot(Player player, AbstractArrow arrow, WeaponSpec spec) {
-        tell(player, spec, "shot", List.of(arrow), arrow.isCritical() ? 1 : 0);
-        if (arrow.isCritical()) {
-            trail(arrow, MOTE[spec.tier - 1], spec);
-        }
     }
 
     /** A thrown trident leaves a trail while it flies. */

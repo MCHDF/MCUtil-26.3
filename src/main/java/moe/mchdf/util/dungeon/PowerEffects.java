@@ -13,8 +13,6 @@ import org.bukkit.World;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
 import org.bukkit.attribute.AttributeModifier;
-import org.bukkit.entity.AbstractArrow;
-import org.bukkit.entity.Arrow;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
@@ -88,9 +86,12 @@ final class PowerEffects {
     static final double SLAM_LIFT = 0.45;
     static final int SLAM_COOLDOWN_TICKS = 100;
     static final float SLAM_FALL_DISTANCE = 1;
-    static final double SPLIT_ANGLE_DEGREES = 8;
-    static final double SPLIT_SIDE_DAMAGE = 0.50;
-    static final int SPLIT_ARROW_LIFE_TICKS = 100;
+    /** 칼바람: from how many daggers on, for how long, how far, how often and how hard they cut. */
+    static final int WHIRL_DAGGERS = 4;
+    static final int WHIRL_TICKS = 40;
+    static final double WHIRL_RADIUS = 2.5;
+    static final int WHIRL_CUT_TICKS = 10;
+    static final double WHIRL_DAMAGE = 0.20;
     static final double TIDAL_RADIUS = 2.5;
     static final double TIDAL_DAMAGE = 0.50;
     static final int TIDAL_SLOW_TICKS = 40;
@@ -119,8 +120,6 @@ final class PowerEffects {
 
     /** On a mob hit by this module's extra damage: 0 for a direct effect, n for the nth step of a kill chain. */
     private static final NamespacedKey CHAIN = new NamespacedKey("mcutil", "power_chain");
-    /** On a side arrow of 분열 화살. */
-    private static final NamespacedKey SPLIT = new NamespacedKey("mcutil", "power_split");
     private static final NamespacedKey SHIELD_MODIFIER = new NamespacedKey("mcutil", "power_shield");
 
     private final PowerModule module;
@@ -177,12 +176,6 @@ final class PowerEffects {
                 hit.damage *= 1 + PowerType.EXECUTE_DAMAGE * executioner * (boss ? 0.5 : 1);
             }
         }
-        if (hit.projectile != null) {
-            PersistentDataContainer data = hit.projectile.getPersistentDataContainer();
-            if (data.has(SPLIT, PersistentDataType.BOOLEAN)) {
-                hit.damage *= SPLIT_SIDE_DAMAGE;
-            }
-        }
         if (marked(victim)) {
             // The mark is on the mob, so every member's hit counts it, whatever they hold.
             hit.damage *= 1 + ARCANE_MARK_DAMAGE;
@@ -220,7 +213,7 @@ final class PowerEffects {
             });
         }
         int arcane = ps.count(PowerType.ARCANE_SHOT);
-        if (arcane > 0 && !hit.melee() && hit.damage > 0
+        if (arcane > 0 && !hit.melee() && hit.damage > 0 && WeaponDaggers.takesChances(hit.projectile)
                 && api.random().nextDouble() < PowerType.ARCANE_CHANCE * arcane) {
             Arcane kind = Arcane.values()[api.random().nextInt(Arcane.values().length)];
             later(1, attacker, run, () -> arcane(attacker, run, victim, kind));
@@ -656,46 +649,48 @@ final class PowerEffects {
         }
     }
 
-    // ---- bow, trident -----------------------------------------------------------------------------
+    // ---- daggers, trident -------------------------------------------------------------------------
 
-    /** A shot of the player's bow: side arrows for a full draw. */
-    void shoot(Player player, DungeonRun run, PowerState ps, AbstractArrow arrow) {
-        String family = module.family(player);
-        int split = ps.count(PowerType.SPLIT_ARROW);
-        if (split == 0 || !"bow".equals(family) || !arrow.isCritical()) {
+    /**
+     * 칼바람: enough daggers have come back to circle the player. They cut every {@link #WHIRL_CUT_TICKS}, first after
+     * half of that. Returns how many ticks they go round, 0 without the power-up or for too few of them.
+     */
+    int daggersBack(Player player, DungeonRun run, PowerState ps, int count) {
+        if (!ps.has(PowerType.WHIRL) || count < WHIRL_DAGGERS || !WeaponFamily.DAGGER.id.equals(module.family(player))) {
+            return 0;
+        }
+        WeaponSpec spec = (WeaponSpec) Services.weapons.current(player);
+        int floor = run.floorsBuilt;
+        WeaponFx.tell(player, spec, "whirl", List.of(), WHIRL_TICKS / 20.0);
+        player.getWorld().playSound(player.getLocation(), Sound.ITEM_TRIDENT_RIPTIDE_1, 0.5f, 1.6f);
+        int whirl = ++ps.whirl;
+        for (int tick = WHIRL_CUT_TICKS / 2; tick < WHIRL_TICKS; tick += WHIRL_CUT_TICKS) {
+            later(tick, player, run, () -> {
+                // A new one takes the place of the one before, and another weapon or floor ends it.
+                if (ps.whirl == whirl && run.floorsBuilt == floor && spec.equals(Services.weapons.current(player))) {
+                    whirlCut(player, run, spec);
+                }
+            });
+        }
+        return WHIRL_TICKS;
+    }
+
+    private void whirlCut(Player player, DungeonRun run, WeaponSpec spec) {
+        Location feet = player.getLocation();
+        List<LivingEntity> mobs = mobsNear(run, feet, WHIRL_RADIUS, MAX_TARGETS);
+        DisplayFx.plainly(feet.getWorld(), WeaponDaggers::drawnByMod, () -> DisplayFx.pulse(feet, WHIRL_RADIUS,
+                Material.YELLOW_STAINED_GLASS, null));
+        feet.getWorld().playSound(feet, Sound.ENTITY_PLAYER_ATTACK_SWEEP, 0.4f, 1.7f);
+        if (mobs.isEmpty()) {
             return;
         }
-        Location from = arrow.getLocation();
-        Vector velocity = arrow.getVelocity();
-        double damage = arrow.getDamage();
-        // One tick later, so the side arrows can copy whatever the core has written on the real one by then.
-        later(1, player, run, () -> {
-            Room room = api.room(player);
-            for (int i = 1; i <= split; i++) {
-                for (int side = -1; side <= 1; side += 2) {
-                    Vector turned = velocity.clone().rotateAroundY(Math.toRadians(SPLIT_ANGLE_DEGREES * i * side));
-                    Arrow extra = from.getWorld().spawn(from, Arrow.class, spawned -> {
-                        arrow.getPersistentDataContainer().copyTo(spawned.getPersistentDataContainer(), true);
-                        spawned.getPersistentDataContainer().set(SPLIT, PersistentDataType.BOOLEAN, true);
-                        spawned.setShooter(player);
-                        spawned.setDamage(damage);
-                        spawned.setCritical(true);
-                        spawned.setPickupStatus(AbstractArrow.PickupStatus.DISALLOWED);
-                        spawned.setPersistent(false);
-                        spawned.setVelocity(turned);
-                    });
-                    if (room != null) {
-                        api.track(room, extra);
-                    }
-                    DisplayFx.trail(extra, Material.GLOWSTONE_DUST, 0.18f, 40);
-                    Bukkit.getScheduler().runTaskLater(api.plugin(), () -> {
-                        if (extra.isValid()) {
-                            extra.remove();
-                        }
-                    }, SPLIT_ARROW_LIFE_TICKS);
-                }
-            }
-        });
+        WeaponFx.tell(player, spec, "whirl_cut", mobs);
+        double amount = api.weaponPower(player) * WHIRL_DAMAGE;
+        for (LivingEntity mob : mobs) {
+            Location chest = WeaponFx.chest(mob);
+            DisplayFx.plainly(feet.getWorld(), WeaponDaggers::drawnByMod, () -> DisplayFx.burst(chest, Material.IRON_NUGGET, 3, 0.5, 0.2f));
+            extraDamage(player, mob, amount, 0);
+        }
     }
 
     /** The player's thrown trident has hit a mob or a block: the splash around that spot. */
