@@ -121,6 +121,12 @@ interface DungeonApi {
     /** Rebuilds the hotbar-7 indicator (power-ups, fate cards) for the player. */
     void refreshIndicator(Player player);
 
+    /**
+     * Whether the player has the inventory to themselves: in creative mode in the practice room ({@link CoreCreative}).
+     * Then nothing of theirs is moved or covered up to keep the dungeon's items in their slots.
+     */
+    boolean ownsInventory(Player player);
+
     // ---- downed players -----------------------------------------------------------------
 
     /**

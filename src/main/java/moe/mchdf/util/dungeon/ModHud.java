@@ -58,7 +58,9 @@ final class ModHud implements DungeonModule {
 
     @Override
     public void view(DungeonRun run, Player player, PlayerState state) {
-        makeRoomForFifth(player);
+        if (!api.ownsInventory(player)) {
+            makeRoomForFifth(player);
+        }
         List<Wire.Slot> slots = Arrays.asList(new Wire.Slot[DungeonItems.MOD_CONSUMABLES]);
         for (int i = 0; i < slots.size(); i++) {
             slots.set(i, slot(player.getInventory().getItem(DungeonItems.FIRST_CONSUMABLE + i)));

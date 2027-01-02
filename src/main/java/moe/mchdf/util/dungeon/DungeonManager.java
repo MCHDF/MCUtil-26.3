@@ -173,6 +173,7 @@ public final class DungeonManager implements Listener, DungeonApi {
     private final CoreSidebar sidebar;
     private final CoreInventory inventory;
     private final CorePractice practice;
+    private final CoreCreative creative;
     private final List<DungeonModule> modules;
 
     /** Counts the calls of {@link #tick()}. */
@@ -191,7 +192,8 @@ public final class DungeonManager implements Listener, DungeonApi {
         this.sidebar = new CoreSidebar(this);
         this.inventory = new CoreInventory(this);
         this.practice = new CorePractice(this);
-        for (Listener listener : List.of(silver, secrets, inventory, practice, new CoreDecor())) {
+        this.creative = new CoreCreative(this);
+        for (Listener listener : List.of(silver, secrets, inventory, practice, creative, new CoreDecor())) {
             Bukkit.getPluginManager().registerEvents(listener, plugin);
         }
         // Last, so a module's constructor finds a finished core behind the api.
@@ -643,7 +645,16 @@ public final class DungeonManager implements Listener, DungeonApi {
                 report(Services.powerUps, "indicator", e);
             }
         }
+        ItemStack there = player.getInventory().getItem(DungeonItems.INDICATOR_SLOT);
+        if (ownsInventory(player) && there != null && !there.isEmpty() && !"indicator".equals(DungeonItems.kind(there))) {
+            return;
+        }
         player.getInventory().setItem(DungeonItems.INDICATOR_SLOT, item == null ? DungeonItems.emptyIndicator() : item);
+    }
+
+    @Override
+    public boolean ownsInventory(Player player) {
+        return creative.free(player);
     }
 
     @Override
@@ -1344,7 +1355,9 @@ public final class DungeonManager implements Listener, DungeonApi {
                 continue;
             }
             for (Player player : alive(run)) {
-                keepWeapon(player, run.states.get(player.getUniqueId()));
+                if (!ownsInventory(player)) {
+                    keepWeapon(player, run.states.get(player.getUniqueId()));
+                }
             }
             watch(run);
             sealPaths(run);
@@ -1835,6 +1848,7 @@ public final class DungeonManager implements Listener, DungeonApi {
         if (run == null) {
             return null;
         }
+        creative.forget(player);
         run.members.remove(player.getUniqueId());
         if (run.bossBar != null) {
             player.hideBossBar(run.bossBar);
