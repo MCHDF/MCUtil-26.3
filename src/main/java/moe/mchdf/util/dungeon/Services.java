@@ -93,6 +93,9 @@ final class Services {
          * exit row can name it: the weapon module forgets the player before the records module hears onLeave.
          */
         void weaponEquipped(Player player, String family, int tier);
+
+        /** The player just took this relic into the off hand, in place of the one they had. */
+        void relicEquipped(Player player, String relicId);
     }
 
     /**

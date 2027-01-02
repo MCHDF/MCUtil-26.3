@@ -28,7 +28,7 @@ import java.util.logging.Level;
 
 /**
  * Records every dungeon entry in dungeon.db for the record site (MCHDF/rogemdong_opgg): who went in, how deep,
- * which bosses fell how fast, which power-ups were taken, and how it ended for each player. The contract with
+ * which bosses fell how fast, which power-ups and relics were taken, and how it ended for each player. The contract with
  * the site is the schema ({@link RecordStore}) and the value rules in the site's docs/plugin-integration.md.
  *
  * <p>Everything about the game is read here, on the main thread, and handed to the store's writer thread as
@@ -48,6 +48,7 @@ final class RecordModule implements DungeonModule, Services.Records {
         final RecordStore.EntryRef ref = new RecordStore.EntryRef();
         final Map<UUID, Integer> downs = new HashMap<>();
         final Map<UUID, Integer> seq = new HashMap<>();
+        final Map<UUID, Integer> relicSeq = new HashMap<>();
         int maxDepth;
         boolean anyReturn;
         boolean anyDead;
@@ -247,7 +248,7 @@ final class RecordModule implements DungeonModule, Services.Records {
         });
     }
 
-    // ---- downs and power-ups ----------------------------------------------------------------
+    // ---- downs, power-ups and relics --------------------------------------------------------
 
     @Override
     public void onDown(DungeonRun run, Player player, PlayerState state) {
@@ -291,6 +292,33 @@ final class RecordModule implements DungeonModule, Services.Records {
     @Override
     public void weaponEquipped(Player player, String family, int tier) {
         weapons.put(player.getUniqueId(), new Held(family, tier));
+    }
+
+    @Override
+    public void relicEquipped(Player player, String relicId) {
+        try {
+            DungeonRun run = api.run(player);
+            Entry entry = run == null ? null : entries.get(run);
+            if (entry == null) {
+                return;
+            }
+            int seq = entry.relicSeq.merge(player.getUniqueId(), 1, Integer::sum);
+            RecordStore.EntryRef ref = entry.ref;
+            String uuid = player.getUniqueId().toString();
+            // Not run.depth: that is already the next floor's while it is being built and the old pedestals still stand.
+            int depth = entry.maxDepth;
+            long now = System.currentTimeMillis();
+            store.submit("record a relic", c -> {
+                if (ref.id != 0) {
+                    RecordStore.exec(c, """
+                            INSERT OR REPLACE INTO entry_relics (entry_id, uuid, seq, depth, relic, picked_at)
+                            VALUES (?, ?, ?, ?, ?, ?)""", ref.id, uuid, seq, depth, relicId, now);
+                }
+            });
+        } catch (RuntimeException e) {
+            // Called while the relic is handed over: a record that fails must not take the relic with it.
+            api.plugin().getLogger().log(Level.WARNING, "Dungeon: could not record a relic", e);
+        }
     }
 
     /** Where a power-up came from, by the key of the pick that gave it ("shop" when there was no pick). */

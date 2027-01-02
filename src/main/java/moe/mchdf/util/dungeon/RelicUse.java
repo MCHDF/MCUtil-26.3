@@ -97,6 +97,10 @@ final class RelicUse {
             module.profile(player).idolLocked = false;
             player.setCooldown(type.group, 0);
         }
+        Services.Records records = Services.records;
+        if (records != null && type != null) {
+            records.relicEquipped(player, type.id);
+        }
         return previous;
     }
 

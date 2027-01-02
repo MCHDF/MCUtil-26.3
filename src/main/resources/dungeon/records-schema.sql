@@ -69,3 +69,16 @@ CREATE TABLE IF NOT EXISTS entry_powers (
     PRIMARY KEY (entry_id, uuid, seq)
 );
 CREATE INDEX IF NOT EXISTS entry_powers_power ON entry_powers (power);
+
+-- Every relic a player took into the off hand in an entry, in order. They carry one at a time, so the last row is the
+-- one they ended with; a relic put back and taken again is a new row.
+CREATE TABLE IF NOT EXISTS entry_relics (
+    entry_id  INTEGER NOT NULL REFERENCES entries (id),
+    uuid      TEXT    NOT NULL,
+    seq       INTEGER NOT NULL,       -- 1, 2, 3, ... per player in the entry
+    depth     INTEGER NOT NULL,       -- depth D it was taken on
+    relic     TEXT    NOT NULL,       -- RelicType id
+    picked_at INTEGER NOT NULL,
+    PRIMARY KEY (entry_id, uuid, seq)
+);
+CREATE INDEX IF NOT EXISTS entry_relics_relic ON entry_relics (relic);
