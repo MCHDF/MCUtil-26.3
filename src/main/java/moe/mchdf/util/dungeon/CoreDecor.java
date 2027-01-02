@@ -100,11 +100,11 @@ final class CoreDecor implements Listener {
         keep(event.getBlock(), event);
     }
 
-    // ---- ways out that a creative player could build ------------------------------------
+    // ---- what a creative player could build ------------------------------------
 
     /**
-     * No portal leads out of the dungeon: whoever went through one would carry the dungeon inventory along. This
-     * event does not reach listeners of the teleport event it extends.
+     * No portal leads out of the dungeon. The teleport itself is refused anyway, but by then the game has built a
+     * portal at the other end, in the real nether. Listeners of the teleport event do not get this one.
      */
     @EventHandler(ignoreCancelled = true)
     public void onPortal(PlayerPortalEvent event) {
