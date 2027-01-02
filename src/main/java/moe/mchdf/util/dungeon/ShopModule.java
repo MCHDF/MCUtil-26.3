@@ -208,9 +208,7 @@ final class ShopModule implements DungeonModule, Listener {
     @EventHandler
     public void onShoot(EntityShootBowEvent event) {
         if (event.getEntity() instanceof Player player && api.run(player) != null) {
-            if (!api.ownsInventory(player)) {
-                arsenal.refillArrow(player);
-            }
+            arsenal.refillArrow(player);
             if (event.isCancelled()) {
                 return;
             }

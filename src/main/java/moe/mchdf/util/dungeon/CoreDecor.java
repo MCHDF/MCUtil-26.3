@@ -1,5 +1,6 @@
 package moe.mchdf.util.dungeon;
 
+import com.destroystokyo.paper.event.player.PlayerSetSpawnEvent;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
@@ -10,18 +11,24 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.block.BlockFadeEvent;
 import org.bukkit.event.block.BlockFormEvent;
 import org.bukkit.event.block.BlockFromToEvent;
+import org.bukkit.event.block.BlockPistonExtendEvent;
+import org.bukkit.event.block.BlockPistonRetractEvent;
 import org.bukkit.event.block.BlockReceiveGameEvent;
 import org.bukkit.event.block.BlockSpreadEvent;
 import org.bukkit.event.block.SculkBloomEvent;
 import org.bukkit.event.entity.EntityChangeBlockEvent;
 import org.bukkit.event.entity.EntityCombustByBlockEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
+import org.bukkit.event.entity.EntityPortalEvent;
+import org.bukkit.event.player.PlayerPortalEvent;
+import org.bukkit.event.world.PortalCreateEvent;
 
 /**
  * Keeps the decoration of the rooms ({@link FloorTheme}) decoration: its fires, lava and thorns hurt nobody, and
  * its blocks stay as they were put up, whatever would run, burn, grow, fall or listen. (Rooms are built and changed
  * without block updates, so what stands without support stays as well.) What a boss does with fire is its own
- * damage, not a block's, and is untouched.
+ * damage, not a block's, and is untouched. Nor does anything built in a room reach beyond it: pistons, portals and
+ * beds do nothing.
  */
 final class CoreDecor implements Listener {
 
@@ -80,6 +87,53 @@ final class CoreDecor implements Listener {
     @EventHandler(ignoreCancelled = true)
     public void onBloom(SculkBloomEvent event) {
         keep(event.getBlock(), event);
+    }
+
+    /** A piston could push blocks out of the room, where nothing clears them away. */
+    @EventHandler(ignoreCancelled = true)
+    public void onExtend(BlockPistonExtendEvent event) {
+        keep(event.getBlock(), event);
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onRetract(BlockPistonRetractEvent event) {
+        keep(event.getBlock(), event);
+    }
+
+    // ---- ways out that a creative player could build ------------------------------------
+
+    /**
+     * No portal leads out of the dungeon: whoever went through one would carry the dungeon inventory along. This
+     * event does not reach listeners of the teleport event it extends.
+     */
+    @EventHandler(ignoreCancelled = true)
+    public void onPortal(PlayerPortalEvent event) {
+        if (Dungeons.isDungeonWorld(event.getFrom().getWorld())) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onPortal(EntityPortalEvent event) {
+        if (inside(event.getEntity())) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onPortalLit(PortalCreateEvent event) {
+        if (Dungeons.isDungeonWorld(event.getWorld())) {
+            event.setCancelled(true);
+        }
+    }
+
+    /** A bed in a room must not take the place of the player's own: the room is gone when they leave. */
+    @EventHandler(ignoreCancelled = true)
+    public void onSetSpawn(PlayerSetSpawnEvent event) {
+        if (inside(event.getPlayer()) && (event.getCause() == PlayerSetSpawnEvent.Cause.BED
+                || event.getCause() == PlayerSetSpawnEvent.Cause.RESPAWN_ANCHOR)) {
+            event.setCancelled(true);
+        }
     }
 
     private static boolean inside(Entity entity) {
